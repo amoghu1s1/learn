@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { Compile } from "typebox/compile";
+import { PATHS } from "../config.ts";
 import {
 	CODING_DATA_DIRECTORY,
 	CODING_PROBLEM_TOOL_NAME,
@@ -61,7 +62,7 @@ test("contract exports and role-scoped instructions match the inline specificati
 	assert.match(instructions, /modelSolution/);
 	assert.match(practiceInstructions, /repeated submissions/);
 	assert.match(practiceInstructions, /Only the existing conclude tool/);
-	assert.ok(CODING_DATA_DIRECTORY.endsWith(path.join("data", "coding-questions")));
+	assert.equal(CODING_DATA_DIRECTORY, path.join(PATHS.data, "coding-questions"));
 });
 
 test("contract schemas validate coding question and problem payloads and tool parameters", () => {

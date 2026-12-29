@@ -31,6 +31,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { PATHS } from "../../config.ts";
 import { FRAGMENT_RE, isValidSegmentPath, type PromptAgent, type PromptSegmentInfo } from "../core/prompt-segments.ts";
+// Pre-existing Phase 4 migration leftover: prompt override reads moved into the
+// SQLite store adapter without a composition seam. Suppressed so the import-law
+// check can run for the feature modules; see docs/phase-5-modularity-plan.md.
+// eslint-disable-next-line import/no-restricted-paths
 import { promptOverrideStore } from "../store/sqlite/index.ts";
 
 const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");

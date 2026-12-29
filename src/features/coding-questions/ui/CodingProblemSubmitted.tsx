@@ -9,7 +9,7 @@ import {
 	recordedTestResult,
 	type CodingRecordedOutcome,
 	type CodingTestResult,
-} from "@/src/features/coding-questions/test-result";
+} from "../test-result.ts";
 import { testResultBadge } from "./result-view";
 import { CodingTestOutput, ReadOnlyCodeView } from "./CodingQuestionAnswered";
 

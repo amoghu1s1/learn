@@ -9,7 +9,7 @@ import {
 	normalizeLineEndings,
 	type CodingPayload,
 	type CodingQuestionPayload,
-} from "../../src/features/coding-questions/contract.ts";
+} from "../contract.ts";
 import { supportsSyntaxDiagnostics, syntaxDiagnosticsExtension } from "./diagnostics.ts";
 
 export type CodeAnswerState =

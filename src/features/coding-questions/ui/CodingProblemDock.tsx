@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PracticeDock } from "@/components/practice-dock";
-import { isReady, type CodingPayload } from "@/src/features/coding-questions/contract";
-import { readTestResult, type CodingTestResult } from "@/src/features/coding-questions/test-result";
+import { isReady, type CodingPayload } from "../contract.ts";
+import { readTestResult, type CodingTestResult } from "../test-result.ts";
 import { mountSubmissionEditor, type CodeAnswerState, type CodeProblemEditorHandle } from "./editor";
 
 export interface CodingProblemDockSubmission {

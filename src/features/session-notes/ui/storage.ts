@@ -1,4 +1,4 @@
-import type { NoteSnapshot, SaveResult } from "@/src/features/session-notes/types";
+import type { NoteSnapshot, SaveResult } from "../types.ts";
 
 export type { NoteSnapshot, SaveResult };
 

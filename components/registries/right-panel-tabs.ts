@@ -1,27 +1,31 @@
-import { SessionNotesPanel, type SessionNotesPanelProps } from "@/components/session-notes";
+import type {
+	RightPanelTabDefinition as ClientRightPanelTabDefinition,
+} from "@/src/features/client-types";
+import { FEATURE_RIGHT_PANEL_TABS } from "@/src/features/client-registry";
 
-export type RightPanelTabId = "plan" | "notes";
+import { PlanPanelTab } from "@/components/chat/PlanPanelTab";
 
-export interface RightPanelTabDefinition {
-	id: RightPanelTabId;
-	label: string;
-	shortcut?: string;
-}
+export type RightPanelTabDefinition = ClientRightPanelTabDefinition;
+export type RightPanelTabId = RightPanelTabDefinition["id"];
 
-/** Direct right-panel tab registry (replaces plugin panel contributions). */
-export const RIGHT_PANEL_TABS: readonly RightPanelTabDefinition[] = [
-	{ id: "plan", label: "Plan" },
-	{ id: "notes", label: "Notes", shortcut: "mod+shift+n" },
+const BUILTIN_RIGHT_PANEL_TABS: readonly RightPanelTabDefinition[] = [
+	{
+		id: "plan",
+		label: "Plan",
+		Component: PlanPanelTab,
+	},
 ];
 
-export interface NotesTabComponent {
-	component: (props: SessionNotesPanelProps) => React.ReactNode;
-}
+/** Unified right-panel tab registry: built-ins plus feature-contributed tabs. */
+export const RIGHT_PANEL_TABS: readonly RightPanelTabDefinition[] = [
+	...BUILTIN_RIGHT_PANEL_TABS,
+	...FEATURE_RIGHT_PANEL_TABS,
+];
 
-export const RIGHT_PANEL_TAB_COMPONENTS = {
-	notes: SessionNotesPanel,
-} as const;
+export const RIGHT_PANEL_TAB_COMPONENTS: Readonly<Record<string, RightPanelTabDefinition["Component"]>> =
+	Object.fromEntries(RIGHT_PANEL_TABS.map((tab) => [tab.id, tab.Component]));
 
-export function getRightPanelTab(id: RightPanelTabId): RightPanelTabDefinition | undefined {
+export function getRightPanelTab(id: string | undefined): RightPanelTabDefinition | undefined {
+	if (!id) return undefined;
 	return RIGHT_PANEL_TABS.find((tab) => tab.id === id);
 }

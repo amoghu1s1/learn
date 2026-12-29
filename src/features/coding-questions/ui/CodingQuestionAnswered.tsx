@@ -10,7 +10,7 @@ import {
 	recordedTestResult,
 	type CodingRecordedOutcome,
 	type CodingTestResult,
-} from "@/src/features/coding-questions/test-result";
+} from "../test-result.ts";
 import { mountAnswered } from "./editor";
 import { hasTestOutput, testResultBadge } from "./result-view";
 

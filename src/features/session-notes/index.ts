@@ -1,6 +1,8 @@
 export type { NoteSnapshot, SaveResult, SessionNotesStore } from "./types.ts";
 import type { NoteSnapshot, SaveResult, SessionNotesStore } from "./types.ts";
+import type { ServerFeature } from "../server-types.ts";
 import { sessionNotesStore as sqliteSessionNotesStore } from "../../store/sqlite/index.ts";
+import { sessionNotesRoutes } from "./routes.ts";
 
 const CHAT_ID_PATTERN = /^[A-Za-z0-9_-]{1,250}$/;
 const RESERVED_WINDOWS_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -50,5 +52,16 @@ export const sessionNotesStore: SessionNotesStore = {
 	async deleteForChat(chatId: string): Promise<void> {
 		assertChatId(chatId);
 		return sqliteSessionNotesStore.deleteForChat(chatId);
+	},
+};
+
+export const sessionNotesServer: ServerFeature = {
+	id: "session-notes",
+	mountRoutes: (app) => {
+		app.route("/api/chats/:id/notes", sessionNotesRoutes);
+	},
+	onDeleteChat: async (chatId) => {
+		const { stores } = await import("../../server/stores.ts");
+		await stores.sessionNotesStore.deleteForChat(chatId);
 	},
 };

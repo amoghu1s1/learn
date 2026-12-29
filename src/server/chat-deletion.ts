@@ -4,6 +4,7 @@ import { isJobLive } from "../agent/subagents/aborts.ts";
 import type { SavedChatRecord } from "../core/contracts.ts";
 import { deleteChatTraces, type ChatDeleteMode, type ChatDeletionStats } from "../core/graph-deletion.ts";
 import { deletionPending, reserveChatDeletion, type ChatDeletionReservation } from "./chat-deletion-reservation.ts";
+import { SERVER_FEATURES } from "../features/server-registry.ts";
 import { graphRevision } from "./graph.ts";
 import { discardChatDeliveries } from "./jobs.ts";
 import { stores } from "./stores.ts";
@@ -138,7 +139,7 @@ export async function deleteReservedChatRecord(chat: SavedChatRecord, reservatio
 		throw new Error("Could not remove the selected session record");
 	}
 	entry.source = "deleted";
-	await stores.sessionNotesStore.deleteForChat(chat.id);
+	for (const feature of SERVER_FEATURES) await feature.onDeleteChat?.(chat.id);
 	// Retire local ownership only after a real unlink. Native CLI history is not application data.
 	void closeLiveAcpSession(chat.id);
 	discardChatDeliveries(chat.id);

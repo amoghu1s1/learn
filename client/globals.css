@@ -1,6 +1,6 @@
 @import "tailwindcss";
-@import "../components/coding-questions/coding-questions.css";
-@import "../components/session-notes/session-notes.css";
+@import "../src/features/coding-questions/ui/coding-questions.css";
+@import "../src/features/session-notes/ui/session-notes.css";
 /* The bare .container utility is unused. Its viewport breakpoints still
    trigger document-wide style/layout work on long transcripts. */
 @source not inline("container");

@@ -37,18 +37,36 @@ export default defineConfig([
 					zones: [
 						{
 							target: "./components",
-							from: "./src",
-							// NOTE: the plugin resolves `except` relative to the zone's `from` path.
-							except: ["./core/index.ts"],
+							// Glob `from` makes the plugin minimatch `except` against absolute
+							// resolved import paths — the only form that supports wildcard
+							// feature UI exceptions.
+							from: ["./src/**"],
+							except: [
+								"**/src/core/index.ts",
+								"**/src/features/client-registry.ts",
+								"**/src/features/client-types.ts",
+								"**/src/features/*/contract.ts",
+								"**/src/features/*/test-result.ts",
+								"**/src/features/*/ui",
+								"**/src/features/*/ui/**",
+							],
 							message:
-								"Browser shell imports ONLY the pure core barrel: `from \"@/src/core\"` (architecture: docs/architecture.md).",
+								"Browser shell imports ONLY the pure core barrel (`@/src/core`) or browser-safe feature UI/contracts (architecture: docs/architecture.md).",
 						},
 						{
 							target: "./client",
-							from: "./src",
-							except: ["./core/index.ts"],
+							from: ["./src/**"],
+							except: [
+								"**/src/core/index.ts",
+								"**/src/features/client-registry.ts",
+								"**/src/features/client-types.ts",
+								"**/src/features/*/contract.ts",
+								"**/src/features/*/test-result.ts",
+								"**/src/features/*/ui",
+								"**/src/features/*/ui/**",
+							],
 							message:
-								"Browser shell imports ONLY the pure core barrel: `from \"@/src/core\"` (architecture: docs/architecture.md).",
+								"Browser shell imports ONLY the pure core barrel (`@/src/core`) or browser-safe feature UI/contracts (architecture: docs/architecture.md).",
 						},
 						{
 							target: "./src/core",
@@ -61,6 +79,22 @@ export default defineConfig([
 							from: ["./src/server", "./src/store"],
 							message:
 								"The agent layer receives its dependencies (storage ports via factories/closures) — it never imports the server layer or store adapters (architecture: docs/architecture.md).",
+						},
+					],
+				},
+			],
+		},
+	},
+	{
+		files: ["src/features/*/ui/**/*.{ts,tsx}"],
+		rules: {
+			"no-restricted-imports": [
+				"error",
+				{
+					patterns: [
+						{
+							group: ["../store", "../store.*", "../routes", "../routes.*", "../runner", "../runner.*", "../tool", "../tool.*", "../index", "../index.*", "node:*"],
+							message: "Feature UI modules must remain browser-safe and never import server/Node feature files.",
 						},
 					],
 				},

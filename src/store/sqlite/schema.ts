@@ -2,6 +2,12 @@ import type { DatabaseSync } from "node:sqlite";
 
 export const SCHEMA_VERSION = 1;
 
+export interface SqliteMigration {
+	readonly version: number;
+	readonly name: string;
+	readonly sql: string;
+}
+
 const SCHEMA_V1_SQL = `
 -- 1. Chats (maps to ChatStore)
 CREATE TABLE IF NOT EXISTS chats (
@@ -220,8 +226,46 @@ CREATE TRIGGER IF NOT EXISTS trg_graph_nodes_fts_ad AFTER DELETE ON graph_nodes 
 END;
 `;
 
-/** Apply idempotent schema migrations tracked in `schema_migrations`. */
-export function applySchema(db: DatabaseSync): void {
+export const MIGRATIONS: readonly SqliteMigration[] = [
+	{ version: 1, name: "initial_schema_and_fts5", sql: SCHEMA_V1_SQL },
+];
+
+/** Apply pending schema migrations in order, tracked by `PRAGMA user_version`. */
+export function applySchema(
+	db: DatabaseSync,
+	migrations: readonly SqliteMigration[] = MIGRATIONS,
+): void {
+	for (const migration of migrations) {
+		if (!Number.isInteger(migration.version) || migration.version <= 0) {
+			throw new Error(
+				`Invalid SQLite migration version for "${migration.name}": ${String(migration.version)}. Version must be a positive integer.`,
+			);
+		}
+	}
+
+	const versionRow = db.prepare("PRAGMA user_version").get() as { user_version: number } | undefined;
+	let currentVersion = versionRow?.user_version ?? 0;
+
+	// Upgrade databases created before user_version tracking existed: Phase 3
+	// DBs already have schema_migrations rows while user_version stays 0. Check
+	// sqlite_master first so brand-new databases never query a missing table.
+	if (currentVersion === 0) {
+		const hasMigrationsTable = db
+			.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
+			.get();
+		if (hasMigrationsTable) {
+			const maxRow = db.prepare("SELECT MAX(version) AS v FROM schema_migrations").get() as
+				| { v: number | null }
+				| undefined;
+			const existingVersion = maxRow?.v ?? 0;
+			if (Number.isInteger(existingVersion) && existingVersion >= 1) {
+				// Validate before interpolation: SQLite PRAGMA syntax cannot bind `?`.
+				db.exec(`PRAGMA user_version = ${existingVersion}`);
+				currentVersion = existingVersion;
+			}
+		}
+	}
+
 	db.exec(`
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			version    INTEGER PRIMARY KEY,
@@ -229,15 +273,28 @@ export function applySchema(db: DatabaseSync): void {
 		);
 	`);
 
-	const applied = db
-		.prepare("SELECT 1 FROM schema_migrations WHERE version = ?")
-		.get(SCHEMA_VERSION);
+	for (const migration of migrations) {
+		if (migration.version <= currentVersion) continue;
 
-	if (!applied) {
-		db.exec(SCHEMA_V1_SQL);
-		db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(
-			SCHEMA_VERSION,
-			new Date().toISOString(),
-		);
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			db.exec(migration.sql);
+			db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(
+				migration.version,
+				new Date().toISOString(),
+			);
+			// The version is a validated positive integer; SQLite PRAGMA cannot
+			// take bound parameters.
+			db.exec(`PRAGMA user_version = ${migration.version}`);
+			db.exec("COMMIT");
+		} catch (error) {
+			try {
+				db.exec("ROLLBACK");
+			} catch {
+				/* original error takes precedence */
+			}
+			throw error;
+		}
+		currentVersion = migration.version;
 	}
 }

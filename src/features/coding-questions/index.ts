@@ -1,3 +1,22 @@
+import type { ServerFeature } from "../server-types.ts";
+import { instructions, practiceInstructions } from "./contract.ts";
+import { codingQuestionsRoutes } from "./routes.ts";
+import { createCodingQuestionTool } from "./tool.ts";
+
+export const codingQuestionsServer: ServerFeature = {
+	id: "coding-questions",
+	mountRoutes: (app) => {
+		app.route("/api/coding-questions", codingQuestionsRoutes);
+	},
+	teacherTools: (ctx) => ({
+		coding_question: createCodingQuestionTool({ nodeExists: ctx.nodeExists }),
+	}),
+	prompts: {
+		teacher: instructions,
+		practice: practiceInstructions,
+	},
+};
+
 export {
 	QUESTION_TYPE_ID,
 	PROBLEM_TYPE_ID,

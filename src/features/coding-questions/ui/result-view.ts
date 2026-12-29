@@ -3,7 +3,7 @@ import {
 	recordedTestResult,
 	type CodingRecordedOutcome,
 	type CodingTestResult,
-} from "../../src/features/coding-questions/test-result.ts";
+} from "../test-result.ts";
 
 export interface CodingBadgeDescriptor {
 	text: string;

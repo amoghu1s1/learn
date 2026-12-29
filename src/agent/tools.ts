@@ -26,7 +26,7 @@ import { grepTool } from "./tools/grep.ts";
 import { createShowImageTool } from "./tools/show-image.ts";
 import { healToolRecord } from "./tools/heal.ts";
 import type { ChatStore, GraphStore } from "../core/ports.ts";
-import { createCodingQuestionTool } from "../features/coding-questions/index.ts";
+import { SERVER_FEATURES } from "../features/server-registry.ts";
 
 export interface FreeToolContext extends JobToolContext {
 	chatStore: Pick<ChatStore, "saveImageSnapshot">;
@@ -448,6 +448,16 @@ function withoutMechanics(enabled?: EnabledTools): EnabledTools | undefined {
 	return rest;
 }
 
+/** Collect teacher tools contributed by registered server features. */
+function featureTeacherTools(ctx: TeacherToolContext): Record<string, AgentTool<any>> {
+	const nodeExists = (nodeId: string) =>
+		ctx.chatStore.getChat(ctx.chatId)?.tree?.nodes.some((n) => n.id === nodeId) ?? false;
+	return Object.assign(
+		{},
+		...SERVER_FEATURES.map((feature) => feature.teacherTools?.({ nodeExists }) ?? {}),
+	) as Record<string, AgentTool<any>>;
+}
+
 export function createTeacherTools(
 	ctx: TeacherToolContext,
 	enabled?: EnabledTools,
@@ -460,6 +470,7 @@ export function createTeacherTools(
 	// two differently-typed literals collapses into an unusable union type.
 	const quizzing: Record<string, AgentTool<any>> =
 		mechanics === "free" ? { explain: teachExplainToolFor(ctx) } : { quiz: teachQuizToolFor(ctx) };
+	const featureTools = featureTeacherTools(ctx);
 	// healToolRecord — same standard as the prober's registry (above).
 	return healToolRecord(
 		filterEnabledTools(
@@ -477,9 +488,7 @@ export function createTeacherTools(
 			// The learner-image display twin of read (issue #363), shared
 			// with practice and always on — it shows the learner their own file.
 			show_image: createShowImageTool(ctx),
-			coding_question: createCodingQuestionTool({
-				nodeExists: (nodeId) => ctx.chatStore.getChat(ctx.chatId)?.tree?.nodes.some((n) => n.id === nodeId) ?? false,
-			}),
+			...featureTools,
 			...planTools(ctx),
 			...jobTools({ chatId: ctx.chatId, jobStore: ctx.jobStore, spawn: ctx.spawn, searchAvailable: ctx.searchAvailable }),
 		},

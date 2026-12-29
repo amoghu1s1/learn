@@ -6,7 +6,6 @@ export const ROUTER_REFRESH_EVENT = "lh:router-refresh";
 export function usePathname(): string {
 	// wouter's default browser location hook reads global `location` even during SSR.
 	if (typeof location === "undefined") return "/";
-	// eslint-disable-next-line react-hooks/rules-of-hooks
 	const [locationValue] = useLocation();
 	return locationValue;
 }
@@ -21,7 +20,6 @@ export function useRouter() {
 			refresh() {},
 		};
 	}
-	// eslint-disable-next-line react-hooks/rules-of-hooks
 	const [, setLocation] = useLocation();
 	return useMemo(
 		() => ({

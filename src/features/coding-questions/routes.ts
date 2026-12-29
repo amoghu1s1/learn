@@ -1,13 +1,10 @@
 import path from "node:path";
+import { Hono } from "hono";
 import { Type } from "typebox";
 import { Compile } from "typebox/compile";
-import {
-	CODING_DATA_DIRECTORY,
-	codingTestsSchema,
-	isSafeQuestionId,
-	runTests,
-} from "../../../../features/coding-questions/index.ts";
-
+import { codingTestsSchema, isSafeQuestionId } from "./contract.ts";
+import { runTests } from "./runner.ts";
+import { CODING_DATA_DIRECTORY } from "./tool.ts";
 
 const runRequestSchema = Type.Object(
 	{
@@ -20,25 +17,25 @@ const runRequestSchema = Type.Object(
 
 const validateRunRequest = Compile(runRequestSchema);
 
-export async function POST(request: Request): Promise<Response> {
+export const codingQuestionsRoutes = new Hono().post("/run", async (c) => {
 	let body: unknown;
 	try {
-		body = await request.json();
+		body = await c.req.json();
 	} catch {
-		return Response.json({ error: "Invalid JSON body." }, { status: 400 });
+		return c.json({ error: "Invalid JSON body." }, 400);
 	}
 
 	if (!validateRunRequest.Check(body)) {
-		return Response.json(
+		return c.json(
 			{ error: "Invalid coding test run request. Expected { questionId, answer, tests }." },
-			{ status: 400 },
+			400,
 		);
 	}
 
 	if (!isSafeQuestionId(body.questionId) || path.isAbsolute(body.questionId)) {
-		return Response.json(
+		return c.json(
 			{ error: "questionId must be a single safe path segment." },
-			{ status: 400 },
+			400,
 		);
 	}
 
@@ -48,14 +45,14 @@ export async function POST(request: Request): Promise<Response> {
 			questionId: body.questionId,
 			answer: body.answer,
 			tests: body.tests,
-			signal: request.signal,
+			signal: c.req.raw.signal,
 		});
-		return Response.json(result);
+		return c.json(result);
 	} catch (error) {
 		if (error instanceof DOMException && error.name === "AbortError") {
 			return Response.json({ error: "Test run aborted." }, { status: 499 });
 		}
 		const message = error instanceof Error ? error.message : String(error);
-		return Response.json({ error: message }, { status: 500 });
+		return c.json({ error: message }, 500);
 	}
-}
+});

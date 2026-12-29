@@ -1,0 +1,41 @@
+import type { ComponentType } from "react";
+import type {
+	ClientFeature,
+	FeatureShortcutDefinition,
+	QuestionRendererEntry,
+	RightPanelTabDefinition,
+	SelectionActionDefinition,
+	ToolPartRenderProps,
+} from "./client-types.ts";
+import { codingQuestionsClient } from "./coding-questions/ui/index.ts";
+import { sessionNotesClient } from "./session-notes/ui/index.ts";
+
+/**
+ * Static client-side feature registry.
+ * Adding a new client feature is 1 import + 1 entry here.
+ */
+export const CLIENT_FEATURES: readonly ClientFeature[] = [
+	codingQuestionsClient,
+	sessionNotesClient,
+];
+
+export const FEATURE_RIGHT_PANEL_TABS: readonly RightPanelTabDefinition[] =
+	CLIENT_FEATURES.flatMap((feature) => feature.rightPanelTabs ?? []);
+
+export const FEATURE_QUESTION_RENDERERS: Readonly<Record<string, QuestionRendererEntry>> =
+	CLIENT_FEATURES.reduce<Record<string, QuestionRendererEntry>>(
+		(all, feature) => Object.assign(all, feature.questionRenderers),
+		{},
+	);
+
+export const FEATURE_TOOL_RENDERERS: Readonly<Record<string, ComponentType<ToolPartRenderProps>>> =
+	CLIENT_FEATURES.reduce<Record<string, ComponentType<ToolPartRenderProps>>>(
+		(all, feature) => Object.assign(all, feature.toolRenderers),
+		{},
+	);
+
+export const ALL_SELECTION_ACTIONS: readonly SelectionActionDefinition[] =
+	CLIENT_FEATURES.flatMap((feature) => feature.selectionActions ?? []);
+
+export const ALL_FEATURE_SHORTCUTS: readonly FeatureShortcutDefinition[] =
+	CLIENT_FEATURES.flatMap((feature) => feature.shortcuts ?? []);
