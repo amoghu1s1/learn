@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
+import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./page-surfaces";
 import { RightPanelRegion, RightPanelRevealButton } from "./right-panel";
 import { Conversation, ConversationContent, ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { Composer } from "@/components/composer";
 import { DictationBar, joinDictation, useDictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { isInteractionScopeEligible } from "./input-focus";
 import { SidebarToggle } from "@/components/sidebar";
 import { SetupDialog } from "@/components/setup-dialog";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
@@ -18,11 +18,9 @@ import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { SessionStarter } from "@/components/start-session";
-import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
-import type { ChatKind, ChatSettings, GraphSnapshot, PluginSessionKindId, PluginSessionShape } from "@/src/core";
-import { isPluginSessionKindId } from "@/src/core";
-import { graphPicksFor, sessionKindOf } from "@/components/session-kind-catalog";
-import { useKindCatalog } from "@/components/session-kind-icon";
+import type { CaptureClipboardSubmission } from "./submission-adapters";
+import type { ChatKind, ChatSettings, GraphSnapshot } from "@/src/core";
+import { graphPicksFor } from "@/components/session-kind-catalog";
 
 /** The draft's pick set (owner round 10): the SAME shape the home pick
  *  bar lifts — resolved nodes as the learner SAW them at pick time. */
@@ -51,7 +49,7 @@ const DOCK = "mx-auto w-full max-w-[46rem] px-4";
 export async function startDraftSession(
 	text: string,
 	fetchLike: typeof fetch,
-	mode?: "practice" | PluginSessionKindId,
+	mode?: "practice",
 	picks?: readonly DraftPick[],
 	starter = new SessionStarter(),
 	settingsIdentity?: string,
@@ -273,7 +271,7 @@ export function DraftShell({
 
 /** A plugin kind's draft facts: label and availability, plus its shape and
  *  record while available. */
-export interface DraftKind { label: string | null; pluginName: string; available: boolean; shape?: PluginSessionShape; record?: string }
+export interface DraftKind { label: string | null; pluginName: string; available: boolean; shape?: "teaching" | "practice" | "free"; record?: string }
 export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 	initialConfigured: boolean;
 	mode?: ChatKind;
@@ -281,19 +279,10 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 	initialKind?: DraftKind;
 }) {
 	const router = useRouter();
-	const kindCatalog = useKindCatalog();
-	const pluginKindId = isPluginSessionKindId(mode) ? mode as PluginSessionKindId : null;
-	// The live catalog wins once it has loaded (plugins-changed reloads it);
-	// before that, the server's resolution paints the first frame.
-	const liveKind = pluginKindId ? sessionKindOf(kindCatalog, pluginKindId) : undefined;
-	const pluginKind: DraftKind | undefined = !pluginKindId ? undefined
-		: !kindCatalog.ready ? initialKind ?? { label: null, pluginName: pluginKindId.split(":")[0]!, available: false }
-		: liveKind ? { label: liveKind.label, pluginName: liveKind.pluginName, available: true, shape: liveKind.shape ?? "teaching", record: liveKind.record }
-		: { label: null, pluginName: initialKind?.pluginName ?? pluginKindId.split(":")[0]!, available: false };
-	// The draft's shape and pick offer: native practice, or the plugin kind's
-	// listing (an unavailable kind reads as teaching).
-	const shape = mode === "practice" ? "practice" : pluginKind?.shape ?? "teaching";
-	const graphPicks = graphPicksFor(mode, pluginKind?.available ? pluginKind : undefined);
+	const pluginKind: DraftKind | undefined = undefined;
+	const pluginKindId = null;
+	const shape = mode === "practice" ? "practice" : "teaching";
+	const graphPicks = graphPicksFor(mode);
 	const [text, setText] = useState("");
 	/* The draft MIRROR ("nothing gets lost" round, 2026-10-01): the shell's
 	 * finish-first send calls THIS send after the dictation flush — which
@@ -344,7 +333,7 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 	const { catalog, configured, zeroKeys } = useModelSetup(initialConfigured);
 	const [setupOpen, setSetupOpen] = useState(false);
 
-	const kindAvailable = pluginKind?.available ?? true;
+	const kindAvailable = true;
 	const send = useCallback((captureImages?: CaptureClipboardSubmission) => {
 		if (startingRef.current || !kindAvailable) return;
 		const draft = textRef.current.trim();

@@ -31,14 +31,12 @@
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { CacheRetention } from "@earendil-works/pi-ai";
 import { AUTH_PROVIDER_KEYS } from "./auth-keys.ts";
-import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
 import { ANTIGRAVITY_PROVIDER } from "./contracts/antigravity.ts";
 import type { ModelRole } from "../../config.ts";
 import type { ChatSettings } from "./contracts/chat.ts";
 import { isSearchEngineId, type SearchEngineId } from "./search.ts";
 import { isDictationLanguage, isDictationEngineId, isGroqDictationModel, type DictationEngineId, type DictationLanguage, type GroqDictationModel } from "./dictation.ts";
 import { parseFileAccessSettings, type FileAccessSettings } from "./file-access.ts";
-import { parsePluginKindId } from "./session-kinds.ts";
 import { COLOR_OVERRIDE_KEYS, isThemeId, type AppearanceColorOverrides } from "./themes.ts";
 import type { KeyAction } from "./keyboard.ts";
 
@@ -55,10 +53,6 @@ export const BACKGROUND_MODEL_ROLES = [
 	"visualMaker",
 	"extractor",
 	"auditor",
-	// Side questions (#16): listed here for the schema-level override only
-	// (agent.models.sideQuestion). The role itself runs in the foreground,
-	// despite the list's name.
-	"sideQuestion",
 ] as const;
 
 export type BackgroundModelRole = (typeof BACKGROUND_MODEL_ROLES)[number];
@@ -170,16 +164,13 @@ export interface ProviderKeyMissing {
 const PROVIDER_KEY_MISSING_TAIL = "key is set — add one in Settings → Providers";
 /** The tail before the section was renamed; job records saved then still carry it. */
 const LEGACY_PROVIDER_KEY_MISSING_TAIL = "key is set — add one in Settings → Keys";
-const CLAUDE_CODE_UNAVAILABLE = "Claude Code is unavailable. Enable and set it up in Settings → Providers.";
 const ANTIGRAVITY_UNAVAILABLE = "Antigravity (ACP) is unavailable. Enable and set it up in Settings → Providers.";
 export function providerKeyMissing(provider: string, slots: ModelSlotName[]): ProviderKeyMissing {
 	const label = AUTH_PROVIDER_KEYS.find((p) => p.id === provider)?.label ?? provider;
 	return {
-		error: provider === CLAUDE_CODE_PROVIDER
-			? CLAUDE_CODE_UNAVAILABLE
-			: provider === ANTIGRAVITY_PROVIDER
-				? ANTIGRAVITY_UNAVAILABLE
-				: `No ${label} ${PROVIDER_KEY_MISSING_TAIL}`,
+		error: provider === ANTIGRAVITY_PROVIDER
+			? ANTIGRAVITY_UNAVAILABLE
+			: `No ${label} ${PROVIDER_KEY_MISSING_TAIL}`,
 		code: PROVIDER_KEY_MISSING_CODE,
 		provider,
 		slots,
@@ -190,7 +181,7 @@ export function providerKeyMissing(provider: string, slots: ModelSlotName[]): Pr
  * scary-error) — the envelope's home module owns the string so the
  * writer and the matcher can never drift. */
 export function isProviderKeyRefusal(error: string | undefined): boolean {
-	return !!error && (error.endsWith(PROVIDER_KEY_MISSING_TAIL) || error.endsWith(LEGACY_PROVIDER_KEY_MISSING_TAIL) || error === CLAUDE_CODE_UNAVAILABLE || error === ANTIGRAVITY_UNAVAILABLE);
+	return !!error && (error.endsWith(PROVIDER_KEY_MISSING_TAIL) || error.endsWith(LEGACY_PROVIDER_KEY_MISSING_TAIL) || error === ANTIGRAVITY_UNAVAILABLE);
 }
 /** The typed throw for in-process seams (extraction pipeline) — the
  * ProviderKeyMissing sibling of ModelsNotConfiguredError: callers catch
@@ -342,7 +333,6 @@ export const ROLE_SLOT: Readonly<Record<ModelRole, ModelSlotName>> = {
 	auditor: "cheap",
 	visualMaker: "vision",
 	pdfReader: "vision",
-	sideQuestion: "strong", // the conversation chain, like prober/teacher (resolveSideQuestionSpec)
 };
 
 /** General settings — app-level behavior. Version DISPLAY and plans login
@@ -566,8 +556,6 @@ export interface UserSettings {
 	version: number;
 	general?: GeneralSettings;
 	dictation?: DictationSettings;
-	/** Explicit app-wide opt-in; absent/invalid is off, including older records. */
-	claudeCode?: { enabled?: boolean };
 	/** Explicit app-wide opt-in for Antigravity ACP CLI; absent/invalid is off. */
 	antigravity?: { enabled?: boolean };
 	agent?: AgentSettings;
@@ -934,16 +922,9 @@ function sanitizeGraph(raw: Record<string, unknown>): GraphSettings {
 	return out;
 }
 
-/** Plugin record switches: only full plugin record kind ids with a boolean
- *  extraction survive (clamp-never-reject: anything else drops). */
-function sanitizeRecords(raw: Record<string, unknown>): RecordsSettings {
-	const out: RecordsSettings = {};
-	for (const [id, value] of Object.entries(raw)) {
-		if (!parsePluginKindId(id) || value === null || typeof value !== "object" || Array.isArray(value)) continue;
-		const extraction = boolOrDrop((value as Record<string, unknown>).extraction);
-		out[id] = extraction === undefined ? {} : { extraction };
-	}
-	return out;
+/** Retained as a no-op sanitizer for legacy saved settings records. */
+function sanitizeRecords(_raw: Record<string, unknown>): RecordsSettings {
+	return {};
 }
 
 /** clamp-never-reject (the sanitizer's discipline): a finite positive
@@ -983,12 +964,6 @@ export function sanitizeUserSettings(raw: unknown): UserSettings | null {
 		out.dictation = raw !== null && typeof raw === "object" && !Array.isArray(raw)
 			? sanitizeDictationSettings(raw as Record<string, unknown>)
 			: {};
-	}
-	if (r.claudeCode !== undefined) {
-		const raw = r.claudeCode;
-		out.claudeCode = raw !== null && typeof raw === "object" && !Array.isArray(raw)
-			&& typeof (raw as Record<string, unknown>).enabled === "boolean"
-			? { enabled: (raw as { enabled: boolean }).enabled } : {};
 	}
 	if (r.antigravity !== undefined) {
 		const raw = r.antigravity;

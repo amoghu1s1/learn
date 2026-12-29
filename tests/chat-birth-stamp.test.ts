@@ -23,8 +23,9 @@ const TMP_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "lh-birth-stamp-"));
 process.env.LH_DATA_DIR = TMP_DATA;
 
 const { POST } = await import("../app/api/chats/route.ts");
-const { readSettings, writeSettings } = await import("../src/store/settings.ts");
-const { chatStore } = await import("../src/store/chats.ts");
+const { getDb } = await import("../src/store/sqlite/index.ts");
+const { readSettings, writeSettings } = await import("../src/store/sqlite/index.ts");
+const { chatStore } = await import("../src/store/sqlite/index.ts");
 
 after(() => {
 	fs.rmSync(TMP_DATA, { recursive: true, force: true });
@@ -75,7 +76,7 @@ describe("POST /api/chats — the birth stamp", () => {
 	});
 
 	it("no strong slot configured (fresh BYOK boot) → NO stamp; the turn gate refuses downstream", async () => {
-		fs.rmSync(path.join(TMP_DATA, "settings.json"), { force: true });
+		getDb().prepare("DELETE FROM kv_documents WHERE key = 'user_settings'").run();
 		assert.equal(readSettings(), null);
 		const res = await post();
 		assert.equal(res.status, 200);

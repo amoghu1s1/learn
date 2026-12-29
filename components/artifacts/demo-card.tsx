@@ -10,10 +10,10 @@ import { downloadFile, slugFilename } from "@/components/artifacts/download";
 import { DispatchCard, showsToolDispatch } from "@/components/artifacts/dispatch-card";
 import { createDockablePageWidget, PageWidgetPin, useWidgetDocked, type DockablePageWidget } from "@/components/dockable-page-widget";
 import { isInteractionElementVisible } from "@/components/interaction-layers";
-import { findSurfaceBoundary } from "@/components/plugin-surface-targets";
+import { findSurfaceBoundary, type SurfaceTarget } from "@/components/surface-targets";
 import type { PanelIntent } from "@/components/right-panel-layout";
 import { Button } from "@/components/ui/button";
-import type { ArtifactPartProps, DemoResult, PluginSurfaceTarget } from "@/src/core";
+import type { ArtifactPartProps, DemoResult } from "@/src/core";
 
 /**
  * Demo artifact card (W6): while the part is input-available, a job activity
@@ -108,7 +108,7 @@ export function DemoOutputCard({
 	output: unknown;
 	messageId?: string;
 	initialInverted?: boolean;
-	pageTarget?: PluginSurfaceTarget;
+	pageTarget?: SurfaceTarget;
 	sourcePending?: boolean;
 	restore?: boolean;
 	onOpenChange?(id: string, running: boolean): void;
@@ -143,7 +143,7 @@ const noPanelSubscription = () => () => {};
 const roomAvailable = () => true;
 
 type DemoMount = {
-	pageTarget: PluginSurfaceTarget;
+	pageTarget: SurfaceTarget;
 	target: HTMLElement;
 	dock: DockablePageWidget;
 	dispose(): void;
@@ -154,7 +154,7 @@ function DemoPresentation({ title, html, messageId, initialInverted, pageTarget,
 	html: string;
 	messageId?: string;
 	initialInverted: boolean;
-	pageTarget?: PluginSurfaceTarget;
+	pageTarget?: SurfaceTarget;
 	sourcePending: boolean;
 	restore: boolean;
 	onOpenChange?(id: string, running: boolean): void;

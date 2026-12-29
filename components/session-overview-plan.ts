@@ -1,5 +1,5 @@
 import {
-	normalizeQuizType, posedPluginQuestionOfPart, QUESTION_TOOLS, type LhViewMessage, type LhViewPart,
+	normalizeQuizType, QUESTION_TOOLS, type LhViewMessage, type LhViewPart,
 	type Phase3, type PlanNode, type PlanTree,
 } from "@/src/core";
 import { isSubagentSteer, transcriptTeachingCut } from "./transcript-rows";
@@ -27,11 +27,9 @@ export function teachingPlanNodes(rows: readonly LhViewMessage[], phases: readon
 			const part = row.parts[i]!;
 			if (part.type === "text" && part.text?.trim()) preceding.push(part);
 			if (part.state !== "input-streaming" && part.state !== "output-error") {
-				const plugin = posedPluginQuestionOfPart(part);
-				const host = !part.pluginQuestion && QUESTION_TOOLS.some(tool => part.type === `tool-${tool}`);
-				if (plugin || host) {
-					const input = plugin?.variant === "teach" ? plugin.input
-						: host && (part.type === "tool-quiz" || part.type === "tool-explain") ? part.input : undefined;
+				const host = QUESTION_TOOLS.some(tool => part.type === `tool-${tool}`);
+				if (host) {
+					const input = part.type === "tool-quiz" || part.type === "tool-explain" ? part.input : undefined;
 					const tag = input as { nodeId?: unknown; type?: unknown } | undefined;
 					if (typeof tag?.nodeId === "string" && tag.nodeId) {
 						active = tag.nodeId;

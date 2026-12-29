@@ -1,5 +1,6 @@
 import { projectSessionEvidence, type SessionGrepInput, type SessionMemory } from "../../core/session-evidence.ts";
-import { readSavedChatsForEvidence } from "../../store/chats.ts";
+import type { ChatRecord } from "../../core/contracts.ts";
+import { chatStore } from "../../store/sqlite/index.ts";
 import { runSessionGrep, runSessionSql, type SavedEvidence, type SessionSqlBatch, type SessionSqlSetup } from "./runtime.ts";
 
 const MAX_SAVED_FILE_BYTES = 32 * 1024 * 1024;
@@ -39,11 +40,37 @@ function asIso(value: string) {
 	return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 }
 
+async function* readSavedChatsFromSqlite(
+	signal: AbortSignal,
+	options?: { sessionId?: string; ordered?: boolean },
+): AsyncGenerator<ChatRecord | null> {
+	signal.throwIfAborted();
+	const ids = options?.sessionId !== undefined
+		? [options.sessionId]
+		: chatStore.listChats().map((c) => c.id);
+	const orderedIds = options?.ordered
+		? [...ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+		: ids;
+	for (const id of orderedIds) {
+		signal.throwIfAborted();
+		const record = chatStore.getChat(id);
+		if (!record) {
+			if (options?.sessionId === undefined) yield null;
+			continue;
+		}
+		if (Buffer.byteLength(JSON.stringify(record), "utf8") > MAX_SAVED_FILE_BYTES) {
+			yield null;
+			continue;
+		}
+		yield record;
+	}
+}
+
 async function* savedEvidence(
 	signal: AbortSignal,
-	options?: Parameters<typeof readSavedChatsForEvidence>[2],
+	options?: { sessionId?: string; ordered?: boolean },
 ): AsyncGenerator<SavedEvidence | null> {
-	for await (const record of readSavedChatsForEvidence(MAX_SAVED_FILE_BYTES, signal, options)) {
+	for await (const record of readSavedChatsFromSqlite(signal, options)) {
 		if (!record) { yield null; continue; }
 		const kind = record.kind === undefined ? "teach" : record.kind;
 		const createdAt = asIso(record.createdAt);

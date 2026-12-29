@@ -26,6 +26,7 @@ import { grepTool } from "./tools/grep.ts";
 import { createShowImageTool } from "./tools/show-image.ts";
 import { healToolRecord } from "./tools/heal.ts";
 import type { ChatStore, GraphStore } from "../core/ports.ts";
+import { createCodingQuestionTool } from "../features/coding-questions/index.ts";
 
 export interface FreeToolContext extends JobToolContext {
 	chatStore: Pick<ChatStore, "saveImageSnapshot">;
@@ -476,6 +477,9 @@ export function createTeacherTools(
 			// The learner-image display twin of read (issue #363), shared
 			// with practice and always on — it shows the learner their own file.
 			show_image: createShowImageTool(ctx),
+			coding_question: createCodingQuestionTool({
+				nodeExists: (nodeId) => ctx.chatStore.getChat(ctx.chatId)?.tree?.nodes.some((n) => n.id === nodeId) ?? false,
+			}),
 			...planTools(ctx),
 			...jobTools({ chatId: ctx.chatId, jobStore: ctx.jobStore, spawn: ctx.spawn, searchAvailable: ctx.searchAvailable }),
 		},

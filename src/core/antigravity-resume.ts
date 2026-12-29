@@ -1,5 +1,4 @@
-import type { SavedChatRecord, SideChatThread } from "./contracts/chat.ts";
-import type { PluginAgentRecord } from "./plugin-agents.ts";
+import type { SavedChatRecord } from "./contracts/chat.ts";
 
 /** Local-only reference to a native AGY session. The fingerprint covers the
  * exact synchronized model projection and config, not a transcript copy.
@@ -11,14 +10,6 @@ export interface AntigravityResumeReference {
 }
 
 export interface StoredChatRecord extends SavedChatRecord {
-	antigravityResume?: AntigravityResumeReference;
-}
-
-export interface StoredPluginAgentRecord extends PluginAgentRecord {
-	antigravityResume?: AntigravityResumeReference;
-}
-
-export interface StoredSideChatThread extends SideChatThread {
 	antigravityResume?: AntigravityResumeReference;
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_STRUCTURE_FILTERS as defaults, rememberStructureFilters, structureFiltersFor } from "../components/session-structure-filters";
-import { MAX_BYTES, MAX_SESSIONS, readStructureFilters, STRUCTURE_FILTERS_KEY as key, writeStructureFilters } from "../electron/structure-filters-codec.cjs";
+import { MAX_BYTES, MAX_SESSIONS, readStructureFilters, STRUCTURE_FILTERS_KEY as key, writeStructureFilters } from "../lib/structure-filters-codec.cjs";
 
 const demos = { ...defaults, demos: true };
 const prose = { ...defaults, prose: true };
@@ -108,26 +108,6 @@ test("a held choice gives way to a newer save of its session from another window
 	rememberStructureFilters(first.document, "a", demos);
 	rememberStructureFilters(second.document, "a", prose);
 	assert.deepEqual(structureFiltersFor(first.document, "a"), prose, "nor hide it before any retry");
-});
-
-test("a rejected desktop write is retried with the next save", async () => {
-	let raw: string | null = null, rejecting = true;
-	const document = { defaultView: { lh: { uiPreferences: {
-		read: () => raw,
-		write: async (_name: string, value: string) => {
-			if (rejecting) throw new Error("disk full");
-			raw = value;
-		},
-	} } } } as unknown as Document;
-	const tick = () => new Promise(resolve => setImmediate(resolve));
-	rememberStructureFilters(document, "a", demos);
-	await tick();
-	assert.equal(raw, null);
-	assert.deepEqual(structureFiltersFor(document, "a"), demos);
-	rejecting = false;
-	rememberStructureFilters(document, "b", prose);
-	await tick();
-	assert.deepEqual(Object.fromEntries(readStructureFilters(raw)!), { a: demos, b: prose });
 });
 
 test("the saved value is bounded, dropping the least recently changed sessions", () => {

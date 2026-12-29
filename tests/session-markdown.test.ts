@@ -16,7 +16,6 @@ import { messageViewLines } from "../src/core/coverage.ts";
 import { coverageSlots } from "../src/core/coverage.ts";
 import { newThinkingMessage, newAnswerResult } from "../src/core/native-messages.ts";
 import { buildAnswer, questionDisplayOptions, resolveCorrect, dismissedAnswer, type AnswerRequest, type QuestionData } from "../src/core/question-core.ts";
-import { sideChatLessonDocument } from "../src/core/side-chat.ts";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { mathFromMarkdown } from "mdast-util-math";
 import { math } from "micromark-extension-math";
@@ -696,7 +695,6 @@ describe("learner record exports", () => {
 		assert.ok(exportSession([callMsg("bad", "q1", "quiz", { question: a }), answer]).includes(`**Q:** ${brokenA}\n\n`));
 		assert.ok(exportSession([call, newAnswerResult("q1", "quiz", dismissedAnswer("quiz", brokenA))]).includes(`**Q:** ${brokenA}\n\n`));
 		assert.equal(sessionMarkdown([call, answer], { anchors: false }), `### Quiz\n\n**Q:** ${brokenA}\n\nThe learner answered incorrectly.`);
-		assert.ok(sideChatLessonDocument([call, answer]).includes(`**Q:** ${brokenA}\n\n`));
 	});
 
 	it("keeps learner Markdown (including unclosed fences and headings) within its own block", () => {
@@ -714,7 +712,7 @@ describe("learner record exports", () => {
 		assert.match(md, /Next explanation/);
 	});
 
-	it("preserves the non-export output and side-chat model document byte-for-byte", () => {
+	it("preserves the non-export output byte-for-byte", () => {
 		const messages = [
 			callMsg("a1", "p1", "problem", { statement: "Find x.", modelSolution: "x = 2." }),
 			result("r1", "p1", "problem", null),
@@ -724,7 +722,6 @@ describe("learner record exports", () => {
 		];
 		const shared = "### Problem\n\nFind x.\n\n### Concluded\n\n**Solved.** Right.\n\n> **Model solution**\n>\n> x = 2.";
 		assert.equal(sessionMarkdown(messages, { anchors: false }), shared);
-		assert.equal(sideChatLessonDocument(messages), shared.replace("### Concluded", "### Learner (notes on the problem)\n\nmy working\n\n### Concluded"));
 		assert.equal(sessionMarkdown([result("r", "q", "quiz", { questionText: "Q?", correct: true, thinking: "new", note: "old", confidence: 70, readingThinking: "before" })]), "### Quiz · r\n\n**Q:** Q?\n\nThe learner answered correctly.\n\n*(his thinking: old)*");
 	});
 });

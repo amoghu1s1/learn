@@ -2,7 +2,6 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, ImageContent, JsonValue, TextContent } from "@earendil-works/pi-ai";
 import { activeCompactionOf, keptIndexFor } from "../../core/compaction.ts";
 import { toLlmMessages, type LhMarkerMessage, type LhMessage } from "../../core/native-messages.ts";
-import { pluginQuestionOccurrenceKey, type PluginQuestionOccurrence } from "../../core/plugin-questions.ts";
 import type { AcpContentBlock } from "./acp-client.ts";
 
 const HEADER = "Earlier conversation (historical context, not a new request). Each JSON line records a past message or event:";
@@ -107,7 +106,7 @@ export interface AcpHistoryHandoffOptions {
 	/** Current input's tool results whose uniquely identified call is in history. */
 	requiredToolCallIds?: ReadonlySet<string>;
 	/** Use record identity for results referencing a potentially reused tool call ID. */
-	requiredToolCallOccurrences?: readonly PluginQuestionOccurrence[];
+	requiredToolCallOccurrences?: readonly { messageId: string; contentIndex: number; toolCallId: string; toolName: string }[];
 	/** Exact validated results for calls already in a verified native resume. */
 	requiredResults?: ReadonlySet<AgentMessage>;
 	/** Required model-facing lesson state, projected by the caller (e.g. side lesson). */
@@ -119,11 +118,11 @@ export interface AcpHistoryHandoffOptions {
 }
 
 function occurrenceKey(message: AssistantMessage, index: number, call: { id: string; name: string }): string {
-	return pluginQuestionOccurrenceKey({ messageId: (message as LhMessage).id, contentIndex: index, toolCallId: call.id, toolName: call.name });
+	return JSON.stringify([(message as LhMessage).id, index, call.id, call.name]);
 }
 
 function requiredLines(messages: readonly AgentMessage[], options: AcpHistoryHandoffOptions, lineFor: (entry: object) => Line): Map<number, Line> | undefined {
-	const occurrences = new Set(options.requiredToolCallOccurrences?.map(pluginQuestionOccurrenceKey));
+	const occurrences = new Set(options.requiredToolCallOccurrences?.map(o => JSON.stringify([o.messageId, o.contentIndex, o.toolCallId, o.toolName])));
 	const ids = new Set(options.requiredToolCallIds);
 	for (const occurrence of options.requiredToolCallOccurrences ?? []) ids.delete(occurrence.toolCallId);
 	const results = new Set(options.requiredResults);
@@ -171,9 +170,7 @@ export function acpHistoryTurnStarts(messages: readonly AgentMessage[]): number[
 			}
 		} else if (message.role === "toolResult") {
 			responded = true;
-			const binding = (message as LhMessage).lhQuestionOccurrence;
-			const owner = binding ? occurrences.get(pluginQuestionOccurrenceKey(binding))
-				: callStarts.get(JSON.stringify([message.toolName, message.toolCallId]));
+			const owner = callStarts.get(JSON.stringify([message.toolName, message.toolCallId]));
 			if (owner !== undefined) while (starts.at(-1)! > owner) starts.pop();
 		}
 	}

@@ -50,12 +50,6 @@ describe("startDraftSession — the create-on-send contract", () => {
 		assert.deepEqual(calls[0]!.body, { title: "teach me orbital mechanics" });
 	});
 
-	it("creates the exact plugin kind without attaching graph picks", async () => {
-		const { f, calls } = fakeFetch("c_plugin");
-		assert.equal(await startDraftSession("Opening text", f, "fixture:lesson", [{ id: "n", name: "Node", statement: "A fact" }]), "/chat/c_plugin");
-		assert.deepEqual(calls.map((call) => call.body), [{ title: "Opening text", kind: "fixture:lesson" }]);
-	});
-
 	it("no settings PUT on create — the server stamps the newborn (per-session models, owner 2026-09-28)", async () => {
 		const { f, calls } = fakeFetch("c_3");
 		await startDraftSession("hello", f);

@@ -98,8 +98,11 @@ describe("picking a preset recolors the app and keeps my overrides", () => {
 		it(`an active ${missing} custom theme heals to Default while other appearance edits save`, async () => {
 			await post(ayu);
 			await put("appearance", { theme: "my-ayu", background: "#123456", codeLigatures: true });
-			if (missing === "deleted") fs.unlinkSync(path.join(THEMES_DIR, "my-ayu.json"));
-			else fs.writeFileSync(path.join(THEMES_DIR, "my-ayu.json"), "{truncated");
+			if (missing === "deleted") themeStore.deleteTheme("my-ayu");
+			else {
+				const { getDb } = await import("../src/store/sqlite/index.ts");
+				getDb().prepare("UPDATE themes SET payload_json = ? WHERE id = ?").run("{truncated", "my-ayu");
+			}
 			assert.equal(readThemeBoot().theme.id, "default");
 			const res = await put("appearance", { ...readSettingsRecord()!.appearance, proseFontSize: 20 });
 			assert.equal(res.status, 200);
@@ -135,11 +138,12 @@ describe("importing a theme file makes it a selectable card; a bad file leaves n
 		assert.equal(fs.existsSync(THEMES_DIR), false);
 	});
 	it("valid file → 201, on disk, listed after the presets, selectable", async () => {
+		themeStore.deleteTheme("my-ayu");
 		const res = await post(ayu);
 		assert.equal(res.status, 201);
 		const { theme } = (await res.json()) as { theme: Theme };
 		assert.equal(theme.id, "my-ayu");
-		assert.ok(fs.existsSync(path.join(THEMES_DIR, "my-ayu.json")));
+		assert.ok(themeStore.readTheme("my-ayu"));
 		const themes = await list();
 		assert.deepEqual(themes.map((t) => t.id), [...BUILTIN_THEMES.map((t) => t.id), "my-ayu"]);
 		assert.equal((await put("appearance", { theme: "my-ayu" })).status, 200);
@@ -154,7 +158,7 @@ describe("importing a theme file makes it a selectable card; a bad file leaves n
 				const { theme } = await res.json() as { theme: Theme };
 				assert.ok(theme.id.length <= 64);
 				assert.match(theme.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-				assert.ok(fs.existsSync(path.join(THEMES_DIR, `${theme.id}.json`)));
+				assert.ok(themeStore.readTheme(theme.id));
 				assert.equal((await put("appearance", { theme: theme.id })).status, 200);
 				assert.equal(readThemeBoot().theme.id, theme.id);
 			}
@@ -162,11 +166,12 @@ describe("importing a theme file makes it a selectable card; a bad file leaves n
 	});
 
 	it("a file missing colors.error → 400 naming it, nothing written", async () => {
+		for (const existing of themeStore.listThemes()) themeStore.deleteTheme(existing.id);
 		const { error: _drop, ...colors } = ayu.colors;
 		const res = await post({ ...ayu, colors });
 		assert.equal(res.status, 400);
 		assert.match(((await res.json()) as { error: string }).error, /colors\.error/);
-		assert.equal(fs.existsSync(THEMES_DIR) && fs.readdirSync(THEMES_DIR).length > 0, false);
+		assert.deepEqual(themeStore.listThemes(), []);
 		assert.deepEqual((await list()).map((t) => t.id), BUILTIN_THEMES.map((t) => t.id));
 	});
 

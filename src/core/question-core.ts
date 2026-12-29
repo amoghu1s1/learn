@@ -18,9 +18,18 @@
  */
 
 import { Type, type Static } from "typebox";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import { stripModelValueDebris } from "./value-debris.ts";
 import { expandCitationsForModel } from "./citations.ts";
-import type { PluginSubmissionImages } from "./plugin-submissions.ts";
+
+export interface SubmissionImages {
+	answer?: ImageContent[];
+	thinking?: ImageContent[];
+	readingThinking?: ImageContent[];
+}
+
+const SUBMISSION_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+export const isSubmissionImageMimeType = (value: string): boolean => SUBMISSION_IMAGE_MIME_TYPES.has(value);
 
 // ─── shared types ───────────────────────────────────────────────────────────
 
@@ -465,8 +474,8 @@ export interface QuestionAnswerData {
 	 *  2026-10-03) — a separate channel from `thinking`, captured by the
 	 *  reading field and riding the check answer. Absent when empty. */
 	readingThinking?: string;
-	/** Host-owned explicit image channels; never inferred from text or paths. */
-	images?: PluginSubmissionImages;
+	/** Explicit learner image channels. */
+	images?: SubmissionImages;
 	confidence?: number; // quiz only: the learner's stated probability (0-100, raw) that his selected answer is correct — never sent on "I don't know" (owner, 2026-10-01)
 	correct?: boolean; // quiz only
 	correctIndices?: number[]; // quiz only (rendering)

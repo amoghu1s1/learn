@@ -27,18 +27,17 @@ export interface UseChatSessionOptions {
 	initialError?: string;
 	/** Reattach on mount: a turn is running server-side with no live view. */
 	initiallyInFlight?: boolean;
-	pluginRecordBoundPractice?: boolean;
 	kindAdmission?: SessionKindAdmission;
 	/** The effective conversation model reported by the model picker. */
 	selectedModel?: string;
 }
 
-export function useChatSession({ chatId, initialMessages, initialError, initiallyInFlight, pluginRecordBoundPractice, kindAdmission, selectedModel }: UseChatSessionOptions) {
+export function useChatSession({ chatId, initialMessages, initialError, initiallyInFlight, kindAdmission, selectedModel }: UseChatSessionOptions) {
 	// The model is per-mount (chatId-keyed component); onChange forces the
 	// re-render. The ref pattern keeps it stable across renders.
 	const modelRef = useRef<SessionModel | null>(null);
 	if (modelRef.current === null) {
-		modelRef.current = new SessionModel({ chatId, initialMessages, initialError, pluginRecordBoundPractice, kindAdmission });
+		modelRef.current = new SessionModel({ chatId, initialMessages, initialError, kindAdmission });
 	}
 	const model = modelRef.current;
 	// The render VERSION — bumped by every model change, so the state memo
@@ -126,13 +125,10 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 	const questionDraft = useCallback((questionKey: string) => model.questionDraft(questionKey), [model]);
 	const questionImageDraft = useCallback((questionKey: string) => model.questionImageDraft(questionKey), [model]);
 	const saveQuestionDraft = useCallback((questionKey: string, draft: Parameters<SessionModel["saveQuestionDraft"]>[1]) => model.saveQuestionDraft(questionKey, draft), [model]);
-	const setMessages = useCallback((record: LhMessage[], turnError?: string, availability?: Parameters<SessionModel["setMessages"]>[2], problemAvailability?: Parameters<SessionModel["setMessages"]>[3]) => model.setMessages(record, turnError, availability, problemAvailability), [model]);
+	const setMessages = useCallback((record: LhMessage[], turnError?: string) => model.setMessages(record, turnError), [model]);
 	const reconcile = useCallback(() => model.reconcile(), [model]);
 	const readRecord = useCallback((options?: Parameters<SessionModel["readRecord"]>[0]) => model.readRecord(options), [model]);
 	const readStats = useCallback((signal?: AbortSignal) => model.readStats(signal), [model]);
-	const pluginProblemDraft = useCallback((snapshot: Parameters<SessionModel["pluginProblemDraft"]>[0]) => model.pluginProblemDraft(snapshot), [model]);
-	const pluginQuestionDraft = useCallback((snapshot: Parameters<SessionModel["pluginQuestionDraft"]>[0]) => model.pluginQuestionDraft(snapshot), [model]);
-	const dismissPluginQuestion = useCallback((occurrence: Parameters<SessionModel["dismissPluginQuestion"]>[0], questionId?: string) => model.dismissPluginQuestion(occurrence, questionId), [model]);
 	const adoptRecord = useCallback((record: LhMessage[]) => model.adoptRecord(record), [model]);
 	const stop = useCallback(() => model.stop(), [model]);
 	const clearError = useCallback(() => model.clearError(), [model]);
@@ -148,11 +144,6 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 		reconcile,
 		readRecord,
 		readStats,
-		pluginQuestionAvailability: state.pluginQuestionAvailability,
-		pluginProblemAvailability: state.pluginProblemAvailability,
-		pluginProblemDraft,
-		pluginQuestionDraft,
-		dismissPluginQuestion,
 		hasConfirmedConversation: state.hasConfirmedConversation,
 		contextTokens: state.contextTokens,
 		status: state.status,

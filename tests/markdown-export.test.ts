@@ -35,7 +35,7 @@ before(async () => {
 	GET = route.GET;
 	const server = await import("../src/server/chats.ts");
 	createChat = server.createChat;
-	const { chatStore } = await import("../src/store/chats.ts");
+	const { chatStore } = await import("../src/store/sqlite/index.ts");
 	saveMessages = (id, messages) => chatStore.saveMessages(id, messages as never);
 });
 

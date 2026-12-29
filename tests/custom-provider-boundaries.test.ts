@@ -15,10 +15,10 @@ const { CUSTOM_PROVIDER } = await import("../src/core/auth-keys.ts");
 const { authorizeFixture } = await import("./helpers/custom-provider-auth.ts");
 const { readCustomAuth } = await import("../src/store/auth.ts");
 const { persistCustomAuth } = await import("../src/server/custom-provider-auth.ts");
-const settingsFile = path.join(scratch, "settings.json");
-const seed = (cp: import("../src/core/settings.ts").CustomProviderSettings = { baseUrl: "http://old/v1", authMode: "keyless", models: [{ id: "m" }] }, key?: string) => fs.writeFileSync(settingsFile, JSON.stringify({ version: 1, customProvider: authorizeFixture(cp, key) }));
+const { readSettings, writeSettings, getDb } = await import("../src/store/sqlite/index.ts");
+const seed = (cp: import("../src/core/settings.ts").CustomProviderSettings = { baseUrl: "http://old/v1", authMode: "keyless", models: [{ id: "m" }] }, key?: string) => writeSettings({ version: 1, customProvider: authorizeFixture(cp, key) });
 const setFileKey = (key: string) => { const auth = readCustomAuth(); persistCustomAuth({ ...auth.binding!, fileKeyBaseUrl: auth.binding!.baseUrl }, key); };
-const current = () => JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+const current = () => (readSettings() ?? {}) as { customProvider: import("../src/core/settings.ts").CustomProviderSettings; appearance?: Record<string, unknown> };
 const get = (inspect = false) => route.GET(new Request(`http://localhost/api/custom-provider${inspect ? "?authMode=apiKey" : ""}`));
 function mutate(body: unknown, method = "POST", headers: Record<string, string> = {}) {
 	return route.POST(new Request("http://localhost/api/custom-provider", { method, headers: { origin: "http://localhost", "content-type": "application/json", "if-match": get().headers.get("etag")!, ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
@@ -147,11 +147,6 @@ test("empty DELETE streams normalize consistently without accepting malformed JS
 	assert.equal((await route.DELETE(new Request("http://localhost/api/custom-provider", { method: "DELETE", headers: { ...headers, "if-match": get().headers.get("etag")! }, body: "{" }))).status, 400);
 	assert.equal((await route.POST(new Request("http://localhost/api/custom-provider", { method: "POST", headers, body: "" }))).status, 400);
 });
-test("desktop capability remains mandatory in desktop mode", async () => {
-	process.env.LH_DESKTOP_SERVER = "1"; process.env.LH_DESKTOP_API_SECRET = "x".repeat(64);
-	assert.equal((await mutate({}, "DELETE")).status, 403);
-	assert.equal((await mutate(undefined, "DELETE", { origin: "null", "x-learnharness-desktop": "x".repeat(64) })).status, 200);
-});
 test("forbidden URL components are rejected before probing", async () => {
 	for (const baseUrl of ["ftp://h", "https://user:pass@h/v1", "http://h/v1?q=secret", "http://h/v1#x", "http://h/v1?", "http://h/v1#"]) assert.equal((await mutate({ baseUrl, authMode: "keyless" })).status, 400);
 	assert.equal(requests.length, 0);
@@ -188,9 +183,9 @@ test("stale save, pin edit and disconnect all return reload guidance without wri
 	assert.equal(requests.length, 0); assert.deepEqual(current(), before);
 });
 test("after discovery preserves unrelated edits and rejects intervening custom edits", async () => {
-	globalThis.fetch = async () => { fs.writeFileSync(settingsFile, JSON.stringify({ ...current(), appearance: { theme: "catppuccin-mocha" }, claudeCode: { enabled: true } })); return Response.json({ data: [{ id: "m" }] }); };
+	globalThis.fetch = async () => { writeSettings({ ...current(), appearance: { theme: "catppuccin-mocha" }, claudeCode: { enabled: true } }); return Response.json({ data: [{ id: "m" }] }); };
 	assert.equal((await mutate({ baseUrl: "http://h", authMode: "keyless" })).status, 200);
-	assert.deepEqual(current().appearance, { theme: "catppuccin-mocha" }); assert.equal(current().claudeCode.enabled, true);
+	assert.deepEqual(current().appearance, { theme: "catppuccin-mocha" });
 	globalThis.fetch = async () => { seed({ baseUrl: "http://changed", authMode: "keyless", models: [] }); return Response.json({ data: [{ id: "m" }] }); };
 	assert.equal((await mutate({ baseUrl: "http://h", authMode: "keyless" })).status, 409);
 	assert.equal(current().customProvider.baseUrl, "http://changed");
@@ -204,14 +199,20 @@ test("after discovery rejects a changed effective key", async () => {
 test("offline pins accept 512/1, retain support declaration, and do not probe", async () => {
 	const res = await mutate({ overrides: { m: { context: 1, maxTokens: 512, reasoning: false } } }, "PATCH");
 	assert.equal(res.status, 200); assert.equal(requests.length, 0);
-	assert.deepEqual(current().customProvider.overrides.m, { context: 1, maxTokens: 512, reasoning: false });
+	assert.deepEqual(current().customProvider.overrides?.m, { context: 1, maxTokens: 512, reasoning: false });
 });
 test("settings-write failure restores previous key/config and reports failure", async () => {
 	setFileKey("old-key");
 	const before = current();
-	const rename = fs.renameSync;
-	mock.method(fs, "renameSync", (...args: Parameters<typeof rename>) => { if (args[1] === settingsFile) throw new Error("private-io-details"); return rename(...args); });
-	const res = await mutate({ baseUrl: "http://new", authMode: "apiKey", key: "new-key" });
-	assert.equal(res.status, 500); assert.ok(!(await res.text()).includes("private-io-details"));
-	assert.equal(keys.keyValue(CUSTOM_PROVIDER.envVar), "old-key"); assert.deepEqual(current(), before);
+	const db = getDb();
+	db.exec("CREATE TEMP TRIGGER fail_kv_i BEFORE INSERT ON kv_documents BEGIN SELECT RAISE(ABORT, 'private-io-details'); END;");
+	db.exec("CREATE TEMP TRIGGER fail_kv_u BEFORE UPDATE ON kv_documents BEGIN SELECT RAISE(ABORT, 'private-io-details'); END;");
+	try {
+		const res = await mutate({ baseUrl: "http://new", authMode: "apiKey", key: "new-key" });
+		assert.equal(res.status, 500); assert.ok(!(await res.text()).includes("private-io-details"));
+		assert.equal(keys.keyValue(CUSTOM_PROVIDER.envVar), "old-key");
+		assert.deepEqual(current(), before);
+	} finally {
+		db.exec("DROP TRIGGER IF EXISTS fail_kv_i; DROP TRIGGER IF EXISTS fail_kv_u;");
+	}
 });

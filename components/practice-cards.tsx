@@ -151,7 +151,6 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 			<MetadataPopover
 				concludeInput={input}
 				problemInput={(part.problemInput ?? {}) as { mode?: unknown; target?: unknown }}
-				practiceTarget={part.practiceTarget}
 			/>
 		</div>
 	);
@@ -173,11 +172,9 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 function MetadataPopover({
 	concludeInput,
 	problemInput,
-	practiceTarget,
 }: {
 	concludeInput: { outcome?: string; rung?: unknown; missClass?: unknown; retest?: unknown };
 	problemInput: { mode?: unknown; target?: unknown };
-	practiceTarget: ArtifactPartProps["part"]["practiceTarget"];
 }) {
 	const [open, setOpen] = useState(false);
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -189,13 +186,10 @@ function MetadataPopover({
 	// box, so there is nothing to track.
 	const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
 	const [names, setNames] = useState<Record<string, string> | null>(null);
-	// Only true absence is legacy. A read failure or a saved untagged pose
-	// cannot promote the original model-supplied target into the display.
-	const legacy = practiceTarget === undefined;
-	const targets = legacy && Array.isArray(problemInput.target)
+	const targets = Array.isArray(problemInput.target)
 		? problemInput.target.filter((t): t is string => typeof t === "string")
-		: practiceTarget?.target ?? [];
-	const showGraphNames = legacy || practiceTarget?.recordKindId === "graph";
+		: [];
+	const showGraphNames = true;
 	useEffect(() => {
 		if (!open || !showGraphNames || targets.length === 0 || names) return;
 		let alive = true;

@@ -1,7 +1,7 @@
 import { bundledLanguages, bundledLanguagesInfo } from "shiki/langs";
 import type { BundledLanguage } from "shiki";
 import type { CodeHighlighterPlugin } from "streamdown";
-import type { PluginHighlightCodeProps, PluginHighlightCodeResult, PluginWidgetOptions } from "@/src/core";
+import type { CodeHighlightResult } from "./code-highlighting-runtime";
 
 // Only the catalog's IDs/aliases and import functions are used eagerly. The
 // regex engine, palettes and grammars are loaded only for a highlight request.
@@ -133,8 +133,8 @@ function waitForTurn(signal: AbortSignal) {
 	});
 }
 
-let pluginRequests = 0;
-export async function highlightPluginCode(props: PluginHighlightCodeProps, options: PluginWidgetOptions, lifetime: AbortSignal): Promise<PluginHighlightCodeResult> {
+let highlightRequests = 0;
+export async function highlightCodeRanges(props: { text: string; language: string }, options: { signal: AbortSignal }, lifetime: AbortSignal): Promise<CodeHighlightResult> {
 	const { text, language } = props;
 	if (typeof text !== "string" || typeof language !== "string") throw new TypeError("Code highlighting requires text and language strings.");
 	const signal = AbortSignal.any([lifetime, options.signal]);
@@ -145,23 +145,23 @@ export async function highlightPluginCode(props: PluginHighlightCodeProps, optio
 	if (plainLanguages.has(name)) return { status: "highlighted", ranges: [] };
 	const grammar = aliases.get(name);
 	if (!grammar) return { status: "plain", reason: "unsupported-language" };
-	if (pluginRequests >= MAX_PLUGIN_PENDING) return { status: "plain", reason: "unavailable" };
+	if (highlightRequests >= MAX_PLUGIN_PENDING) return { status: "plain", reason: "unavailable" };
 
-	pluginRequests++;
+	highlightRequests++;
 	try {
 		const engine = await waitFor(codeRuntime.prepare(grammar, true), signal);
 		signal.throwIfAborted();
 		if (!engine) return { status: "plain", reason: "unavailable" };
 		await waitForTurn(signal);
 		signal.throwIfAborted();
-		const result = engine.pluginRanges(text, grammar, MAX_TOKENS);
+		const result = engine.highlightRanges(text, grammar, MAX_TOKENS);
 		signal.throwIfAborted();
 		return result;
 	} catch {
 		signal.throwIfAborted();
 		return { status: "plain", reason: "unavailable" };
 	} finally {
-		pluginRequests--;
+		highlightRequests--;
 	}
 }
 

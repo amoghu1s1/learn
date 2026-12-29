@@ -32,7 +32,6 @@ const { deleteSources, deleteFolderWithSessions } = await import("../src/server/
 const { sourceDirectory } = await import("../src/server/source-organization.ts");
 const { awaitCompaction, compactionInFlight, kickCompaction } = await import("../src/server/compaction.ts");
 const { piModels } = await import("../src/agent/models.ts");
-const { chatGPTModels } = await import("../src/agent/chatgpt-bridge.ts");
 
 function assistant(id: string, text: string): LhMessage {
 	return {
@@ -84,48 +83,6 @@ it("real readiness refusals return typed 503 before any model run; an empty chat
 	response = await extract(chat([]));
 	assert.equal(response.status, 200);
 	assert.deepEqual(await response.json(), { started: false });
-});
-
-it("refreshes a cold subscription catalog before checking connection/model readiness", async () => {
-	const send = Object.getOwnPropertyDescriptor(process, "send");
-	const connected = Object.getOwnPropertyDescriptor(process, "connected");
-	const oldMarker = process.env.LH_DESKTOP_SERVER;
-	const oldSecret = process.env.LH_DESKTOP_API_SECRET;
-	const offered = getBuiltinModels("openai").find((m) => m.api === "openai-responses")!;
-	const operations: string[] = [];
-	process.env.LH_DESKTOP_SERVER = "1";
-	process.env.LH_DESKTOP_API_SECRET = "d".repeat(64);
-	Object.defineProperty(process, "connected", { configurable: true, value: true });
-	Object.defineProperty(process, "send", { configurable: true, value: (message: { op: string; id: string }, cb?: () => void) => {
-		operations.push(message.op);
-		cb?.();
-		// Return only a synthetic model catalog; never supply a lease/credential.
-		queueMicrotask(() => (process.emit as (name: string, packet: unknown) => boolean)("message", {
-			channel: "lh:chatgpt", id: message.id, op: message.op, ok: true,
-			value: { epoch: 1, authorityRevision: 1, revision: 1, accountId: "fixture",
-				status: { available: true, pending: false, allowBackgroundUse: true, activeId: "fixture",
-					accounts: [{ id: "fixture", connected: true, background: false, planEnabled: true }], error: null },
-				models: [{ id: offered.id, name: offered.name }] },
-		}));
-		return true;
-	} });
-	try {
-		assert.equal(chatGPTModels().length, 0);
-		stores.settingsStore.writeSettings({ version: 1, models: { cheap: { model: { provider: "chatgpt", id: "not-offered" } } } });
-		const id = chat();
-		const response = await extract(id);
-		assert.equal(response.status, 503);
-		assert.equal((await response.json()).code, "model_unavailable", "connected but absent model is not a missing key");
-		assert.deepEqual(operations, ["models"]);
-		assert.ok(chatGPTModels().some((model) => model.id === offered.id));
-		assert.match((await sessionCoverage(id))?.lastError ?? "", /model is unavailable/i);
-		assert.equal((await sessionCoverage(id))?.running, false);
-	} finally {
-		if (oldMarker === undefined) delete process.env.LH_DESKTOP_SERVER; else process.env.LH_DESKTOP_SERVER = oldMarker;
-		if (oldSecret === undefined) delete process.env.LH_DESKTOP_API_SECRET; else process.env.LH_DESKTOP_API_SECRET = oldSecret;
-		if (send) Object.defineProperty(process, "send", send); else delete process.send;
-		if (connected) Object.defineProperty(process, "connected", connected); else delete (process as { connected?: boolean }).connected;
-	}
 });
 
 it("real admitted run uses configured chunk size, observes single-flight, and checkpoints each batch", async () => {

@@ -12,9 +12,7 @@ import { externalCliEnv } from "../../core/auth-env.ts";
 import { ANTIGRAVITY_LEARNER_WRITE_FAILED } from "../../core/contracts/antigravity.ts";
 import { validAntigravityResume, type AntigravityResumeReference } from "../../core/antigravity-resume.ts";
 import { ANTIGRAVITY_TOOL_REQUEST_UNANSWERED } from "../../core/contracts/antigravity.ts";
-import { danglingQuestionOf, nativeAnswerContent, pluginQuestionResultMatches, pluginQuestionCallsOf, toLlmMessages, type LhMessage } from "../../core/native-messages.ts";
-import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation, samePluginQuestionOccurrence, pluginQuestionCancellationText, type PluginQuestionAnswer, type PluginQuestionOccurrence, type PluginSavedQuestionSnapshot } from "../../core/plugin-questions.ts";
-import type { NativeAnnotatedQuestionAck } from "../plugin-question-tools.ts";
+import { danglingQuestionOf, toLlmMessages, type LhMessage, type SubmissionOccurrence } from "../../core/native-messages.ts";
 import { QUESTION_TOOLS } from "../../core/pending.ts";
 import { markUnadmittedUsage } from "../subscription-request-cycle.ts";
 import { AcpClient, type AcpContentBlock, type AcpPromptResult, type AcpSessionUpdate, type AcpUsage } from "./acp-client.ts";
@@ -125,7 +123,6 @@ interface ResumeCandidate extends ResumeConfig {
 	expected: AgentMessage[];
 	ephemeral: boolean;
 	externalAck?: AcpPendingExternalInput;
-	annotatedAck?: { proof: NativeAnnotatedQuestionAck; resultDigest: string };
 }
 
 const LIVE_SESSIONS_KEY = Symbol.for("lh.antigravity.live-acp-sessions");
@@ -161,32 +158,8 @@ function nativeProjection(messages: readonly AgentMessage[]) {
 /** v4 binds host annotation authority stripped from the ordinary model projection.
  * Attempts are visibility-only and confer no pending authority. Reject unreadable
  * annotations and orphaned/duplicate bound results instead of accepting a v3 hash. */
-function annotatedBindings(messages: readonly AgentMessage[]): unknown[] {
-	const bindings: unknown[] = [];
-	const poses: PluginSavedQuestionSnapshot[] = [];
-	const answered = new Set<string>();
-	for (const [index, message] of canonicalMessages(messages).entries()) {
-		const saved = message as LhMessage;
-		if (saved.lhQuestions !== undefined) {
-			if (message.role !== "assistant" || !isRecord(saved.lhQuestions)) throw new Error("Invalid annotated question history");
-			for (const [key, value] of Object.entries(saved.lhQuestions)) {
-				const contentIndex = Number(key);
-				if (String(contentIndex) !== key || !Number.isSafeInteger(contentIndex) || contentIndex < 0) throw new Error("Invalid annotated question position");
-				const annotation = readPluginQuestionMessageAnnotation(saved, contentIndex);
-				if (annotation.status === "attempt") continue;
-				if (annotation.status !== "posed") throw new Error("Unreadable annotated question authority");
-				poses.push(annotation.snapshot);
-				bindings.push({ index, id: saved.id, contentIndex, annotation: value });
-			}
-		}
-		if (saved.lhQuestionOccurrence !== undefined) {
-			const pose = poses.find(snapshot => samePluginQuestionOccurrence(snapshot.occurrence, saved.lhQuestionOccurrence!));
-			if (!pose || answered.has(pose.questionId) || !validAnnotatedResult(saved, pose)) throw new Error("Invalid annotated question result binding");
-			answered.add(pose.questionId);
-			bindings.push({ index, id: saved.id, occurrence: saved.lhQuestionOccurrence });
-		}
-	}
-	return bindings;
+function annotatedBindings(_messages: readonly AgentMessage[]): unknown[] {
+	return [];
 }
 function equalProjection(a: readonly AgentMessage[], b: readonly AgentMessage[]): boolean {
 	// Compare the exact durable JSON projection used in the fingerprint.
@@ -277,33 +250,6 @@ export function verifyAcpExternalInputOccurrence(messages: readonly AgentMessage
 		return !occurrence && !(last?.role === "assistant" && last.stopReason === "toolUse" && last.content.some(block => block.type === "toolCall"));
 	} catch { return false; }
 }
-/** Exact host-authored learner result or truthful host cancellation. The
- * appended model content must be the corresponding canonical result, not an
- * arbitrary string paired with otherwise valid private occurrence metadata. */
-function validAnnotatedResult(message: LhMessage, snapshot: PluginSavedQuestionSnapshot): boolean {
-	try {
-		if (message.role !== "toolResult" || !message.lhQuestionOccurrence || !samePluginQuestionOccurrence(message.lhQuestionOccurrence, snapshot.occurrence) || !pluginQuestionResultMatches(message, snapshot.occurrence, { status: "posed", snapshot })) return false;
-		const cancelled = readPluginQuestionCancellation(message.details, snapshot);
-		if (cancelled) return cancelled.reason !== "unreadable-protocol" && encodeProjection(message.content) === encodeProjection(nativeAnswerContent(pluginQuestionCancellationText(cancelled.reason)));
-		if (!readPluginQuestionAnswer(message.details, snapshot)) return false;
-		const details = message.details as unknown as PluginQuestionAnswer;
-		return encodeProjection(message.content) === encodeProjection(nativeAnswerContent(JSON.stringify({ ...details, images: undefined }), details.images));
-	} catch { return false; }
-}
-function beforeTrailingPlanBlocks(messages: readonly AgentMessage[]): readonly AgentMessage[] {
-	// persistTurn may append a UI-only plan card after a same-turn plan_init
-	// and question. The native projection has always omitted these markers.
-	let end = messages.length;
-	while (end > 0 && messages[end - 1]?.role === "custom" && (messages[end - 1] as LhMessage & { customType?: string }).customType === "plan-block") end--;
-	return messages.slice(0, end);
-}
-function finalAnnotatedQuestion(prefix: readonly AgentMessage[]): PluginSavedQuestionSnapshot | undefined {
-	const pending = pluginQuestionCallsOf(prefix as LhMessage[]).filter(call => call.status === "answerable" || call.status === "unreadable");
-	if (!pending.length) return;
-	const snapshot = pending[0]?.snapshot;
-	if (pending.length !== 1 || !snapshot || !sameExternalInput(finalExternalCall(beforeTrailingPlanBlocks(prefix), [snapshot.occurrence.toolName]), snapshot.occurrence)) throw new Error("Invalid native annotated question occurrence");
-	return snapshot;
-}
 function isEmptyExternalAck(message: AgentMessage | undefined, pending: AcpPendingExternalInput): boolean {
 	return message?.role === "toolResult" && sameExternalInput(message, pending) && !message.isError && message.content.length === 0 && message.details === null;
 }
@@ -319,22 +265,6 @@ export function commitLiveAcpSession(chatId: string, messages: readonly AgentMes
 			if (!pendingExternalInput || !sameExternalInput(session.externalAck, pendingExternalInput) || !isEmptyExternalAck(expected.at(-1), pendingExternalInput)) return;
 			expected = expected.slice(0, -1);
 			if (!sameExternalInput(finalExternalCall(expected, [pendingExternalInput.toolName]), pendingExternalInput) || !sameExternalInput(finalExternalCall(canonical, [pendingExternalInput.toolName]), pendingExternalInput)) return;
-		}
-		if (session.annotatedAck) {
-			if (session.externalAck || pendingExternalInput) return;
-			const { proof, resultDigest } = session.annotatedAck;
-			const result = expected.at(-1);
-			if (result?.role !== "toolResult" || result.isError || !sameExternalInput(result, proof.occurrence) || hash(result) !== resultDigest) return;
-			expected = expected.slice(0, -1);
-			const last = expected.at(-1), saved = beforeTrailingPlanBlocks(canonical).at(-1) as LhMessage | undefined;
-			if (last?.role !== "assistant" || saved?.role !== "assistant" || !saved.id || !sameExternalInput(finalExternalCall(expected, [proof.occurrence.toolName]), proof.occurrence)) return;
-			const occurrence = { ...proof.occurrence, messageId: saved.id };
-			const snapshot = finalAnnotatedQuestion(canonical);
-			const annotation = { ...proof.snapshot, occurrence };
-			if (!snapshot || !samePluginQuestionOccurrence(snapshot.occurrence, occurrence) || encodeProjection(saved.lhQuestions?.[String(occurrence.contentIndex)]) !== encodeProjection(annotation)) return;
-			// Only this host-proven annotation is added to the raw ACP snapshot;
-			// every other saved field still participates in exact equality.
-			expected = [...expected.slice(0, -1), { ...last, id: saved.id, lhQuestions: { [String(occurrence.contentIndex)]: annotation } } as AgentMessage];
 		}
 		if (!equalProjection(expected, canonical)) return;
 		const reference = { sessionId: session.sessionId, messageCount: canonical.length, fingerprint: projectionFingerprint(session.resumeOwner ?? chatId, session.sessionId, session, canonical) };
@@ -384,14 +314,6 @@ function synchronizedDelta(prefix: AgentMessage[], delta: AgentMessage[], pendin
 	const results = delta.filter(message => message.role === "toolResult");
 	const last = withoutFailedAssistants(prefix).at(-1);
 	const declaresExternalCall = last?.role === "assistant" && last.content.some(block => block.type === "toolCall" && externalNames.includes(block.name));
-	let annotated: PluginSavedQuestionSnapshot | undefined;
-	try { annotated = finalAnnotatedQuestion(prefix); } catch { return null; }
-	if (annotated) {
-		if (pendingQuestion || pendingExternalInput || declaresExternalCall || results.length !== 1 || !validAnnotatedResult(results[0] as LhMessage, annotated)) return null;
-		// A saved answer/cancellation can be followed by real user input or
-		// admitted host delivery markers; never forward the old synthetic ACK.
-		return hasAcpPromptContent(buildAcpPromptBlocks(delta)) ? delta : null;
-	}
 	if (pendingExternalInput || declaresExternalCall) {
 		const answer = results[0];
 		if (!pendingExternalInput || pendingQuestion || !sameExternalInput(finalExternalCall(prefix, externalNames), pendingExternalInput) || delta.length !== 1 || !answer || !sameExternalInput(answer, pendingExternalInput) || answer.isError || !answer.content.some(block => block.type === "image" ? block.data.length > 0 : block.type === "text" && block.text.trim().length > 0)) return null;
@@ -444,13 +366,6 @@ export interface AcpFrontendOptions {
 	/** Main tutoring host only: a successful turn must have visible text or an
 	 * actual admitted LearnHarness tool call, not merely native actions. */
 	requireVisibleReply?: boolean;
-	/** Main teaching host's exact ledger-owned annotated question tools. */
-	annotatedQuestionToolNames?: readonly string[];
-	attestAnnotatedQuestionAck?: (assistant: AssistantMessage, call: ToolCall, result: unknown) => NativeAnnotatedQuestionAck | undefined;
-	/** Bound practice only: give the host ledger the exact terminating MCP ACK
-	 * after delivery and synchronized retirement. The ledger may decline it. */
-	confirmPracticeTargetAck?(assistant: AssistantMessage, call: ToolCall, message: ToolResultMessage): void;
-	confirmSelectedPracticeAck?(assistant: AssistantMessage, call: ToolCall, message: ToolResultMessage, terminating: boolean): void;
 	/** Supplied only by the host's explicit answer operation. */
 	pendingExternalInput?: AcpPendingExternalInput;
 	/** Saved prepared arguments for that occurrence, not newly executed preparation. */
@@ -471,11 +386,8 @@ export interface AcpFrontendOptions {
 		onReplayRefused?: (refusal: LessonReplayRefusal) => void;
 		omitHistoryIndices?: ReadonlySet<number>;
 		/** Main host's already validated sibling calls and real saved results. */
-		requiredBatch?: { calls: readonly PluginQuestionOccurrence[]; resultMessageIds: readonly string[] };
+		requiredBatch?: { calls: readonly SubmissionOccurrence[]; resultMessageIds: readonly string[] };
 	};
-	/** Side-thread host only: quote the lesson/anchor on first dispatch and
-	 * current working context on each dispatch, without inventing saved turns. */
-	sidePromptContext?: { before?: string; after?: string; freshLesson?: () => Pick<AcpHistoryHandoffOptions, "lessonContext" | "lessonTurns"> };
 }
 
 type Listener = (event: AgentEvent, signal: AbortSignal) => void | Promise<void>;
@@ -578,9 +490,6 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 		let toolAssistant: AssistantMessage | undefined;
 		let pendingQuestion: PendingQuestion | undefined;
 		let externalAck: AcpPendingExternalInput | undefined;
-		let annotatedAck: ResumeCandidate["annotatedAck"];
-		let practiceAck: { assistant: AssistantMessage; call: ToolCall; message: ToolResultMessage; delivered: boolean } | undefined;
-		let ordinaryPracticeAck: { assistant: AssistantMessage; call: ToolCall; message: ToolResultMessage } | undefined;
 		let appStopped = false;
 		let lateWork = false;
 		let turnOpen = false;
@@ -912,7 +821,6 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 			await applyPreparation();
 			const tools = state.tools;
 			const externalNames = (opts.externalInputToolNames ?? []).filter(name => tools.some(tool => tool.name === name) && !(QUESTION_TOOLS as readonly string[]).includes(name));
-			const annotatedNames = (opts.annotatedQuestionToolNames ?? []).filter(name => tools.some(tool => tool.name === name) && !(QUESTION_TOOLS as readonly string[]).includes(name) && !externalNames.includes(name));
 			const toolSignature = JSON.stringify(tools.map(t => ({ name: t.name, description: t.description, parameters: t.parameters, outputSchema: t.outputSchema })));
 			const guideFiles = opts.requireVisibleReply && tools.some(tool => tool.name === "read" || tool.name === "pdf");
 			const systemPrompt = guideFiles ? [state.systemPrompt, FILE_TOOL_GUIDANCE].filter(Boolean).join("\n\n") : state.systemPrompt;
@@ -929,18 +837,13 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 			const handoff = opts.historyHandoff;
 			if (handoff && (!chatId || !opts.invalidateResume || !Number.isSafeInteger(handoff.inputStart) || handoff.inputStart < 0 || handoff.inputStart > canonical.length)) throw new Error("Antigravity history handoff requires a durable owner and exact input boundary");
 			const isCompaction = (message: AgentMessage) => message.role === "custom" && (message as LhMessage & { customType?: string }).customType === "compaction";
-			const prompt = (input: readonly AgentMessage[], history: AcpContentBlock[] = [], legacySideBefore?: string): AcpContentBlock[] => {
-				const cargo = buildAcpPromptBlocks(input);
-				if (!opts.sidePromptContext) return [...history, ...cargo];
-				const { after } = opts.sidePromptContext;
-				const delta = canonicalMessages(input);
-				if (!chatId || !opts.resumeOwner || !opts.invalidateResume || tools.length || opts.pendingExternalInput || opts.beforeExternalInputMutation || delta.length !== 1 || delta[0]?.role !== "user" || !hasAcpPromptContent(cargo)) throw new Error("Antigravity side context requires one new side-thread question and an exact native owner");
-				return [...history, ...(legacySideBefore ? [{ type: "text" as const, text: legacySideBefore }] : []), ...cargo, ...(after ? [{ type: "text" as const, text: after }] : [])];
+			const prompt = (input: readonly AgentMessage[], history: AcpContentBlock[] = []): AcpContentBlock[] => {
+				return [...history, ...buildAcpPromptBlocks(input)];
 			};
 			// Archive blocks are wire context, never live-input receipts. Keep
 			// the chosen archive even when the last write gate drops live cargo.
-			const promptPlan = (source: readonly AgentMessage[], history?: AcpContentBlock[], legacySideBefore?: string) => {
-				const render = (messages: readonly AgentMessage[]) => prompt(messages, history, legacySideBefore);
+			const promptPlan = (source: readonly AgentMessage[], history?: AcpContentBlock[]) => {
+				const render = (messages: readonly AgentMessage[]) => prompt(messages, history);
 				return { source, blocks: render(source), render };
 			};
 			const archive = (start: number) => canonical.slice(start, handoff?.inputStart).filter((_message, index) => !handoff?.omitHistoryIndices?.has(start + index));
@@ -972,10 +875,7 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 					...(available !== undefined ? { maxBytes: Math.max(0, available - (currentBlocks?.length ? 2 : 0)), byteMeasure: "rendered-text" } : {}),
 					requiredResults,
 					requiredToolCallIds: new Set(results.filter(message => pastCalls.has(message.toolCallId)).map(message => message.toolCallId)),
-					requiredToolCallOccurrences: [...(batch?.calls ?? []), ...results.flatMap(message => {
-						const occurrence = (message as LhMessage).lhQuestionOccurrence;
-						return occurrence && pastCalls.has(occurrence.toolCallId) ? [occurrence] : [];
-					})],
+					requiredToolCallOccurrences: [...(batch?.calls ?? [])],
 				});
 				if (!cargo) {
 					// A bounded switch-back must not fall through to a fresh prompt
@@ -997,7 +897,6 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 					if (!intervening.length) {
 						const pure = synchronizedDelta(prefix, delta, pending, externalNames, opts.pendingExternalInput);
 						if (pure) {
-							if (!handoff && opts.sidePromptContext?.before) throw new Error("Antigravity side context requires one new side-thread question and an exact native owner");
 							resumePlan = promptPlan(pure);
 						}
 					} else if (handoff && !opts.pendingExternalInput && !delta.some(isCompaction)) {
@@ -1007,8 +906,7 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 						// for, then keep it even if the oldest other-provider turns
 						// are dropped. No unsynchronized native reply may bridge.
 						const foreignReply = (message: Extract<AgentMessage, { role: "assistant" }>) => {
-							if (!opts.sidePromptContext || !("sideModel" in message) || typeof message.sideModel !== "string") return message.provider !== model.provider;
-							return !message.sideModel.startsWith(`${model.provider}:`);
+							return message.provider !== model.provider;
 						};
 						const boundary = firstReply < 0 ? intervening : intervening.slice(0, firstReply);
 						if (intervening.every(message => message.role !== "assistant" || foreignReply(message))
@@ -1026,7 +924,7 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 					if (resumeRef) { invalidate(); throw new Error("Antigravity saved session does not match this chat or its current context"); }
 					if (opts.pendingExternalInput) throw new Error("Antigravity cannot answer an external input without a synchronized native session");
 					if (canonical.some(message => message.role === "assistant" || message.role === "toolResult" || isCompaction(message))) throw new Error("Antigravity cannot continue this history without a synchronized native session");
-					return promptPlan(state.messages, [], opts.sidePromptContext?.before);
+					return promptPlan(state.messages, []);
 				}
 				const history = archive(0);
 				const currentTail = canonical.slice(handoff.inputStart);
@@ -1040,7 +938,7 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 					const contentIndex = owner.content.findIndex(block => block.type === "toolCall" && block.id === answer.toolCallId && block.name === answer.toolName);
 					preparedInput = { message: owner, contentIndex, arguments: opts.preparedExternalInput };
 				}
-				const cargo = handoffBlocks(history, currentInput, { compactionTail: currentTail, lessonContext: opts.sidePromptContext?.before, ...opts.sidePromptContext?.freshLesson?.(), preparedInput });
+				const cargo = handoffBlocks(history, currentInput, { compactionTail: currentTail, preparedInput });
 				if (!cargo) throw new Error("The required Antigravity handoff context does not fit or its pending input is no longer available");
 				return promptPlan(currentInput, cargo);
 			};
@@ -1226,7 +1124,6 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 				beforeToolCall: base.beforeToolCall,
 				afterToolCall: base.afterToolCall,
 				onToolStart: toolCall => {
-					ordinaryPracticeAck = undefined;
 					inTool = true;
 					release();
 					return serialize(async () => {
@@ -1243,11 +1140,8 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 				onToolEnd: outcome => serialize(async () => {
 					const { toolCall, result, isError, durationMs } = outcome;
 					const assistant = toolAssistant;
-					const proof = assistant && !isError && annotatedNames.includes(toolCall.name) ? opts.attestAnnotatedQuestionAck?.(assistant, toolCall, result) : undefined;
-					const ackContentDigest = proof && hash([result.content, result.details]);
 					await emit({ type: "tool_execution_end", toolCallId: toolCall.id, toolName: toolCall.name, result, isError, durationMs });
 					const message: ToolResultMessage = { role: "toolResult", toolCallId: toolCall.id, toolName: toolCall.name, content: result.content, details: result.details, isError, timestamp: Date.now() };
-					const resultDigest = proof && ackContentDigest === hash([message.content, message.details]) ? hash(message) : undefined;
 					await append(message);
 					const decision = assistant ? await finishTurn(assistant, [message]) : undefined;
 					toolAssistant = undefined;
@@ -1261,14 +1155,8 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 							if (result.terminate === true && isEmptyExternalAck(message, pending) && sameExternalInput(finalExternalCall(canonicalMessages(state.messages).slice(0, -1), externalNames), pending)) externalAck = pending;
 							else lateWork = true; // No unproven external-input resume.
 						}
-						if (annotatedNames.includes(toolCall.name)) {
-							if (proof && resultDigest && result.terminate === true && sameExternalInput(message, proof.occurrence) && sameExternalInput(finalExternalCall(canonicalMessages(state.messages).slice(0, -1), annotatedNames), proof.occurrence) && hash(message) === resultDigest) annotatedAck = { proof, resultDigest };
-							else lateWork = true; // Never omit a lookalike or unproven ACK.
-						}
-						if ((opts.confirmPracticeTargetAck || opts.confirmSelectedPracticeAck) && assistant && !isError) practiceAck = { assistant, call: toolCall, message, delivered: false };
 						return true;
 					}
-					if (proof) throw new Error(UNSYNCHRONIZED_END); // A real pose must stop, not continue the native prompt.
 					if (!signal.aborted && !uncertain) {
 						if (assistant && (!foregroundWritten || steerReady())) {
 							const prospective = context();
@@ -1291,7 +1179,6 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 						if (prepared?.context || prepared?.model || prepared?.thinkingLevel) throw new Error("Antigravity cannot replace a live native session context");
 						await acquire();
 					}
-					if (opts.confirmSelectedPracticeAck && assistant && !isError) ordinaryPracticeAck = { assistant, call: toolCall, message };
 					return false;
 				}),
 				onTransportFailure: error => {
@@ -1304,17 +1191,12 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 				},
 				onToolResponse: sent => {
 					inTool = false;
-					const ack = ordinaryPracticeAck;
-					ordinaryPracticeAck = undefined;
 					if (!sent || uncertain || signal.aborted || !hasAuthority()) { bufferedUpdates.length = 0; return; }
-					if (ack) opts.confirmSelectedPracticeAck?.(ack.assistant, ack.call, ack.message, false);
 					for (const accept of bufferedUpdates.splice(0)) accept();
 					scheduleSteer();
 				},
 				onStop: () => {
 					inTool = false;
-					// MCP calls this only after the terminating response finishes.
-					if (practiceAck) practiceAck.delivered = true;
 					cancel();
 				},
 			});
@@ -1428,11 +1310,10 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 					const expected = structuredClone(canonicalMessages(state.messages).filter(message => !(pendingQuestion && message.role === "toolResult" && message.toolCallId === pendingQuestion.toolCallId && message.toolName === pendingQuestion.tool)));
 					// Refuse a projection which cannot itself be encoded as a valid
 					// reference. A host may still prove its own canonical equality.
-					if (annotatedAck && hash(expected.at(-1)) !== annotatedAck.resultDigest) throw new Error(UNSYNCHRONIZED_END);
 					const reference = { sessionId: live.sessionId, messageCount: expected.length, fingerprint: projectionFingerprint(resumeOwner ?? chatId, live.sessionId, config, expected) };
 					if (!validAntigravityResume(reference, expected.length)) throw new Error(UNSYNCHRONIZED_END);
 					requireSynchronizedEnd();
-					candidate = { ...config, resumeOwner, sessionId: live.sessionId, ephemeral: !opts.invalidateResume, externalAck, annotatedAck, expected };
+					candidate = { ...config, resumeOwner, sessionId: live.sessionId, ephemeral: !opts.invalidateResume, externalAck, expected };
 				} catch { uncertain = true; throw new Error(UNSYNCHRONIZED_END); }
 			}
 		} catch (error) {
@@ -1466,12 +1347,6 @@ export function createAcpFrontendAgent(base: Agent, onUsageOrOpts?: ((usage: Ass
 				liveChatSessions.delete(chatId);
 				if (retired && candidate && hasAuthority()) {
 					candidates.set(chatId, candidate);
-					// Prove native delivery without changing the resume projection.
-					// Common host settlement decides whether to stamp this exact ACK.
-					if (!signal.aborted && practiceAck?.delivered && state.messages.at(-1) === practiceAck.message) {
-						opts.confirmPracticeTargetAck?.(practiceAck.assistant, practiceAck.call, practiceAck.message);
-						opts.confirmSelectedPracticeAck?.(practiceAck.assistant, practiceAck.call, practiceAck.message, true);
-					}
 				}
 			}
 			hasAuthority();

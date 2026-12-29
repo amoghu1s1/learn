@@ -19,8 +19,8 @@ import { keyOrigin, isTypingSurface } from "@/src/core";
 import { isKeyboardFocused, isInDialogOrMenu, trackFocusOrigin } from "./focus-origin";
 import { claimHeldKey, trackHeldKeys } from "./held-keys";
 import { useOptionalInteractionLayers, type InteractionLayersController } from "./interaction-layers";
-import { isShownOnPage } from "./plugin-input-focus";
-import { pluginQuestionKeySuppressed, composingQuestionKey } from "./plugin-question-keys";
+import { isShownOnPage } from "./input-focus";
+import { composingQuestionKey } from "./question-keys";
 
 const CONTROLS = "button, summary, a[href], area[href], input, select, textarea, [tabindex]:not([tabindex='-1']), [data-tool-payload], " +
 	["button", "link", "option", "checkbox", "radio", "switch", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "slider", "treeitem", "gridcell", "combobox"]
@@ -50,7 +50,7 @@ export function mouseFocusedControl(event: KeyboardEvent): Element | null {
 }
 
 function onEnter(event: KeyboardEvent): void {
-	if (event.key !== "Enter" || event.defaultPrevented || composingQuestionKey(event) || pluginQuestionKeySuppressed(event)) return;
+	if (event.key !== "Enter" || event.defaultPrevented || composingQuestionKey(event)) return;
 	const origin = keyOrigin(event);
 	if (isInDialogOrMenu(origin)) return;
 	const mouse = !!mouseFocusedControl(event);
@@ -60,8 +60,6 @@ function onEnter(event: KeyboardEvent): void {
 	const modified = event.metaKey || event.ctrlKey;
 	// A keyboard-focused control activates itself.
 	if (control && (!mouse || modified)) return;
-	// A side question keeps its keys.
-	if (origin?.closest?.('[data-testid="side-thread"]')) return;
 	for (const action of [...actions].sort((a, b) => RANKS[a.rank] - RANKS[b.rank])) {
 		if ((modified && !action.modified) || !isShownOnPage(action.scope(), action.controller)) continue;
 		if (action.run() !== false) {

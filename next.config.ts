@@ -86,19 +86,12 @@ const nextConfig: NextConfig = {
 			"node_modules/@napi-rs/canvas-*/**/*",
 			// Pi-compatible image resizing runs in an unbundled worker. Photon
 			// loads its colocated WASM through Node, also in packaged Electron.
-			// Side questions (2026-11-02): the side model's base prompt is read
-			// from disk per ask — a directory no agent-composition read names.
-			"src/agent/prompts/side-chat/*.md",
 			"src/agent/image-processing/*.mjs",
 			"src/agent/image-processing/LICENSE",
 			"node_modules/@silvia-odwyer/photon-node/**/*",
 			// Wave E stage 2: resvg rasterizes visual-maker SVGs natively; same
 			// per-platform-binary story as the canvas above (one per build).
 			"node_modules/@resvg/resvg-js-*/**/*",
-			// Only the unbundled child loads sherpa; its native platform package
-			// must remain a real sibling directory of sherpa-onnx-node.
-			"src/server/local-stt/*.cjs",
-			"node_modules/sherpa-onnx-*/**/*",
 			// Disposable built-in SQLite child, outside the server module graph.
 			"src/server/session-query/*.cjs",
 			"node_modules/@earendil-works/pi-ai/dist/providers/data/**/*",

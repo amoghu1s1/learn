@@ -29,8 +29,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { PATHS, PROMPTS_OVERRIDE_DIR } from "../../config.ts";
+import { PATHS } from "../../config.ts";
 import { FRAGMENT_RE, isValidSegmentPath, type PromptAgent, type PromptSegmentInfo } from "../core/prompt-segments.ts";
+import { promptOverrideStore } from "../store/sqlite/index.ts";
 
 const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");
 const SAVED_SESSION_EVIDENCE_FILE = "18-saved-session-evidence.md";
@@ -45,21 +46,10 @@ export const SAVED_SESSION_EVIDENCE_SEGMENT = `shared/${SAVED_SESSION_EVIDENCE_F
 const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-model.md", "17-learning-evidence.md",
 	SAVED_SESSION_EVIDENCE_FILE, "35-side-conversations.md", "40-formatting.md"];
 
-/** Absolute path for an override file (unchecked — validate first). */
-function overrideFileFor(segmentPath: string): string {
-	return path.join(PROMPTS_OVERRIDE_DIR, ...segmentPath.split("/"));
-}
-
-/** Read one override file, or null when absent/invalid — the composition
- *  side's reader (the store's readOverride is the same mirror layout,
- *  kept separate because the layers may not import each other). */
+/** Read one override from SQLite, or null when absent/invalid. */
 export function readPromptOverride(segmentPath: string): string | null {
 	if (!isValidSegmentPath(segmentPath)) return null;
-	try {
-		return fs.readFileSync(overrideFileFor(segmentPath), "utf-8");
-	} catch {
-		return null;
-	}
+	return promptOverrideStore.readOverride(segmentPath);
 }
 
 /** List the SOURCE segments for one agent, in composition order — the

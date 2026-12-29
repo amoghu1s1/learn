@@ -1,5 +1,5 @@
 import { normalizeBaseUrl } from "../core/settings.ts";
-import { readSettings } from "../store/settings.ts";
+import { readSettings } from "../store/sqlite/index.ts";
 import { readCustomSttAuth, writeCustomSttAuth } from "../store/auth.ts";
 import { apiRequestRefusal } from "./desktop-access.ts";
 import { CustomBodyLimitError, readBoundedJson } from "./custom-provider-body.ts";

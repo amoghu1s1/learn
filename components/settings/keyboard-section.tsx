@@ -19,7 +19,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useOptionalInteractionLayers } from "../interaction-layers";
-import { isInteractionScopeEligible } from "../plugin-input-focus";
+import { isInteractionScopeEligible } from "../input-focus";
 import {
 	KEYBOARD_ACTIONS,
 	eventBinding,
@@ -30,12 +30,9 @@ import {
 	type KeymapAction,
 	type KeymapOverrides,
 	type KeyScope,
-	isPluginShortcutBinding,
-	resolvePluginShortcuts,
 	effectiveKeymap,
 } from "@/src/core";
 import { SettingsRow } from "./controls.tsx";
-import { coreShortcutBindings, pluginShortcutScopeLabel, useKeymapRevision, usePluginShortcutRows } from "../plugin-shortcuts";
 import { shortcutsUnsaved, watchShortcutsUnsaved } from "../saved-shortcuts";
 
 const SCOPES: { scope: KeyScope; label: string }[] = [
@@ -71,15 +68,13 @@ export function KeyboardSection() {
 	const [rebinding, setRebinding] = useState<KeymapAction | null>(null);
 	const [rebindError, setRebindError] = useState<string | null>(null);
 	const [nonce, setNonce] = useState(0);
-	const revision = useKeymapRevision();
 	const unsaved = useSyncExternalStore(watchShortcutsUnsaved, () => shortcutsUnsaved(window), () => false);
-	const { candidates, rows: pluginRows } = usePluginShortcutRows();
 	const beginRebind = (id: KeymapAction) => { setRebindError(null); setRebinding(id); };
 
 	// localStorage is read post-mount (SSR-safe); `nonce` re-reads after writes.
 	useEffect(() => {
 		setOverrides(loadOverrides());
-	}, [nonce, revision]);
+	}, [nonce]);
 
 	// The capture listener — only while a rebind is armed.
 	useEffect(() => {
@@ -106,14 +101,9 @@ export function KeyboardSection() {
 			if (binding !== own && /(?:^|\+)(?:enter|tab|escape|capslock|dead|process|unidentified)$/.test(binding)) {
 				setRebindError("That key can’t be a shortcut. Escape, Tab and Enter are reserved."); return;
 			}
-			const holder = rebinding.startsWith("plugin:") ? undefined : holderOf(binding, rebinding as KeyAction);
+			const holder = holderOf(binding, rebinding as KeyAction);
 			if (holder) { setRebindError(`Already used by ${holder}`); return; }
 			const next = nextOverrides(loadOverrides(), rebinding, binding);
-			if (rebinding.startsWith("plugin:")) {
-				if (!isPluginShortcutBinding(binding)) { setRebindError("That key can’t be a shortcut. Use a single key or a Mod/Alt combination."); return; }
-				const row = resolvePluginShortcuts(candidates, next, coreShortcutBindings(next)).find(row => row.id === rebinding);
-				if (!row || row.status !== "active") { setRebindError(row?.reason ?? "This plugin action is no longer available."); return; }
-			}
 			setRebindError(null);
 			saveOverrides(next);
 			setRebinding(null);
@@ -121,7 +111,7 @@ export function KeyboardSection() {
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [rebinding, controller, candidates]);
+	}, [rebinding, controller]);
 
 	function resetOne(id: KeyAction) {
 		const holder = holderOf(KEYBOARD_ACTIONS.find(action => action.id === id)?.binding ?? "", id);
@@ -203,20 +193,6 @@ export function KeyboardSection() {
 					</div>
 				);
 			})}
-			{[...new Set(pluginRows.map(row => row.pluginId))].map(pluginId => <div key={pluginId} data-testid={`kbd-plugin-${pluginId}`}>
-				<p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground/70">{pluginRows.find(row => row.pluginId === pluginId)!.pluginName}</p>
-				<div className="flex flex-col gap-2">{pluginRows.filter(row => row.pluginId === pluginId).map(row => <SettingsRow key={row.id} label={row.name}
-					hint={`${pluginShortcutScopeLabel(row)}${row.reason ? ` · Inactive: ${row.reason}` : ""}${row.priorityOver ? ` · Takes priority over ${row.priorityOver} while this view is focused` : ""}`} testid={`kbd-row-${row.id}`}>
-					<span className="flex items-center gap-2">
-						<kbd className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-ui text-xs">{rebinding === row.id ? "Press keys…" : row.binding ? formatBinding(row.binding) : "Unbound"}</kbd>
-						{rebinding === row.id ? <button type="button" onClick={() => { setRebinding(null); setRebindError(null); }} className="text-xs text-muted-foreground">Cancel</button> : <>
-							<button type="button" data-testid={`kbd-rebind-${row.id}`} onClick={() => beginRebind(row.id)} className="text-xs text-muted-foreground hover:underline">Rebind</button>
-							{row.binding && <button type="button" data-testid={`kbd-clear-${row.id}`} onClick={() => { saveOverrides(nextOverrides(loadOverrides(), row.id, "")); setNonce(n => n + 1); }} className="text-xs text-muted-foreground hover:underline">Clear</button>}
-							{overrides[row.id] !== undefined && <button type="button" data-testid={`kbd-reset-${row.id}`} onClick={() => { saveOverrides(nextOverrides(loadOverrides(), row.id, null)); setNonce(n => n + 1); }} className="text-xs text-muted-foreground hover:underline">Reset</button>}
-						</>}
-					</span>
-				</SettingsRow>)}</div>
-			</div>)}
 			<div className="mt-1 flex items-center justify-between gap-3">
 				{unsaved
 					? <span role="alert" data-testid="kbd-unsaved" className="text-xs text-destructive">Your shortcuts can't be saved right now. Changes will be lost when you restart the app.</span>

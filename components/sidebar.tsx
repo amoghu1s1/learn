@@ -5,11 +5,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { MenuShell } from "@/components/menu-shell";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
-import { SessionKindIcon, useKindCatalog } from "@/components/session-kind-icon";
-import { isPluginSessionKindId } from "@/src/core";
-import { matchesSessionFilter, recordOfKind, sessionFilters, sessionKindOf, type CatalogSessionKind, type SessionFilter } from "@/components/session-kind-catalog";
+import { useKindCatalog } from "@/components/session-kind-icon";
+import { matchesSessionFilter, recordOfKind, sessionFilters, type CatalogSessionKind, type SessionFilter } from "@/components/session-kind-catalog";
 import { clearOpeningPrompt } from "@/components/opening-prompt";
-import type { ChatDeleteMode, ThemeMode } from "@/src/core";
+import type { ChatDeleteMode } from "@/src/core";
 import { DumbbellIcon, FolderPlusIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
@@ -31,14 +30,11 @@ import { OverlayScrollArea } from "@/components/overlay-scroll";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 import type { ChatListItem } from "@/src/core";
 import { kbdEventForAction } from "@/src/core";
-import { notifySettingsSaved } from "@/components/settings-signal";
-import { PluginWidgets } from "@/components/plugins";
-import { PluginSidebarActions } from "@/components/plugin-chrome";
 import { HostContentRootContext, HostRouteLifetimeProvider } from "@/components/host-content-root";
-import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
+import { isInteractionScopeEligible } from "@/components/input-focus";
 import { InteractionLayersProvider, useInteractionLayers, useOptionalInteractionLayers } from "@/components/interaction-layers";
 import { RecordingSign } from "@/components/recording-sign";
-import { StartupMessage, type StartupMessageOffer } from "@/components/startup-message";
+import { FilePathDropZone } from "@/components/file-path-drop-zone";
 
 /**
  * Toggleable sidebar — NOT a modal drawer: no backdrop, no focus theft. It
@@ -49,73 +45,10 @@ import { StartupMessage, type StartupMessageOffer } from "@/components/startup-m
 
 const STORAGE_KEY = "lh:sidebar-open";
 
-/*
- * Narrow-window behavior (owner, 2026-09-17): below SIDEBAR_AUTOCLOSE the
- * sidebar would squeeze the page below the 640px window floor (the two
- * numbers compose: 640 + 288 sidebar = 928), so it auto-closes — and
- * auto-RESTORES when the window widens again (owner choice: the sidebar
- * pops back, not a manual re-open). The whole behavior is one expression:
- * rendered = pref && !narrow, where pref is the persisted user choice.
- * Manual closes persist and stay closed; auto-close does not touch the
- * preference. Opening the sidebar while narrow asks the Electron shell to
- * widen the window to the threshold (window.lh.expandWindow, IPC in
- * electron/main.cjs) — the resize listener flips `narrow` and the sidebar
- * appears. In the plain browser there is no window to widen and no
- * suppression — a narrow tab opens the sidebar if the user says so.
- *
- * Mirrors SIDEBAR_AUTOCLOSE in electron/main.cjs — keep in sync.
- */
-import type { ChatGPTControlBridge, NativeSubscriptionControlBridge } from "@/src/core";
-import type { UpdateState } from "@/components/settings/update-settings.tsx";
-import { FilePathDropZone } from "@/components/file-path-drop-zone";
-import type { DesktopUIPreferences } from "@/components/ui-preferences";
 export const SIDEBAR_AUTOCLOSE = 928;
-
-// Module scope, guarded for SSR (the server has no navigator).
-const IS_ELECTRON = typeof navigator !== "undefined" && navigator.userAgent.includes("Electron");
 
 // At module scope, so saved shortcuts are in place before anything takes a key.
 if (typeof window !== "undefined") keepShortcutsAcrossLaunches(window);
-
-declare global {
-	interface Window {
-		/** Preload bridge (electron/preload.cjs) — Electron only, absent in the browser. */
-		lh?: {
-			/** Read-only host OS; determines the native-control gutter. */
-			platform?: string;
-			/** Resolve an OS-backed File without copying/uploading its contents. */
-			getPathForFile?: (file: File) => string;
-			/** Choose one original directory path, without reading its contents. */
-			chooseAttachmentFolder?: () => Promise<string | null>;
-			/** Open only the app-owned community plugins directory. */
-			openPluginsFolder?: () => Promise<void>;
-			/** Host-owned device UI preferences. Not a plugin API. */
-			uiPreferences?: DesktopUIPreferences;
-			/** External Next desktop-dev uses the server's web connections. */
-			subscriptionTransport?: "desktop" | "web";
-			openSubscriptionBrowser?: (action: string) => Promise<void>;
-			chatgpt?: ChatGPTControlBridge;
-			subscriptions?: NativeSubscriptionControlBridge;
-			/** Optional minimum viewport width in CSS pixels; no argument keeps the sidebar behavior. */
-			expandWindow: (minimumCssWidth?: number) => void;
-			/** Native chrome follows the active theme (theme wave): main sets
-			 *  themeSource and repaints the window background / overlay. */
-			setAppearance?: (a: { mode: ThemeMode; background: string }) => void;
-			/** The zoom truth (owner round 7): subscribes to "lh:zoom" pushes; returns unsubscribe. */
-			onZoom?: (cb: (factor: number) => void) => () => void;
-			getZoom?: () => Promise<number>;
-			/** Observational update events and a snapshot for late subscribers. */
-			onUpdateStatus?: (cb: (status: UpdateState) => void) => () => void;
-			getUpdateState?: () => Promise<UpdateState>;
-			/** Explicit manual check also downloads and stages available updates. */
-			checkForUpdates?: () => Promise<void>;
-			installUpdate?: () => void;
-			onOpenSettings?: (cb: (section: string) => void) => () => void;
-			takeStartupMessage?: () => Promise<StartupMessageOffer | null>;
-			dismissStartupMessage?: (id: string) => Promise<boolean>;
-		};
-	}
-}
 
 const SidebarContext = createContext<{ open: boolean; requestedOpen: boolean; toggle: () => void }>({
 	open: false,
@@ -128,78 +61,24 @@ export function useSidebar() {
 }
 
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
-	useEffect(() => {
-		const bridge = window.lh?.chatgpt;
-		if (!bridge) return;
-		const off = bridge.onChange((notifyCatalogReaders) => {
-			if (notifyCatalogReaders !== false) notifySettingsSaved("keys");
-		});
-		notifySettingsSaved("keys"); // cover changes missed before this root-lifetime subscription
-		return off;
-	}, []);
 	// Start closed so server and client first-render agree (no hydration
 	// mismatch); the stored value is applied after mount.
 	const [open, setOpen] = useState(false);
-	const [narrow, setNarrow] = useState(false);
 	const [mounted, setMounted] = useState(false);
 
 	useEffect(() => {
-		// Electron shell detection (merged chrome, 2026-09-17): keys the
-		// .lh-electron CSS (app/globals.css) that turns the header bands
-		// into the window's drag surface. Post-mount only — server HTML
-		// and first client render must agree (no hydration mismatch),
-		// and in the plain browser the class never appears.
-		if (IS_ELECTRON) {
-			document.documentElement.classList.add("lh-electron");
-			document.documentElement.dataset.lhPlatform = window.lh?.platform ?? "";
-		}
-
-		// THE ZOOM TRUTH (owner round 7, 2026-10-05): ⌘±/⌘0 zoom the UI
-		// (Electron zoomFactor) while the native traffic lights stay
-		// physical-fixed — the CSS gutter lengths divide by this factor so
-		// their RENDERED size never moves. getZoom covers the first-paint
-		// race; every later change arrives as an lh:zoom push.
-		const setZoomVar = (factor: number) =>
-			document.documentElement.style.setProperty("--lh-zoom", String(factor));
-		const off = window.lh?.onZoom?.(setZoomVar);
-		void window.lh?.getZoom?.().then(setZoomVar);
-
 		const stored = localStorage.getItem(STORAGE_KEY);
 		// Default: open (first run introduces the sidebar).
 		setOpen(stored === null ? true : stored === "1");
 		setMounted(true);
-		return () => off?.();
-	}, []);
-
-	// Narrow-window auto-close/auto-restore (see SIDEBAR_AUTOCLOSE note):
-	// fires only on actual resizes — a boolean compare, no layout work.
-	// Both this and the mount effect land before the first paint, so a
-	// narrow window never flashes the open sidebar on load.
-	useEffect(() => {
-		if (!IS_ELECTRON) return; // plain-browser tabs open freely
-		const onResize = () => setNarrow(window.innerWidth < SIDEBAR_AUTOCLOSE);
-		onResize();
-		window.addEventListener("resize", onResize);
-		return () => window.removeEventListener("resize", onResize);
 	}, []);
 
 	const toggle = useCallback(() => {
-		// Opening while narrow (auto-closed, or the user's own closed-at-
-		// narrow): ask the shell to widen to the threshold — the resize
-		// listener flips `narrow` and the sidebar appears. The preference
-		// persists like any other open, so a restart at a narrow width
-		// still auto-restores when widened.
-		if (narrow && !open) {
-			localStorage.setItem(STORAGE_KEY, "0");
-			setOpen(true);
-			window.lh?.expandWindow();
-			return;
-		}
 		setOpen((v) => {
 			localStorage.setItem(STORAGE_KEY, v ? "0" : "1");
 			return !v;
 		});
-	}, [narrow, open]);
+	}, []);
 
 	// ⌘B: the global shortcut dispatches kbdEventForAction("toggle-sidebar")
 	// and the context answers on exactly that name — the shared spelling
@@ -215,7 +94,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	}, [toggle]);
 
 	return (
-		<SidebarContext.Provider value={{ open: open && !narrow, requestedOpen: open, toggle }}>
+		<SidebarContext.Provider value={{ open, requestedOpen: open, toggle }}>
 			{/* transitions gated on mount: no slide-in flash on page load */}
 			<div className={cn("flex h-dvh", mounted && "[&_.sidebar-motion]:transition-[width,margin,opacity]")}>{children}</div>
 		</SidebarContext.Provider>
@@ -379,13 +258,6 @@ export function SessionRow({
 			{(chat.kind ?? "teach") === "practice" && (
 				<DumbbellIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Practice session" />
 			)}
-			{isPluginSessionKindId(chat.kind) && (
-				<SessionKindIcon
-					icon={kind?.icon}
-					label={kind ? `${kind.label} session` : "Plugin session (plugin unavailable)"}
-					className="size-3.5 text-muted-foreground/70"
-				/>
-			)}
 		</button>
 	);
 }
@@ -465,7 +337,7 @@ function SessionsSidebar() {
 	const kindFilter: SessionKindFilter = filters.includes(storedFilter) ? storedFilter : "all";
 	useEffect(() => {
 		const stored = window.localStorage.getItem(KIND_FILTER_KEY);
-		if (stored === "teach" || stored === "all" || stored === "practice" || isPluginSessionKindId(stored ?? undefined)) setKindFilter(stored as SessionKindFilter);
+		if (stored === "teach" || stored === "all" || stored === "practice") setKindFilter(stored as SessionKindFilter);
 	}, []);
 	const setFilter = useCallback((f: SessionKindFilter) => {
 		setKindFilter(f);
@@ -815,7 +687,6 @@ function SessionsSidebar() {
 							chat={c}
 							depth={depth}
 							compact={compactSessionList}
-							kind={sessionKindOf(catalog, c.kind)}
 							active={pathname === `/chat/${c.id}`}
 							kbdSelected={kbdId === c.id}
 							onOpen={() => {
@@ -913,8 +784,7 @@ function SessionsSidebar() {
 					</Hint>
 				</div>
 
-				{/* Core doors always lead explicit plugin sidebar placements. */}
-				<PluginSidebarActions>
+				<div className="mx-3 mb-2 flex flex-col gap-0.5">
 					<button
 						type="button"
 						data-testid="new-session"
@@ -937,23 +807,7 @@ function SessionsSidebar() {
 						<span className="min-w-0 truncate">Practice</span>
 						<span className="sr-only">create a new practice session</span>
 					</button>
-					{/* Every session kind is a door (owner C3): plugin kinds
-					    follow the native pair, in plugin order. */}
-					{catalog.sessionKinds.map((kind) => (
-						<button
-							key={kind.id}
-							type="button"
-							data-testid={`new-session-kind-${kind.id}`}
-							title={kind.label}
-							onClick={() => router.push(`/chat/new?kind=${encodeURIComponent(kind.id)}`)}
-							className="flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-						>
-							<SessionKindIcon icon={kind.icon} className="size-3" />
-							<span className="min-w-0 truncate">{kind.label}</span>
-							<span className="sr-only">create a new {kind.label} session</span>
-						</button>
-					))}
-				</PluginSidebarActions>
+				</div>
 
 				<div className="mx-3 mb-2 flex items-center gap-2">
 					<span className="text-xs uppercase tracking-widest text-muted-foreground/70">Sessions</span>
@@ -1053,7 +907,7 @@ function SessionsSidebar() {
 									: "text-muted-foreground hover:text-foreground",
 							)}
 						>
-							{f === "teach" ? "Teaching" : f === "all" ? "All" : f === "practice" ? "Practice" : sessionKindOf(catalog, f)?.label ?? f}
+							{f === "teach" ? "Teaching" : f === "all" ? "All" : "Practice"}
 						</button>
 					))}
 				</div>
@@ -1271,8 +1125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 				    matters for the events it dispatches, never for DOM priority. */}
 				<KeyboardShortcuts />
 				<RecordingSign />
-				<PluginWidgets />
-				<StartupMessage />
+				
 			</SettingsDialogProvider></InteractionLayersProvider>
 		</HostContentRootContext.Provider>
 		</HostRouteLifetimeProvider>

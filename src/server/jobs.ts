@@ -72,12 +72,9 @@ import type { TurnInput, UserSteerInput } from "../core/input-events.ts";
 import { hasUnresolvedQuestion, endsInDismissal, endsInQuestionRecovery, newUserSteer, probeHandoffOwed, type LhMessage } from "../core/native-messages.ts";
 import { prepareSubmissionImages, submissionImagePolicyKey } from "./submission-images.ts";
 import { fireJobAbort, isJobLive, jobAbortAuthority, type JobDeliveryAuthority } from "../agent/subagents/aborts.ts";
-import { stores, effectiveSettings } from "./stores.ts";
-import { resolveConversationSpec } from "../core/settings-resolution.ts";
-import { connectionBackgroundAllowed, isSubscriptionProvider, onSubscriptionChange } from "../agent/subscription-connections.ts";
+import { stores } from "./stores.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
 import { isNativeSessionKind } from "../core/session-kinds.ts";
-import { resolveChatSessionKind, sessionKindStillCurrent } from "./session-kinds.ts";
 import { turnRequiresForeground } from "./turn-runs.ts";
 import type { SavedChatRecord } from "../core/contracts/chat.ts";
 import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
@@ -90,10 +87,6 @@ export type TurnRunner = (chatId: string, input: TurnInput, canDeliver?: () => b
 
 /** Re-runs a job's sub-agent loop (crash recovery for orphaned jobs). */
 export type JobRespawn = (jobId: string, canUseSession?: () => boolean, sessionSignal?: AbortSignal) => void;
-export type PluginJobRecovery = (job: JobRecord) => Promise<void>;
-export function setPluginJobRecovery(recover: PluginJobRecovery): void {
-	state().recoverPlugin = recover;
-}
 
 interface QueuedSteer {
 	steer: SteerMessage;
@@ -120,7 +113,6 @@ interface QueuedSteer {
 interface WakeState {
 	turnRunner?: TurnRunner;
 	respawn?: JobRespawn;
-	recoverPlugin?: PluginJobRecovery;
 	/** chatId → steers awaiting delivery, in arrival order. The single
 	 *  delivery registry (Wave C: the agent's own follow-up queue is a
 	 *  per-run VEHICLE, not the registry — settlement reconciles here). */
@@ -140,7 +132,6 @@ interface WakeState {
 	/** Throttle bookkeeping for the stale-job sweep. */
 	lastSweepAt: number;
 	preparingRespawns?: Set<string>;
-	stopConnectionWatch?: () => void;
 	automaticDeferred: WeakSet<Agent>;
 	/** Chats whose probe-handoff wake failed; suppressed on poll until a foreground run, delivery, or restart. */
 	failedHandoffs: Set<string>;
@@ -343,8 +334,7 @@ function queueSteer(chatId: string, steer: SteerMessage, first = false, authorit
  *  coalescing). */
 export function automaticFollowUpAllowed(chatId: string, agent?: Agent): boolean {
 	if (agent ? state().automaticDeferred.has(agent) : turnRequiresForeground(chatId)) return false;
-	const provider = agent?.state?.model?.provider ?? resolveConversationSpec(stores.chatStore.getChat(chatId)?.settings, effectiveSettings().models.strong)?.provider;
-	return connectionBackgroundAllowed(provider);
+	return true;
 }
 
 // The admission check belongs to the exact live agent, not a kind id that
@@ -739,26 +729,6 @@ async function pump(chatId: string): Promise<void> {
 	}
 }
 
-// Connection changes are the only wake for consent-deferred automatic work.
-// No retry timer, inference, or API-key fallback is started while consent is off.
-state().stopConnectionWatch?.();
-state().stopConnectionWatch = onSubscriptionChange(() => {
-	const s = state();
-	for (const [chatId, agent] of s.liveAgents) {
-		if (!isSubscriptionProvider(agent.state?.model?.provider) || automaticFollowUpAllowed(chatId, agent)) continue;
-		const consumed = new Set(agent.state.messages.map((m) => (m as { id?: string }).id));
-		const pending = (s.queues.get(chatId) ?? []).filter((entry) => entry.handedTo === agent && !consumed.has(entry.steer.id));
-		if (pending.length === 0) continue;
-		agent.clearSteeringQueue();
-		for (const entry of pending) entry.handedTo = undefined;
-		for (const entry of s.userSteers.get(chatId) ?? []) if (!consumed.has(entry.message.id)) entry.handedTo = undefined;
-		handOffEligible(chatId, agent); // only unconsumed learner input; never replay consumed steers
-	}
-	for (const chatId of s.queues.keys()) {
-		if (automaticFollowUpAllowed(chatId, s.liveAgents.get(chatId))) void pump(chatId);
-	}
-});
-
 function deferOrReject(chatId: string, entry: QueuedSteer, error: Error): void {
 	entry.waking = false;
 	entry.wakeAgent = undefined;
@@ -806,7 +776,7 @@ function restorePendingDeliveries(chatId: string): void {
 		// Do not compete with a live worker creating its queue entry: the
 		// original binding must come from that worker, not a fresh restoration.
 		// Plugin workers may also still be preparing their presentation.
-		if (live && (stored.kind === "plugin" || !isNativeSessionKind(record.kind)) &&
+		if (live && !isNativeSessionKind(record.kind) &&
 			!(state().queues.get(chatId) ?? []).some((entry) => jobIdOf(entry.steer) === stored.id)) continue;
 		const job = live ? stored : normalizeLegacyResult(stored);
 		if (job.delivery?.status !== "pending") continue;
@@ -886,22 +856,8 @@ export function recoverStaleJobs(): void {
 					restorePendingDeliveries(job.chatId);
 					void pump(job.chatId);
 				} else if (job.status === "running" && !job.result) {
-					if (job.kind === "plugin") {
-						// Canonical task reads only; never respawn plugin tools/code.
-						if (s.recoverPlugin) void s.recoverPlugin(job).catch((error: unknown) => {
-							if (stores.jobStore.getJob(job.id)?.status !== "running") return;
-							const failure = `Plugin job recovery failed: ${String(error)}`;
-							stores.jobStore.updateJob(job.id, { status: "error", error: failure, activity: "recovery failed", delivery: { kind: "failure", status: "pending" } });
-							void deliverJobResult(buildJobFailureSteer(job, failure));
-						});
-						continue;
-					}
 					// The sub-agent loop itself died with the process: re-spawn.
 					if (!s.respawn) continue;
-					if (!isNativeSessionKind(saved.kind)) {
-						void recoverBoundJob(s, job, saved).catch((err) => console.error(`[job ${job.id}] recovery admission failed:`, err));
-						continue;
-					}
 					stores.jobStore.updateJob(job.id, { activity: "recovering: re-running" });
 					s.respawn(job.id);
 				}
@@ -910,23 +866,6 @@ export function recoverStaleJobs(): void {
 	} catch (err) {
 		console.error("[jobs] stale-job recovery sweep failed:", err);
 	}
-}
-
-/** Only a fresh, compatible saved session may admit orphaned builtin work.
- * Do not refresh the capture later in the runner or at a model continuation. */
-async function recoverBoundJob(s: WakeState, job: JobRecord, saved: SavedChatRecord): Promise<void> {
-	const preparing = s.preparingRespawns ??= new Set();
-	if (preparing.has(job.id)) return;
-	preparing.add(job.id);
-	try {
-		const session = await resolveChatSessionKind(saved);
-		const canUseSession = () => sessionKindStillCurrent(session, saved, stores.chatStore.getChat(saved.id));
-		if (session.status !== "plugin" || !canUseSession() || isJobLive(job.id) || isTurnRunning(saved.id)) return;
-		const current = stores.jobStore.getJob(job.id);
-		if (!s.respawn || current?.chatId !== saved.id || current.status !== "running" || current.result || current.delivery) return;
-		stores.jobStore.updateJob(job.id, { activity: "recovering: re-running" });
-		s.respawn(job.id, canUseSession, session.signal);
-	} finally { preparing.delete(job.id); }
 }
 
 /** The handoff has no job record. A restart between the prober's durable
@@ -949,9 +888,8 @@ function restoreProbeHandoff(chatId: string, messages: LhMessage[], ignoreFailed
  * Results and worker inputs don't belong in the page payload: the transcript
  * already has its own persisted result markers. */
 export function readDispatchJobStatuses(chatId: string): DispatchJobStatus[] {
-	return stores.jobStore.listJobs(chatId).map(({ id, kind, toolCallId, status, activity, createdAt, error, plugin }) => ({
+	return stores.jobStore.listJobs(chatId).map(({ id, kind, toolCallId, status, activity, createdAt, error }) => ({
 		id, kind, toolCallId, status, activity, createdAt, error,
-		plugin: plugin ? { label: plugin.label, toolName: plugin.toolName } : undefined,
 	}));
 }
 

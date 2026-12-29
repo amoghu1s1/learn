@@ -39,7 +39,7 @@ const { PROMPTS_OVERRIDE_DIR } = await import("../config.ts");
 const teacherAgent = await import("../src/agent/teacher-agent.ts");
 const { allSegmentPaths, effectivePromptSegments } = await import("../src/agent/prompt-segments.ts");
 const { isValidSegmentPath } = await import("../src/core/prompt-segments.ts");
-const { promptOverrides } = await import("../src/store/prompt-overrides.ts");
+const { promptOverrides } = await import("../src/store/sqlite/index.ts");
 // Route-level pins drive the actual app/api handlers (framework-free
 // Request/Response), isolated under the same temp LH_DATA_DIR.
 const { PUT: putSettingsSection } = await import("../app/api/settings/[section]/route.ts");
@@ -252,7 +252,7 @@ describe("the source-derived segment list", () => {
 describe("composeInstructions: override honoring + the byte-identical source path", () => {
 	const { composeInstructions, createTeacherAgent } = teacherAgent;
 
-	it("source composition with session memory matches the plain loader's order", () => {
+	it("source composition with session memory matches the plain loader's order", async () => {
 		// The plain loader, rebuilt inline: base + the agent's own
 		// fragments + the shared/ appendix (the 2026-09-27 reorder),
 		// trimmed, empties dropped, joined with the separator.
@@ -271,7 +271,8 @@ describe("composeInstructions: override honoring + the byte-identical source pat
 				...fragmentsOf("src/agent/prompts/shared"),
 			].join("\n\n---\n\n");
 		};
-		assert.equal(composeInstructions("teacher", undefined, true), oldLoader("teacher"));
+		const { instructions: codingQuestionInstructions } = await import("../src/features/coding-questions/index.ts");
+		assert.equal(composeInstructions("teacher", undefined, true), [oldLoader("teacher"), codingQuestionInstructions.trim()].join("\n\n---\n\n"));
 		assert.equal(composeInstructions("prober", undefined, true), oldLoader("prober"));
 	});
 
@@ -385,9 +386,10 @@ describe("an orphaned ON heals to OFF on write — never a 400 (the invariant: a
 		const on = await putSection("agent", { prompts: { [SEGMENT]: true } });
 		assert.equal(on.status, 200);
 
-		// The disk-level wipe — OUTSIDE the app (the delete route now clears
+		// The out-of-band wipe — OUTSIDE the app (the delete route now clears
 		// the switch, so this is the only way an orphan still arises).
-		fs.rmSync(path.join(PROMPTS_OVERRIDE_DIR, "teacher", "20-teaching.md"));
+		const { getDb } = await import("../src/store/sqlite/index.ts");
+		getDb().prepare("DELETE FROM prompt_overrides WHERE segment_path = ?").run(SEGMENT);
 
 		// The exact trap shape: the client mirrors the record's orphaned ON
 		// while writing an unrelated tool toggle. Today (pre-fix) → 400 forever.
@@ -461,8 +463,9 @@ describe("Practice settings API and effective prompt loading", () => {
 				const row = view.practice.find((s: { path: string }) => s.path === segment);
 				assert.equal(row.enabled, on);
 				assert.equal(row.overrideText, text);
-				const expected = effectivePromptSegments("practice", {}).filter(s => s.path !== "shared/18-saved-session-evidence.md")
-					.map((s) => (on && s.path === segment ? text : s.sourceText).trim()).filter(Boolean).join("\n\n---\n\n");
+				const { practiceInstructions: codingPracticeInstructions } = await import("../src/features/coding-questions/index.ts");
+				const expected = [...effectivePromptSegments("practice", {}).filter(s => s.path !== "shared/18-saved-session-evidence.md")
+					.map((s) => (on && s.path === segment ? text : s.sourceText).trim()).filter(Boolean), codingPracticeInstructions.trim()].join("\n\n---\n\n");
 				assert.equal(loaded(), expected, "actual composed instructions replace exactly one source fragment");
 				for (const kind of ["teacher", "prober"] as const) {
 					assert.equal(teacherAgent.composeInstructions(kind, readSettingsRecord()?.agent?.prompts ?? {}), defaults[kind]);
@@ -508,13 +511,14 @@ describe("test isolation (the suite must never touch real user data)", () => {
 			REPO_PROMPTS,
 			"the seam must NOT resolve to the repo's real data/prompts",
 		);
-		// The suite proves it writes here:
+		// The suite proves it writes inside the temp SQLite DB, not the repo data dir:
 		promptOverrides.writeOverride("system-prompt.md", "isolation probe");
 		assert.equal(
-			fs.existsSync(path.join(TMP_DATA, "prompts", "system-prompt.md")),
+			fs.existsSync(path.join(TMP_DATA, "learnharness.db")),
 			true,
-			"the write landed under the temp dir",
+			"the SQLite database lives under the temp dir",
 		);
+		assert.equal(promptOverrides.readOverride("system-prompt.md"), "isolation probe");
 		promptOverrides.deleteOverride("system-prompt.md");
 	});
 });

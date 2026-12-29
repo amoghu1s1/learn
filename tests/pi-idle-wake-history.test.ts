@@ -101,7 +101,6 @@ test("an idle Pi job wake carries failed learner text once as history, not as Re
 	assert.equal(runningTurn(id), undefined, "job must wake an idle chat, not join the learner run");
 	const failed = chatStore.getChat(id)!;
 	assert.equal(failed.kind, undefined);
-	assert.equal(failed.sessionKindBinding, undefined);
 	assert(endsInFailedTurn(failed.messages));
 	const failure = failed.messages.at(-1);
 	assert(failure?.role === "assistant" && failure.stopReason === "error");

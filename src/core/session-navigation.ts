@@ -1,6 +1,5 @@
 import type { GraphNode } from "./contracts/graph.ts";
 import type { LhViewMessage, LhViewPart } from "./view.ts";
-import { posedPluginQuestionOfPart } from "./tool-parts.ts";
 import { QUESTION_TOOLS } from "./pending.ts";
 import { normalizeQuizType } from "./question-core.ts";
 
@@ -69,10 +68,8 @@ export function firstTeachingStepByNode(messages: readonly LhViewMessage[]): Map
 				continue;
 			}
 			if (!part.sourceMessageId || part.state === "output-error" || part.state === "input-streaming") continue;
-			const plugin = posedPluginQuestionOfPart(part);
-			if (!plugin && (part.pluginQuestion || !QUESTION_TOOLS.some(tool => part.type === `tool-${tool}`))) continue;
-			const input = plugin?.variant === "teach" ? plugin.input
-				: !part.pluginQuestion && (part.type === "tool-quiz" || part.type === "tool-explain") ? part.input : undefined;
+			if (!QUESTION_TOOLS.some(tool => part.type === `tool-${tool}`) && part.type !== "tool-coding_question") continue;
+			const input = part.type === "tool-quiz" || part.type === "tool-explain" || part.type === "tool-coding_question" ? part.input : undefined;
 			const tag = input as { nodeId?: unknown; type?: unknown } | undefined;
 			predicting = undefined;
 			const nodeId = tag?.nodeId;

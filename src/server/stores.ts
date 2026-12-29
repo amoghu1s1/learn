@@ -6,13 +6,18 @@
  * file (and the adapter implementations in src/store/).
  */
 
-import { chatStore } from "../store/chats.ts";
-import { graphStore } from "../store/graph.ts";
-import { graphCoverage } from "../store/coverage.ts";
-import { sourceOrganizationStore } from "../store/source-organization.ts";
-import { jobStore } from "../store/jobs.ts";
-import { settingsStore } from "../store/settings.ts";
-import { themeStore } from "../store/themes.ts";
+import {
+	chatStore,
+	graphStore,
+	graphCoverage,
+	sourceOrganizationStore,
+	jobStore,
+	settingsStore,
+	themeStore,
+	promptOverrideStore,
+	renderSettingsStore,
+} from "../store/sqlite/index.ts";
+import { sessionNotesStore } from "../features/session-notes/index.ts";
 import { resolveSettings, type EffectiveSettings } from "../core/settings-resolution.ts";
 import { syncCustomProvider } from "./custom-provider.ts";
 import { configureWorkerRequestAdmission } from "../agent/worker-request-admission.ts";
@@ -20,15 +25,16 @@ import { configureWorkerRequestAdmission } from "../agent/worker-request-admissi
 export const stores = {
 	chatStore,
 	graphStore,
-	/** The native graph record's host-owned coverage ledger
-	 *  (data/graph/coverage.jsonl; session/record kinds, stage A). Plugin
-	 *  record kinds bring their own — see server/record-kinds.ts. */
+	/** The native graph record's host-owned coverage ledger (SQLite graph_coverage). */
 	coverage: graphCoverage,
+	sessionNotesStore,
 	sourceOrganizationStore,
 	jobStore,
 	settingsStore,
 	themeStore,
 };
+
+export { promptOverrideStore, renderSettingsStore };
 
 export type Stores = typeof stores;
 

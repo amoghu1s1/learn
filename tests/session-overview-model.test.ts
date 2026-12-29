@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { newAnswerResult, phaseTimeline, projectView, sideEntryPoints, type LhMessage } from "../src/core";
-import { overviewPlanVisitTarget, sessionOverview } from "../components/session-overview-model";
+import { newAnswerResult, phaseTimeline, projectView, type LhMessage } from "../src/core";
+import { overviewPlanVisitTarget, sessionOverview, turnEntryPoints } from "../components/session-overview-model";
 import { overviewPlanRuns } from "../components/session-overview-plan";
 import { transcriptEntryIdentity } from "../components/transcript-entry-identity";
 
@@ -18,7 +18,7 @@ function outline(history: LhMessage[]) {
 	const rows = projectView(history);
 	const phases = phaseTimeline(rows);
 	const ids = transcriptEntryIdentity(history);
-	return sessionOverview(rows, sideEntryPoints(history, rows), phases, source => ids.entry(source, "overview"));
+	return sessionOverview(rows, turnEntryPoints(history, rows), phases, source => ids.entry(source, "overview"));
 }
 
 describe("session overview", () => {

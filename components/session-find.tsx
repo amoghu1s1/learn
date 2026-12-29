@@ -9,7 +9,7 @@ import {
 } from "@/components/session-find-dom";
 import { scrollSessionTarget, type SessionScrollContext } from "@/components/session-navigation";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { hasLegacyInteractionForeground, isInteractionScopeEligible } from "./plugin-input-focus";
+import { hasLegacyInteractionForeground, isInteractionScopeEligible } from "./input-focus";
 import { rightPanelOrigin } from "./right-panel-state";
 
 export const SESSION_FIND_HIGHLIGHT = "lh-session-find";

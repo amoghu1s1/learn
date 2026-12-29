@@ -18,7 +18,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const TMP_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "lh-layout-theme-"));
 process.env.LH_DATA_DIR = TMP_DATA;
 
-const { readThemeBoot, writeSettingsRecord, themeStore } = await import("../src/server/index.ts");
+const { getDb, readThemeBoot, writeSettingsRecord, themeStore } = await import("../src/server/index.ts");
 const { AnsweredCard } = await import("../components/answered-card.tsx");
 
 after(() => fs.rmSync(TMP_DATA, { recursive: true, force: true }));
@@ -60,7 +60,7 @@ describe("first paint follows the theme", () => {
 	});
 
 	it("no record = the Default dark theme", () => {
-		fs.rmSync(path.join(TMP_DATA, "settings.json"), { force: true });
+		getDb().prepare("DELETE FROM kv_documents WHERE key = 'user_settings'").run();
 		const out = html();
 		assert.match(out, /<html class="dark"/);
 		assert.match(out, /--background:#141414/);

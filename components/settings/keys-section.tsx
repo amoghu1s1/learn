@@ -36,17 +36,15 @@ import {
 	type CustomModelOverride,
 } from "@/src/core";
 import { SettingsGroup, ThinSelect } from "./controls.tsx";
-import { SubscriptionConnections } from "./subscription-connections.tsx";
-import { ClaudeCodeInstallationStatus } from "./claude-code-status.tsx";
 import { AntigravityInstallationStatus } from "./antigravity-status.tsx";
 import { ProviderMenuList } from "./model-menu.tsx";
 import { useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "@/components/interaction-layers";
-import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
+import { isInteractionScopeEligible } from "@/components/input-focus";
 import { MenuShell } from "@/components/menu-shell";
 import { notifySettingsSaved } from "@/components/settings-signal";
 import { DictationLanguageSetting } from "@/components/dictation-language";
 import { useDictationLanguage } from "@/components/dictation-preference";
-import { CustomDictationSettings, DictationEngineSetting, GroqDictationModelSetting, ParakeetDictationSettings } from "./dictation-settings";
+import { CustomDictationSettings, DictationEngineSetting, GroqDictationModelSetting } from "./dictation-settings";
 
 /** One pi-ai provider with plain API-key auth (the Platform seam —
  *  derived from pi-ai's own env-key table; no drift possible). */
@@ -633,12 +631,7 @@ export function KeysSection({
 				</div>}
 			</SettingsGroup>
 
-			<SettingsGroup label="Subscriptions" testid="group-subscriptions">
-				<SubscriptionConnections />
-			</SettingsGroup>
-
 			<SettingsGroup label="External CLI" testid="group-external-cli">
-				<ClaudeCodeInstallationStatus />
 				<AntigravityInstallationStatus />
 			</SettingsGroup>
 
@@ -655,7 +648,7 @@ export function KeysSection({
 				})}
 				<CustomDictationSettings shown={engine === "custom"} expanded={openRow === CUSTOM_DICTATION_ROW}
 					onToggle={() => toggleDictationEditor(CUSTOM_DICTATION_ROW)} onFold={() => foldDictationEditor(CUSTOM_DICTATION_ROW)} />
-				{engine === "parakeet" ? <ParakeetDictationSettings /> : engine != null && <>
+				{engine != null && <>
 					{engine === "groq" && <GroqDictationModelSetting />}
 					<DictationLanguageSetting />
 					{engine === "deepgram" && <p data-testid="dictation-setup-hint" className="px-1 text-[11px] leading-relaxed text-muted-foreground/70">

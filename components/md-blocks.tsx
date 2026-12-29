@@ -41,7 +41,6 @@ import { MermaidError } from "@/components/mermaid-error";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { chartSize, useChartFont, useSessionMermaid } from "@/components/session-overlay";
 import { Hint } from "@/components/ui/hint";
-import { BUILTIN_MERMAID_LANGUAGE, PluginCodeBlock } from "@/components/plugin-renderers";
 
 /** Local rendering profile for host-mounted, display-only Markdown. Ordinary
  * transcript rendering (including SSR/static Streamdown) stays interactive. */
@@ -258,7 +257,7 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps & { pass
 
 	// Remote documents use the same code presentation but never dispatch
 	// charts or third-party fence renderers.
-	if (language === BUILTIN_MERMAID_LANGUAGE && !passive) return <MermaidInline chart={source} getSource={getFence} />;
+	if (language === "mermaid" && !passive) return <MermaidInline chart={source} getSource={getFence} />;
 
 	const startMatch = /startLine=(\d+)/.exec(meta);
 	const startLine = startMatch ? Number.parseInt(startMatch[1]!, 10) : undefined;
@@ -276,8 +275,7 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps & { pass
 			/>
 		</div>
 	);
-	return displayOnly || passive ? fallback : <PluginCodeBlock language={language} source={source} meta={meta} incomplete={incomplete} fallback={fallback}
-		getMarkdown={getFence} corner={<CopyCorner getText={getFence} label="Copy source" />} />;
+	return fallback;
 }
 
 // ─── Key-idea callouts (the Streamdown `blockquote` override) ────────────────

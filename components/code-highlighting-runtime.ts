@@ -3,7 +3,17 @@ import { createHighlighterCoreSync, normalizeTheme, type LanguageRegistration } 
 import { bundledLanguages, type BundledLanguage } from "shiki/langs";
 import { bundledThemes, type BundledTheme } from "shiki/themes";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
-import type { PluginCodeHighlightRange, PluginHighlightCodeResult } from "@/src/core";
+
+export interface CodeHighlightRange {
+	readonly from: number;
+	readonly to: number;
+	readonly light: string | null;
+	readonly dark: string | null;
+}
+
+export type CodeHighlightResult =
+	| { readonly status: "highlighted"; readonly ranges: readonly CodeHighlightRange[] }
+	| { readonly status: "plain"; readonly reason: "unsupported-language" | "too-large" | "unavailable" };
 
 export async function createCodeRuntime(themes: { light: BundledTheme; dark: BundledTheme }) {
 	const palettes = await Promise.all([themes.light, themes.dark].map(async theme => normalizeTheme((await bundledThemes[theme]()).default)));
@@ -108,17 +118,12 @@ export async function createCodeRuntime(themes: { light: BundledTheme; dark: Bun
 				return { tokens: [...tokens], fg, bg };
 			});
 		},
-		pluginRanges(text: string, language: BundledLanguage, maxTokens: number): PluginHighlightCodeResult {
-			// TextMate's finite per-line cutoff can stop early without Shiki
-			// surfacing that flag. Use a smaller whole-call deadline measured
-			// between scanner operations and recheck after tokenization. This
-			// also stops token-dense input from spending its budget on every line.
-			// A single synchronous regex cannot be preempted.
+		highlightRanges(text: string, language: BundledLanguage, maxTokens: number): CodeHighlightResult {
 			const budget = privateSeen.has(language) ? 40 : 150;
 			privateSeen.add(language);
 			const tokens = privately(language, privateHighlighter => privateHighlighter.codeToTokensWithThemes(text, { lang: language, themes, tokenizeTimeLimit: 500 }), budget);
 
-			const ranges: PluginCodeHighlightRange[] = [];
+			const ranges: CodeHighlightRange[] = [];
 			const parts = text.split(/(\r?\n)/);
 			if (tokens.length * 2 - 1 !== parts.length) return { status: "plain", reason: "unavailable" };
 			let offset = 0, count = 0;
@@ -127,9 +132,6 @@ export async function createCodeRuntime(themes: { light: BundledTheme; dark: Bun
 				for (const { offset: from, content, variants } of line) {
 					if (++count > maxTokens) return { status: "plain", reason: "too-large" };
 					const to = from + content.length;
-					// Require full, exact coverage before exposing *any* of the ranges.
-					// The only skipped source is the line terminators, not tabs or CRs
-					// that are part of the text. Shiki offsets and JS slices are UTF-16.
 					if (from !== offset || to > end || to <= from || text.slice(from, to) !== content) {
 						return { status: "plain", reason: "unavailable" };
 					}

@@ -23,14 +23,14 @@ test("a failed engine switch never records under the previous engine", async () 
 		return Response.json({ settings: { version: 1, dictation: init?.method === "PUT" ? JSON.parse(init.body as string) : { engine: "deepgram" } } });
 	});
 	await store.getConfig();
-	const write = store.savePatch({ engine: "parakeet" });
+	const write = store.savePatch({ engine: "openai" });
 	const recording = assert.rejects(store.confirmRecordingConfig(), /engine change was not confirmed/);
 	assert.equal(await write, false);
 	await recording;
 	assert.equal(store.getSnapshot().section?.engine, "deepgram");
 	fail = false;
-	assert.equal(await store.savePatch({ engine: "parakeet" }), true);
-	assert.equal((await store.getConfig()).engine, "parakeet");
+	assert.equal(await store.savePatch({ engine: "openai" }), true);
+	assert.equal((await store.getConfig()).engine, "openai");
 });
 
 test("all readers immediately receive the confirmed write without another GET", async () => {
@@ -82,8 +82,8 @@ test("recording confirms the live server-selected engine and fails closed on mis
 	assert.equal((await store.confirmRecordingConfig())?.engine, "deepgram");
 	selected = null;
 	assert.equal(await store.confirmRecordingConfig(), null);
-	selected = "parakeet";
-	assert.equal((await store.confirmRecordingConfig())?.engine, "parakeet");
+	selected = "openai";
+	assert.equal((await store.confirmRecordingConfig())?.engine, "openai");
 	selected = undefined;
 	await assert.rejects(store.confirmRecordingConfig(), /Could not confirm dictation engine/);
 });

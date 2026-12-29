@@ -33,9 +33,8 @@ import {
 	type ReactNode,
 	type RefObject,
 } from "react";
-import { BotIcon, KeyIcon, KeyboardIcon, PaletteIcon, PlugIcon, PuzzleIcon, SettingsIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
+import { BotIcon, KeyIcon, KeyboardIcon, PaletteIcon, SettingsIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
 import { HostDialog } from "@/components/host-dialog";
-import { PluginIdentityIcon } from "@/components/plugin-icon";
 import { useInteractionLayers, type CloseOutcome } from "@/components/interaction-layers";
 import {
 	CURRENT_SETTINGS_VERSION,
@@ -44,12 +43,10 @@ import {
 	type CompactionSettings,
 	type DisclosureKind,
 	type GraphSettings,
-	type PluginInfo,
 	type UserSettings,
 } from "@/src/core";
 import { useAppearance } from "./appearance.tsx";
 import { SettingsSection } from "./controls.tsx";
-import { UpdateSettings } from "./update-settings.tsx";
 import { AgentSection, composePromptSwitch } from "./agent-section.tsx";
 import type { ModelsSettings } from "@/src/core";
 import { MENU_CLOSE_EVENT, MENU_OPEN_EVENT } from "@/components/menu-shell";
@@ -58,11 +55,6 @@ import { KeysSection } from "./keys-section.tsx";
 import { Hint } from "@/components/ui/hint";
 import { AppearanceSection, GraphSection, StartExpandedSwitches } from "./appearance-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
-import { PluginsSection } from "./plugins-section.tsx";
-import { PluginSettingsPage } from "./plugin-settings-page.tsx";
-import { usePlugins } from "@/components/plugins";
-import { ChatGPTUIProvider } from "./chatgpt-connection.tsx";
-import { NativeSubscriptionUIProvider } from "./subscription-connections.tsx";
 
 /** Owner (2026-09-20): hints earn their place — mechanics-explaining
  *  prose is out; only the keyboard note stays (storage location is a
@@ -75,7 +67,7 @@ const SECTIONS = [
 	{ id: "keyboard", label: "Keyboard", icon: KeyboardIcon, hint: "Stored on this device" },
 	{ id: "general", label: "General", icon: SettingsIcon },
 ] as const;
-type SectionId = (typeof SECTIONS)[number]["id"] | "plugins" | "core-plugins" | `plugin:${string}`;
+type SectionId = (typeof SECTIONS)[number]["id"];
 
 /** `open(section?, row?)` — the optional ROW deep-links into the Keys
  *  section with that row unfolded (zero-keys wave: the dictation error's
@@ -130,22 +122,13 @@ export function SettingsDialogProvider({
 		setShow(true);
 	}, [interactions, layerId]);
 	const close = useCallback((): CloseOutcome => { setShow(false); return "closed"; }, []);
-	useEffect(() => window.lh?.onOpenSettings?.((section) => open(section)), [open]);
-	useEffect(() => {
-		const onPluginSettings = (event: Event) => {
-			const pluginId: unknown = (event as CustomEvent<unknown>).detail;
-			if (typeof pluginId === "string") open(`plugin:${pluginId}`);
-		};
-		window.addEventListener("lh:open-plugin-settings", onPluginSettings);
-		return () => window.removeEventListener("lh:open-plugin-settings", onPluginSettings);
-	}, [open]);
 	return (
-		<ChatGPTUIProvider><NativeSubscriptionUIProvider><WriteOrderContext.Provider value={writeOrder}><DialogContext.Provider value={{ open }}>
+		<WriteOrderContext.Provider value={writeOrder}><DialogContext.Provider value={{ open }}>
 			{children}
 			{show && (
 				<SettingsDialog onClose={close} initialSection={landOn} initialRow={landOnRow} navigationRequest={navigationRequest} layerId={layerId} />
 			)}
-		</DialogContext.Provider></WriteOrderContext.Provider></NativeSubscriptionUIProvider></ChatGPTUIProvider>
+		</DialogContext.Provider></WriteOrderContext.Provider>
 	);
 }
 
@@ -202,7 +185,6 @@ export function SettingsDialogBody({
 	const inheritedWriteOrder = useContext(WriteOrderContext);
 	const standaloneWriteOrder = useRef(newWriteOrder());
 	const writeOrder = inheritedWriteOrder ?? standaloneWriteOrder;
-	const { snapshot } = usePlugins();
 	const [record, setRecord] = useState<UserSettings | null | undefined>(
 		undefined,
 	);
@@ -250,25 +232,8 @@ export function SettingsDialogBody({
 		setActive(initialSection);
 	}, [initialSection, navigationRequest]);
 
-	const enabledPlugins = snapshot.plugins.filter(plugin => plugin.info.enabled && (plugin.info.origin === "core" || snapshot.communityEnabled));
-	const activePluginId = active.startsWith("plugin:") ? active.slice("plugin:".length) : null;
-	const installedPlugin = snapshot.plugins.find(plugin => plugin.info.id === activePluginId);
-	const restrictedPlugin = installedPlugin?.info.origin === "community" && !snapshot.communityEnabled;
-	const activePlugin = restrictedPlugin ? undefined : installedPlugin;
-	// Keep a deep link pending while discovery loads. Restricted and uninstalled
-	// destinations return to management without retaining the previous page.
-	const missingPlugin = activePluginId !== null && (restrictedPlugin || (!activePlugin && !snapshot.loading));
-	const management = installedPlugin?.info.origin === "core" ? "core-plugins" : "plugins";
-	useEffect(() => {
-		if (missingPlugin) setActive(management);
-	}, [missingPlugin, management]);
-	const selected = missingPlugin ? management : active;
-	const navSections: ({ id: SectionId; label: string } & ({ icon: LucideIcon } | { plugin: PluginInfo }))[] = [
-		...SECTIONS,
-		{ id: "core-plugins", label: "Core plugins", icon: PlugIcon },
-		{ id: "plugins", label: "Community plugins", icon: PuzzleIcon },
-		...enabledPlugins.map(({ info }) => ({ id: `plugin:${info.id}` as const, label: info.manifest?.name ?? info.id, plugin: info })),
-	];
+	const selected = active;
+	const navSections: ({ id: SectionId; label: string; icon: LucideIcon })[] = [...SECTIONS];
 
 	// A save may finish after its original dialog closes. Publish its
 	// acknowledged snapshot to whichever Settings instance is mounted now.
@@ -462,11 +427,9 @@ export function SettingsDialogBody({
 								}`}
 								onClick={() => setActive(s.id)}
 							>
-								{"icon" in s ? <s.icon aria-hidden="true" focusable="false" className="size-3.5 shrink-0" />
-									: <PluginIdentityIcon info={s.plugin} className="size-3.5 shrink-0" />}
+								<s.icon aria-hidden="true" focusable="false" className="size-3.5 shrink-0" />
 								<span className="min-w-0">{s.label}</span>
 							</button>
-							{s.id === "plugins" && <hr className="my-2 border-border" />}
 						</div>
 					))}
 				</nav>
@@ -482,7 +445,7 @@ export function SettingsDialogBody({
 					className="min-w-0 flex-1 overflow-y-auto"
 					data-testid="settings-content"
 				>
-					{error && !activePluginId && selected !== "plugins" && selected !== "core-plugins" && (
+					{error && (
 						<p
 							role="alert"
 							className="m-4 rounded-sm border border-error/40 px-3 py-2 text-xs text-error"
@@ -491,11 +454,7 @@ export function SettingsDialogBody({
 							{error}
 						</p>
 					)}
-					{selected === "plugins" || selected === "core-plugins" ? <PluginsSection origin={selected === "core-plugins" ? "core" : "community"} onOpenSettings={pluginId => setActive(`plugin:${pluginId}`)} />
-						: activePlugin ? <PluginSettingsPage key={`${activePlugin.info.id}/${activePlugin.info.revision}`} plugin={activePlugin}
-							records={record ? record.records ?? {} : undefined} onRecordsChange={(next) => write("records", next)} />
-							: activePluginId !== null ? <p role="status" className="px-6 py-5 text-xs text-muted-foreground">Loading plugins…</p>
-								: record === undefined ? (
+					{record === undefined ? (
 						<p className="px-6 py-5 text-xs text-muted-foreground/70">
 							Loading settings…
 						</p>
@@ -510,12 +469,7 @@ export function SettingsDialogBody({
 									title="General"
 									testid="section-general"
 								>
-									<UpdateSettings
-										autoUpdate={record.general?.autoUpdate ?? true}
-										onAutoUpdateChange={(on) =>
-											void write("general", { ...record.general, autoUpdate: on })
-										}
-									/>
+									<p className="text-xs text-muted-foreground/70">No general settings.</p>
 								</SettingsSection>
 							)}
 							{active === "keys" && (

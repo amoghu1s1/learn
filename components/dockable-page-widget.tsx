@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { FloatingPinButton } from "./floating-window";
 import { isInteractionElementVisible, type InteractionLayer } from "./interaction-layers";
-import type { SurfaceBoundary } from "./plugin-surface-targets";
+import type { SurfaceBoundary } from "./surface-targets";
 import type { PanelIntent } from "./right-panel-layout";
 
 let serial = 0;

@@ -9,7 +9,7 @@ import {
 	InteractionLayerOwner, isInteractionElementVisible, useInteractionLayer, useInteractionLayers,
 	type CloseOutcome, type CloseReason, type InteractionLayer, type InteractionLayersController,
 } from "./interaction-layers";
-import { findCurrentSurfaceBoundary } from "./plugin-surface-targets";
+import { findCurrentSurfaceBoundary } from "./surface-targets";
 
 const EDITABLE = "input:not([type]), input:is([type='text'], [type='number'], [type='search'], [type='email'], [type='url'], [type='tel'], [type='password']), textarea, [contenteditable]:not([contenteditable='false'])";
 const CONTROL = "a[href], button, input, select, textarea, summary, [contenteditable], [tabindex]";

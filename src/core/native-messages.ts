@@ -35,12 +35,7 @@
 
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, ImageContent, Message, TextContent, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
-import type { PluginSubmissionImages, PluginSubmissionOccurrence } from "./plugin-submissions.ts";
-import { ImmutableReadCache } from "./immutable-data.ts";
 import { QUESTION_TOOLS, type PendingQuestion } from "./pending.ts";
-import { pluginProblemForCall, readPluginProblemSubmission, practiceResultOccurrence, type PluginSavedProblemSnapshot } from "./plugin-problems.ts";
-import { selectedPracticeCloseForCall, selectedPracticeAttemptOf, type SelectedPracticeAttempt, type SelectedPracticeCloseAck, type SelectedPracticePoseAck } from "./plugin-practice.ts";
-import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
 import { ANTIGRAVITY_PROVIDER, ANTIGRAVITY_POSE_UNSYNCHRONIZED, ANTIGRAVITY_POSE_METADATA_UNAVAILABLE, antigravityPoseErrorId } from "./contracts/antigravity.ts";
 import {
 	COMPACTED_HISTORY_HEADER,
@@ -49,13 +44,18 @@ import {
 	NEXT_PROBLEM_TEXT,
 	THINKING_LABEL,
 } from "./contracts/chat.ts";
-import { compactAnswerForModel, type QuestionAnswerData } from "./question-core.ts";
+import { compactAnswerForModel, type QuestionAnswerData, type SubmissionImages } from "./question-core.ts";
 import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { expandCitationsForModel } from "./citations.ts";
 import { randomHex } from "./random-id.ts";
-import { isRecordKindRef } from "./session-kinds.ts";
-import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation, samePluginQuestionOccurrence, type PluginQuestionAnnotationRead, type PluginQuestionOccurrence, type PluginQuestionOccurrenceMap, type PluginSavedQuestionSnapshot } from "./plugin-questions.ts";
+
+export interface SubmissionOccurrence {
+	messageId: string;
+	contentIndex: number;
+	toolCallId: string;
+	toolName: string;
+}
 
 /** The hard-invariant wording for an aborted turn's unanswered calls —
  *  carried over verbatim from the pre-native era so the model's view
@@ -84,10 +84,8 @@ export interface LhMarkerMessage {
 		| "subagent-abort"
 		| "plan-block"
 		| "practice-thinking"
-		| "plugin-problem-submission"
 		| "practice-next"
 		| "problem-dismissed"
-		| "selected-practice-dismissed"
 		| "compaction"
 		| "side-question"
 		| "side-question-told";
@@ -106,14 +104,6 @@ declare module "@earendil-works/pi-agent-core" {
 	}
 }
 
-/** Accepted identity on the clean result of an exact bound practice pose.
- * This is saved history, never permission to replay or resolve the pose. */
-export interface PracticeTargetAnnotation {
-	readonly occurrence: PluginSubmissionOccurrence;
-	readonly recordKindId: string;
-	readonly target?: readonly string[];
-}
-
 /** A record message: a native pi message (or our marker) plus the record id. */
 export type LhMessage = (UserMessage | AssistantMessage | ToolResultMessage | LhMarkerMessage) & {
 	id: string;
@@ -123,19 +113,6 @@ export type LhMessage = (UserMessage | AssistantMessage | ToolResultMessage | Lh
 	/** Antigravity ACP usage_update.used: actual context occupancy, separate
 	 * from cumulative prompt usage. App-only metadata; not model input. */
 	cliContextUsed?: number;
-	/** Host-owned occurrence annotations, never model input. */
-	lhQuestions?: PluginQuestionOccurrenceMap;
-	/** Exact binding for genuine plugin-question results (details stays public envelope). */
-	lhQuestionOccurrence?: PluginQuestionOccurrence;
-	/** Host-only accepted target identity, not tool output or model context. */
-	lhPracticeTarget?: PracticeTargetAnnotation;
-	/** Host-settled selected practice occurrences; none are model input. */
-	lhPracticePose?: SelectedPracticePoseAck;
-	lhPracticeClose?: SelectedPracticeCloseAck;
-	lhPracticeAttempt?: PluginQuestionOccurrence;
-	/** Visibility only: owner tool slots that must not fall through to raw arguments. */
-	lhPracticePoseAttempts?: readonly number[];
-	lhPracticeCloseAttempts?: readonly number[];
 };
 
 /** Latest response only: never borrow an older process/model's window when
@@ -146,7 +123,7 @@ export function cliContextWindowOf(messages: readonly LhMessage[]): { model: str
 		if (message.role === "custom" && message.customType === "compaction") return null;
 		if (message.role !== "assistant") continue;
 		const tokens = message.cliContextWindow;
-		return (message.provider === CLAUDE_CODE_PROVIDER || message.provider === ANTIGRAVITY_PROVIDER) && typeof tokens === "number" && Number.isSafeInteger(tokens) && tokens > 0
+		return message.provider === ANTIGRAVITY_PROVIDER && typeof tokens === "number" && Number.isSafeInteger(tokens) && tokens > 0
 			? { model: `${message.provider}:${message.model}`, tokens } : null;
 	}
 	return null;
@@ -249,7 +226,7 @@ export function nativeInlineImageContent(text: string, images?: readonly ImageCo
 }
 
 /** Compact answer text is the sole text authority; labels identify image channels. */
-export function nativeAnswerContent(answerText: string, images?: PluginSubmissionImages): ToolResultMessage["content"] {
+export function nativeAnswerContent(answerText: string, images?: SubmissionImages): ToolResultMessage["content"] {
 	const content: ToolResultMessage["content"] = [{ type: "text", text: answerText }];
 	for (const [channel, label] of [["answer", "Answer images"], ["thinking", "Question thinking images"], ["readingThinking", "Reading thinking images"]] as const) {
 		if (!images?.[channel]?.length) continue;
@@ -440,14 +417,6 @@ export function newProblemDismissedMarker(problemCallId: string): LhMarkerMessag
 	};
 }
 
-export function newSelectedPracticeDismissedMarker(problemId: string, occurrence: PluginQuestionOccurrence): LhMarkerMessage {
-	return {
-		id: newMessageId(), role: "custom", customType: "selected-practice-dismissed",
-		content: "The learner dismissed the active practice problem without a conclusion.",
-		display: true, details: { problemId, occurrence }, timestamp: Date.now(),
-	};
-}
-
 const DISMISSAL_CONCLUDE_SOURCE = { api: "faux", provider: "synthetic", model: "synthetic-conclude" } as const;
 const dismissalConcludeCallId = (problemCallId: string): string => `call_conc_${problemCallId}`;
 
@@ -561,51 +530,18 @@ function cleanToolCallIds(messages: readonly LhMessage[]): Set<string> {
 	return ids;
 }
 
-/** Undefined is legacy absence; a present but invalid annotation cannot
- * turn the original model spelling into accepted target identity. */
-function readPracticeTarget(messages: readonly LhMessage[], ownerIndex: number, occurrence: PluginSubmissionOccurrence,
-	pluginProblem?: PluginSavedProblemSnapshot): PracticeTargetAnnotation | null | undefined {
-	const results: (LhMessage & ToolResultMessage)[] = [];
-	for (let i = ownerIndex + 1; i < messages.length; i++) {
-		const entry = messages[i]!;
-		if (entry.role === "assistant" || entry.role === "user") break;
-		if (entry.role === "toolResult" && entry.toolCallId === occurrence.toolCallId && entry.toolName === occurrence.toolName) results.push(entry);
-	}
-	if (!results.some(result => Object.hasOwn(result, "lhPracticeTarget"))) return undefined;
-	const ack = results[0];
-	const owner = messages[ownerIndex];
-	if (results.length !== 1 || !ack || ack.isError !== false || owner?.role !== "assistant" ||
-		owner.content.filter(call => call.type === "toolCall" && call.id === occurrence.toolCallId).length !== 1 ||
-		messages.some((message, index) => index !== ownerIndex && message.id === occurrence.messageId)) return null;
-	const stamp = ack.lhPracticeTarget;
-	if (!stamp || typeof stamp !== "object" || !stamp.occurrence || !samePluginQuestionOccurrence(stamp.occurrence, occurrence) || !isRecordKindRef(stamp.recordKindId)) return null;
-	const { target } = stamp;
-	if (target !== undefined && (!Array.isArray(target) || !target.length || new Set(target).size !== target.length ||
-		[...target].some(id => typeof id !== "string" || !id.trim()))) return null;
-	// The custom snapshot is ordinary tool input, not a second copy of the
-	// attestation. Its original spelling, order and multiplicity may differ.
-	if (pluginProblem && !!target !== !!pluginProblem.input.target?.length) return null;
-	return stamp;
-}
-
-/** Common practice pose recognition, independent of the currently enabled plugins. */
-export function practiceProblemForCall(messages: readonly LhMessage[], occurrence: PluginSubmissionOccurrence): {
-	input: unknown; pluginProblem?: PluginSavedProblemSnapshot; practiceTarget?: PracticeTargetAnnotation | null;
+/** Native practice pose recognition. */
+export function practiceProblemForCall(messages: readonly LhMessage[], occurrence: SubmissionOccurrence): {
+	input: unknown;
 } | null {
 	const ownerIndex = messages.findIndex(message => message.id === occurrence.messageId && message.role === "assistant");
 	const owner = messages[ownerIndex];
 	const call = owner?.role === "assistant" ? owner.content[occurrence.contentIndex] : undefined;
 	if (call?.type !== "toolCall" || call.id !== occurrence.toolCallId || call.name !== occurrence.toolName) return null;
 	if (call.name === PRACTICE_PROBLEM_TOOL) {
-		const practiceTarget = readPracticeTarget(messages, ownerIndex, occurrence);
-		if (practiceTarget === undefined) return { input: call.arguments };
-		const { target: _raw, ...input } = call.arguments;
-		return { input: practiceTarget?.target ? { ...input, target: practiceTarget.target } : input, practiceTarget };
+		return { input: call.arguments };
 	}
-	const pluginProblem = pluginProblemForCall(messages, occurrence);
-	if (!pluginProblem) return null;
-	const practiceTarget = readPracticeTarget(messages, ownerIndex, occurrence, pluginProblem);
-	return { input: pluginProblem.input, pluginProblem, ...(practiceTarget !== undefined ? { practiceTarget } : {}) };
+	return null;
 }
 
 /** The conclusion reveals the solution committed by the newest clean pose
@@ -627,8 +563,8 @@ export function modelSolutionForConclude(
  * refused call) folds nothing. */
 export function problemInputForConclude(
 	messages: readonly LhMessage[],
-	conclude: string | PluginSubmissionOccurrence,
-): { statement?: unknown; mode?: unknown; target?: unknown; modelSolution?: unknown; practiceTarget?: PracticeTargetAnnotation | null } | undefined {
+	conclude: string | SubmissionOccurrence,
+): { statement?: unknown; mode?: unknown; target?: unknown; modelSolution?: unknown } | undefined {
 	let mi = messages.findIndex(m => m.role === "assistant" && (typeof conclude === "string"
 		? m.content.some(block => block.type === "toolCall" && block.id === conclude)
 		: m.id === conclude.messageId));
@@ -638,11 +574,6 @@ export function problemInputForConclude(
 		? owner.content.findIndex(block => block.type === "toolCall" && block.id === conclude) : conclude.contentIndex;
 	const call = owner.content[concludeIndex];
 	if (typeof conclude !== "string" && (call?.type !== "toolCall" || call.id !== conclude.toolCallId || call.name !== conclude.toolName || call.name !== PRACTICE_CONCLUDE_TOOL)) return undefined;
-	const selected = selectedPracticeHistoryOf(messages);
-	if (selected) {
-		const closed = selected.nativeCloses.get(owner.id)?.get(concludeIndex);
-		return closed ? publicLegacyProblemInput(closed.input, closed.practiceTarget) : undefined;
-	}
 	const concludeMessageIndex = mi;
 	const clean = cleanToolCallIds(messages);
 	for (; mi >= 0; mi--) {
@@ -655,43 +586,33 @@ export function problemInputForConclude(
 		for (let bi = lastIndex; bi >= 0; bi--) {
 			const block = assistant.content[bi]!;
 			if (block.type !== "toolCall" || !clean.has(block.id)) continue;
-			const problem = practiceProblemForCall(messages, { messageId: m.id, contentIndex: bi, toolCallId: block.id, toolName: block.name });
-			if (!problem) continue;
-			const input = block.name === PRACTICE_PROBLEM_TOOL ? block.arguments : problem.pluginProblem?.input;
-			return publicLegacyProblemInput(input, problem.practiceTarget);
+			if (block.name !== PRACTICE_PROBLEM_TOOL) continue;
+			return publicLegacyProblemInput(block.arguments);
 		}
 	}
 	return undefined;
 }
 
-function publicLegacyProblemInput(input: unknown, practiceTarget?: PracticeTargetAnnotation | null) {
+function publicLegacyProblemInput(input: unknown) {
 	if (!input || typeof input !== "object") return undefined;
-	const { practiceTarget: _untrusted, ...raw } = input as { statement?: unknown; mode?: unknown; target?: unknown; modelSolution?: unknown; practiceTarget?: unknown };
-	return { ...raw, ...(practiceTarget !== undefined ? { practiceTarget } : {}) };
+	return input as { statement?: unknown; mode?: unknown; target?: unknown; modelSolution?: unknown };
 }
 
 export function activeProblemOf(
 	messages: readonly LhMessage[],
 	/** Spoiler protection still considers an unresolved blocked pose private. */
 	includeBlocked = false,
-): { toolCallId: string; input: unknown; pluginProblem?: PluginSavedProblemSnapshot } | null {
+): { toolCallId: string; input: unknown } | null {
 	const active = activeProblemCallOf(messages, includeBlocked);
-	return active ? { toolCallId: active.occurrence.toolCallId, input: active.input, ...(active.pluginProblem ? { pluginProblem: active.pluginProblem } : {}) } : null;
+	return active ? { toolCallId: active.occurrence.toolCallId, input: active.input } : null;
 }
 
 /** Exact source of the same clean activation selected by activeProblemOf. */
-export function activeProblemOccurrenceOf(messages: readonly LhMessage[]): PluginSubmissionOccurrence | null {
+export function activeProblemOccurrenceOf(messages: readonly LhMessage[]): SubmissionOccurrence | null {
 	return activeProblemCallOf(messages)?.occurrence ?? null;
 }
 
-function activeProblemCallOf(messages: readonly LhMessage[], includeBlocked = false): { occurrence: PluginSubmissionOccurrence; input: unknown; pluginProblem?: PluginSavedProblemSnapshot } | null {
-	const selected = selectedPracticeHistoryOf(messages);
-	if (selected) {
-		const active = selected.active;
-		// A saved selected ACK is independent of native continuation. A
-		// blocker on this assistant can still govern other poses in its batch.
-		return active && (includeBlocked || active.pluginProblem?.protocolVersion === 2 || !nativePoseBlocked(messages[active.messageIndex]!, messages.slice(active.messageIndex + 1))) ? active : null;
-	}
+function activeProblemCallOf(messages: readonly LhMessage[], includeBlocked = false): { occurrence: SubmissionOccurrence; input: unknown } | null {
 	// HONEST ACTIVATION (owner ruling, 2026-10-05 — the BKT incident):
 	// calls count only through their RESULTS — a problem activates on its
 	// clean ack, a conclude frees on its clean ack; errored and dangling
@@ -723,125 +644,6 @@ function activeProblemCallOf(messages: readonly LhMessage[], includeBlocked = fa
 		}
 	}
 	return null;
-}
-
-/** One accepted selected pose, with what the fold has admitted for it so far. */
-interface SelectedPracticeProblem {
-	readonly pose: SelectedPracticePoseAck;
-	readonly poseResultIndex: number;
-	readonly attempts: readonly SelectedPracticeAttempt[];
-	/** Null while the problem is open. */
-	end: { readonly kind: "concluded"; readonly close: SelectedPracticeCloseAck; readonly messageIndex: number }
-		| { readonly kind: "dismissed"; readonly messageIndex: number } | null;
-}
-
-type ActivePracticeOccurrence = NonNullable<ReturnType<typeof practiceProblemForCall>> & {
-	occurrence: PluginQuestionOccurrence;
-	messageIndex: number;
-};
-
-/** Mixed selected/native practice has one slot. Slow path only on transcripts
- * with selected authority; older sessions retain their exact historical fold. */
-export function selectedPracticeHistoryOf(messages: readonly LhMessage[]) {
-	if (!messages.some(message => message.lhPracticePose !== undefined)) return null;
-	let active: ActivePracticeOccurrence | null = null;
-	let attempts: SelectedPracticeAttempt[] = [];
-	const accepted: { pose: SelectedPracticePoseAck; poseMessageIndex: number; close: SelectedPracticeCloseAck; resultMessageIndex: number; attempts: readonly SelectedPracticeAttempt[] }[] = [];
-	const problems: SelectedPracticeProblem[] = [];
-	const nativeCloses = new Map<string, Map<number, ActivePracticeOccurrence>>();
-	const poses = new Map<number, Map<number, SelectedPracticePoseAck>>();
-	const dismissals = new Set<number>();
-	const publicResults = new Map<number, { kind: "Problem" | "Concluded"; statement: string }>();
-	const admittedAttempts = new Map<number, SelectedPracticeAttempt>();
-	const confirmedAdditiveSubmissions = new Set<LhMessage>();
-	const selectedProblemIds = new Set<string>();
-	const seen = new Set<string>();
-	const ambiguous = new Set<string>();
-	for (const message of messages) {
-		const snapshot = message.lhPracticePose?.snapshot;
-		if (snapshot?.protocolVersion === 2 && typeof snapshot.problemId === "string") selectedProblemIds.add(snapshot.problemId);
-		if (typeof message.id !== "string" || !message.id) continue;
-		if (seen.has(message.id)) ambiguous.add(message.id);
-		seen.add(message.id);
-	}
-	const uniqueId = (message: LhMessage | undefined) => typeof message?.id === "string" && !!message.id && !ambiguous.has(message.id);
-	for (const [messageIndex, message] of messages.entries()) {
-		if (message.role === "custom") {
-			if (!active) continue;
-			if (active.pluginProblem?.protocolVersion !== 2) {
-				if (message.customType === "problem-dismissed") active = null;
-				else if (active.pluginProblem && message.customType === "plugin-problem-submission") {
-					const problem = active.pluginProblem;
-					const submission = readPluginProblemSubmission(message.details);
-					if (submission?.problemId === problem.problemId && submission.pluginId === problem.pluginId &&
-						submission.typeId === problem.typeId && submission.contractVersion === problem.contractVersion) confirmedAdditiveSubmissions.add(message);
-				}
-				continue;
-			}
-			const details = message.details as { problemId?: unknown; occurrence?: PluginQuestionOccurrence } | null;
-			if (message.customType === "selected-practice-dismissed" && details?.problemId === active.pluginProblem.problemId &&
-				details.occurrence && samePluginQuestionOccurrence(details.occurrence, active.occurrence) && uniqueId(message)) {
-				dismissals.add(messageIndex);
-				problems.at(-1)!.end = { kind: "dismissed", messageIndex };
-				active = null; attempts = [];
-				continue;
-			}
-			const attempt = selectedPracticeAttemptOf(message, messageIndex, { snapshot: active.pluginProblem, occurrence: active.occurrence });
-			if (attempt && uniqueId(message)) { attempts.push(attempt); admittedAttempts.set(messageIndex, attempt); }
-			continue;
-		}
-		if (message.role !== "assistant" || !uniqueId(message)) continue;
-		for (const [contentIndex, call] of message.content.entries()) {
-			if (call.type !== "toolCall") continue;
-			const occurrence = { messageId: message.id, contentIndex, toolCallId: call.id, toolName: call.name };
-			if (active?.pluginProblem?.protocolVersion === 2) {
-				const pose = { snapshot: active.pluginProblem, occurrence: active.occurrence };
-				const result = messageIndex > active.messageIndex ? selectedPracticeCloseForCall(messages, messageIndex, occurrence, pose, attempts) : null;
-				if (result && uniqueId(messages[result.resultMessageIndex])) {
-					accepted.push({ ...result, pose, poseMessageIndex: active.messageIndex, attempts });
-					problems.at(-1)!.end = { kind: "concluded", close: result.close, messageIndex: result.resultMessageIndex };
-					publicResults.set(result.resultMessageIndex, { kind: "Concluded", statement: result.close.input.statement });
-					active = null; attempts = [];
-				}
-				continue; // Native closes and competing poses never release or replace this slot.
-			}
-			const result = practiceResultOccurrence(messages, messageIndex, occurrence);
-			if (!result) continue;
-			if (active && call.name === PRACTICE_CONCLUDE_TOOL) {
-				const closes = nativeCloses.get(message.id) ?? new Map<number, ActivePracticeOccurrence>();
-				closes.set(contentIndex, active); nativeCloses.set(message.id, closes);
-				active = null;
-			} else if (call.name !== PRACTICE_CONCLUDE_TOOL) {
-				const problem = practiceProblemForCall(messages, occurrence);
-				// A blocked legacy pose still owns the privacy slot until a
-				// clean replacement arrives. A later blocker cannot retroactively
-				// make an earlier competing pose valid. Selected poses never get here.
-				if (problem && (!active || nativePoseBlocked(messages[active.messageIndex]!, messages.slice(active.messageIndex + 1, messageIndex)))) {
-					if (problem.pluginProblem?.protocolVersion === 2 && !uniqueId(result.message)) continue;
-					active = { ...problem, occurrence, messageIndex };
-					if (problem.pluginProblem?.protocolVersion === 2) {
-						const batch = poses.get(messageIndex) ?? new Map<number, SelectedPracticePoseAck>();
-						batch.set(contentIndex, { occurrence, snapshot: problem.pluginProblem });
-						poses.set(messageIndex, batch);
-						// Later admitted attempts are pushed onto this same array.
-						problems.push({ pose: { occurrence, snapshot: problem.pluginProblem }, poseResultIndex: result.index, attempts, end: null });
-						publicResults.set(result.index, { kind: "Problem", statement: problem.pluginProblem.input.statement });
-					}
-				}
-			}
-		}
-	}
-	return { active, attempts, admittedAttempts, confirmedAdditiveSubmissions, selectedProblemIds, accepted, nativeCloses, poses, dismissals, publicResults, problems };
-}
-
-/** A selected attempt must never fall back to additive rendering, even if its
- * authority is missing. The ID is only a privacy hint; the fold admits it. */
-export function isSelectedPracticeSubmission(message: LhMessage, history: ReturnType<typeof selectedPracticeHistoryOf>): boolean {
-	if (message.role !== "custom" || message.customType !== "plugin-problem-submission") return false;
-	if (Object.hasOwn(message, "lhPracticeAttempt")) return true;
-	if (history?.confirmedAdditiveSubmissions.has(message)) return false;
-	const problemId = (message.details as { problemId?: unknown } | null)?.problemId;
-	return typeof problemId === "string" && history?.selectedProblemIds.has(problemId) === true;
 }
 
 /** Is a problem-dismissal marker waiting for its conclude synthesis? The
@@ -969,19 +771,16 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 			// stored position. Without a resolved head, preserve the existing
 			// full-history fallback, including the summary text.
 			if (marker.customType === "compaction" && head !== null) continue;
-			const problemSubmission = marker.customType === "plugin-problem-submission" ? readPluginProblemSubmission(marker.details) : null;
 			out.push({
 				role: "user",
-				content: problemSubmission ? nativeAnswerContent(marker.content, { answer: problemSubmission.images?.submission, thinking: problemSubmission.images?.thinking })
-					: [{ type: "text", text: marker.customType === "practice-thinking" || marker.customType === "side-question" ? expandCitationsForModel(marker.content) : marker.content }, ...(marker.customType === "practice-thinking"
-						? (marker.details as { images?: ImageContent[] } | null)?.images ?? [] : [])],
+				content: [{ type: "text", text: marker.customType === "practice-thinking" || marker.customType === "side-question" ? expandCitationsForModel(marker.content) : marker.content }, ...(marker.customType === "practice-thinking"
+					? (marker.details as { images?: ImageContent[] } | null)?.images ?? [] : [])],
 				timestamp: marker.timestamp,
 			});
 			continue;
 		}
 		// Strip app-only id/CLI context metadata: the wire carries the native shape only.
-		const { id: _id, cliContextWindow: _cliContextWindow, cliContextUsed: _cliContextUsed, lhQuestions: _lhQuestions, lhQuestionOccurrence: _lhQuestionOccurrence, lhPracticeTarget: _lhPracticeTarget, lhPracticePose: _lhPracticePose, lhPracticeClose: _lhPracticeClose,
-			lhPracticeAttempt: _lhPracticeAttempt, lhPracticePoseAttempts: _lhPracticePoseAttempts, lhPracticeCloseAttempts: _lhPracticeCloseAttempts, ...native } = m as LhMessage;
+		const { id: _id, cliContextWindow: _cliContextWindow, cliContextUsed: _cliContextUsed, ...native } = m as LhMessage;
 		// Learner citations are links in the record; the wire carries them
 		// expanded (core/citations.ts) — the one model-facing rewrite.
 		out.push(role === "user" ? expandUserCitations(native as UserMessage) : (native as Message));
@@ -995,10 +794,7 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 			if (calls.length === 0) continue;
 			const answered = resultIdsFrom(messages.slice(i + 1));
 			for (const call of calls) {
-				const contentIndex = assistant.content.indexOf(call);
-				const annotation = readPluginQuestionMessageAnnotation(m, contentIndex);
-				const occurrence = { messageId: (m as LhMessage).id, contentIndex, toolCallId: call.id, toolName: call.name };
-				if (annotation.status === "absent" || annotation.status === "attempt" ? answered.has(call.id) : messages.slice(i + 1).some(result => pluginQuestionResultMatches(result as LhMessage, occurrence, annotation))) continue;
+				if (answered.has(call.id)) continue;
 				out.push({
 					role: "toolResult",
 					toolCallId: call.id,
@@ -1014,64 +810,6 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 }
 
 // ─── native scans (the UIMessage-era pending/phase seams, natively) ──────────
-
-/** Match host results to the exact occurrence. Neither a reused native id,
- * a temporary ack nor an arbitrary result grants answer authority. */
-export function pluginQuestionResultMatches(
-	message: LhMessage,
-	occurrence: PluginQuestionOccurrence,
-	annotation: PluginQuestionAnnotationRead,
-): boolean {
-	if (message.role !== "toolResult" || message.isError || message.toolCallId !== occurrence.toolCallId || message.toolName !== occurrence.toolName) return false;
-	const cancellation = readPluginQuestionCancellation(message.details, annotation.status === "posed" ? annotation.snapshot : undefined);
-	if (cancellation && samePluginQuestionOccurrence(cancellation.occurrence, occurrence)) {
-		return annotation.status !== "unreadable" || !annotation.identity || cancellation.questionId === annotation.identity.questionId;
-	}
-	if (annotation.status !== "posed" || !message.lhQuestionOccurrence || !samePluginQuestionOccurrence(message.lhQuestionOccurrence, occurrence)) return false;
-	return readPluginQuestionAnswer(message.details, annotation.snapshot) !== null;
-}
-
-export interface PluginQuestionCall {
-	occurrence: PluginQuestionOccurrence;
-	annotation: Exclude<PluginQuestionAnnotationRead, { status: "absent" }>;
-	status: "answerable" | "unreadable" | "attempt" | "failed" | "streaming";
-	/** Present only when canonical saved authority parsed successfully. */
-	snapshot?: PluginSavedQuestionSnapshot;
-}
-
-/** Unresolved saved questions and visibility-only attempts, newest message
- * first and siblings in source order. Answered/cancelled occurrences are
- * omitted. Attempts (including failed ones) NEVER grant pending authority.
- * Unlike builtin history, saved plugin authority survives later assistants. */
-const pluginQuestionHistory = new ImmutableReadCache<PluginQuestionCall[]>();
-export function pluginQuestionCallsOf(messages: readonly LhMessage[]): PluginQuestionCall[] {
-	return pluginQuestionHistory.read(messages, undefined, () => scanPluginQuestionCalls(messages));
-}
-function scanPluginQuestionCalls(messages: readonly LhMessage[]): PluginQuestionCall[] {
-	const calls: PluginQuestionCall[] = [];
-	for (let mi = messages.length - 1; mi >= 0; mi--) {
-		const message = messages[mi]!;
-		if (message.role !== "assistant") continue;
-		for (const [contentIndex, block] of message.content.entries()) {
-			if (block.type !== "toolCall") continue;
-			const annotation = readPluginQuestionMessageAnnotation(message, contentIndex);
-			if (annotation.status === "absent") continue;
-			const occurrence = { messageId: message.id, contentIndex, toolCallId: block.id, toolName: block.name };
-			if (messages.slice(mi + 1).some(result => pluginQuestionResultMatches(result, occurrence, annotation))) continue;
-			const status = nativePoseBlocked(message, messages.slice(mi + 1)) ? "failed" : annotation.status === "posed" ? "answerable" : annotation.status === "unreadable" ? "unreadable"
-				: message.stopReason === "error" || message.stopReason === "aborted" ? "failed"
-				: message.stopReason === "pending" ? "streaming" : "attempt";
-			calls.push({ occurrence, annotation, status, ...(annotation.status === "posed" ? { snapshot: annotation.snapshot } : {}) });
-		}
-	}
-	return calls;
-}
-
-/** Saved authority only; no current registry/tool-name lookup or live ack. */
-export function pendingPluginQuestionOf(messages: readonly LhMessage[]): PluginSavedQuestionSnapshot | undefined {
-	return pluginQuestionCallsOf(messages).find(call => call.status === "answerable")?.snapshot;
-}
-export const danglingPluginQuestionOf = pendingPluginQuestionOf;
 
 /** A host terminal error is bound to the exact AGY assistant occurrence,
  * never an arbitrary later assistant or an unrelated provider's question. */
@@ -1089,8 +827,7 @@ export function nativePoseSources(messages: readonly LhMessage[]): (LhMessage & 
 	const problem = activeProblemCallOf(messages);
 	const ids = new Set([
 		...questionCallsOf(messages).filter(call => call.status === "answerable").map(call => call.messageId),
-		...pluginQuestionCallsOf(messages).filter(call => call.status === "answerable" || call.status === "unreadable").map(call => call.occurrence.messageId),
-		problem?.pluginProblem?.protocolVersion === 2 ? undefined : problem?.occurrence.messageId,
+		problem?.occurrence.messageId,
 	]);
 	return messages.filter((message): message is LhMessage & AssistantMessage => message.role === "assistant" && message.provider === ANTIGRAVITY_PROVIDER && ids.has(message.id));
 }
@@ -1108,7 +845,7 @@ export function danglingQuestionOf(
 /** Unique native call ids are stable even when a live message's local id is
  * replaced by its persisted stamp. Only colliding ids need an occurrence-
  * qualified draft/reset key; this never changes stored ids or the wire. */
-export function nativeSubmissionDraftKey(messages: readonly LhMessage[], occurrence: Pick<PluginSubmissionOccurrence, "messageId" | "contentIndex" | "toolCallId">): string {
+export function nativeSubmissionDraftKey(messages: readonly LhMessage[], occurrence: Pick<SubmissionOccurrence, "messageId" | "contentIndex" | "toolCallId">): string {
 	let occurrences = 0;
 	for (const message of messages) {
 		// A streamed c_ assistant can temporarily coexist with its saved
@@ -1139,7 +876,7 @@ export function pendingQuestionOf(messages: readonly LhMessage[]): PendingQuesti
 /** Only the transient c_ result with the questionResult contract qualifies.
  * Real answers have details; errors/aborts remain resolving results. A saved
  * null result is not reinterpreted by this client-only compatibility seam. */
-function isLiveQuestionPlaceholder(message: LhMessage): boolean {
+export function isLiveQuestionPlaceholder(message: LhMessage): boolean {
 	return message.role === "toolResult" && message.id.startsWith("c_") &&
 		!message.isError && message.details === null &&
 		(QUESTION_TOOLS as readonly string[]).includes(message.toolName);
@@ -1163,7 +900,6 @@ export function questionCallsOf(messages: readonly LhMessage[]): QuestionCall[] 
 		const calls: QuestionCall[] = [];
 		for (const [contentIndex, block] of assistant.content.entries()) {
 			if (block.type !== "toolCall" || !(QUESTION_TOOLS as readonly string[]).includes(block.name) || answered.has(block.id)) continue;
-			if (readPluginQuestionMessageAnnotation(assistant, contentIndex).status !== "absent") continue;
 			const status = nativePoseBlocked(assistant, messages.slice(mi + 1)) || assistant.stopReason === "error" || assistant.stopReason === "aborted" ? "failed"
 				: assistant.stopReason === "pending" ? "streaming"
 				: assistant.stopReason === "length" || block.argumentsError || !parseQuestionInput(block.name, block.arguments) ? "malformed"
@@ -1179,7 +915,7 @@ export function questionCallsOf(messages: readonly LhMessage[]): QuestionCall[] 
 /** Background wakes must still wait for an explicit learner action when a
  * question is unusable. Releasing the composer is not permission to retry. */
 export function hasUnresolvedQuestion(messages: readonly LhMessage[]): boolean {
-	return questionCallsOf(messages).length > 0 || pluginQuestionCallsOf(messages).some(call => call.status === "answerable" || call.status === "unreadable");
+	return questionCallsOf(messages).length > 0;
 }
 
 /** Client placeholders are loop acknowledgements, not learner answers. */
@@ -1249,20 +985,13 @@ export function answeredCallIds(messages: readonly LhMessage[]): Set<string> {
 function isDismissedResult(m: LhMessage): boolean {
 	if ((m as { role?: string }).role !== "toolResult") return false;
 	const details = (m as { details?: unknown }).details as { dismissed?: unknown } | undefined;
-	return details?.dismissed === true || readPluginQuestionCancellation((m as ToolResultMessage).details) !== null;
+	return details?.dismissed === true;
 }
 
-/** The dismissal pause (owner design 2026-10-03, "A2"): the record ends
- *  in user dismissal — the session waits for the USER. While paused,
- *  nothing auto-wakes: the continuation fold demands nothing (below) and
- *  the wake pipeline holds job deliveries in the steer queue until the
- *  next send. Derived from the tail — no latch to persist or clear; any
- *  user message flips it off by changing the record. */
 export function endsInDismissal(record: readonly LhMessage[]): boolean {
 	const messages = tailIgnoringNeutralMarkers(record);
 	const last = messages[messages.length - 1];
-	return last !== undefined && (isDismissedResult(last) || (last.role === "custom" && last.customType === "selected-practice-dismissed" &&
-		selectedPracticeHistoryOf(messages)?.dismissals.has(messages.length - 1) === true));
+	return last !== undefined && isDismissedResult(last);
 }
 
 /** The recovery click authorizes its immediate replacement turn, not an
@@ -1284,15 +1013,10 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
-		if (["practice-thinking", "plugin-problem-submission", "practice-next"].includes(message.customType)) return "learner";
-		return ["graph-context", "plan-block", "problem-dismissed", "selected-practice-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
+		if (["practice-thinking", "practice-next"].includes(message.customType)) return "learner";
+		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {
-		const pluginAnswer = readPluginQuestionAnswer(message.details);
-		if (pluginAnswer) {
-			return pluginQuestionCallsOf(history as readonly LhMessage[]).some(call => call.annotation.status === "posed" && pluginQuestionResultMatches(message as LhMessage, call.occurrence, call.annotation)) ? "learner" : "unrecognizable";
-		}
-		if (readPluginQuestionCancellation(message.details)) return "neutral";
 		if (message.isError && (message.details as { questionRecovery?: unknown } | null)?.questionRecovery === true) {
 			return questionCallsOf(history as readonly LhMessage[]).some(call => call.status === "malformed" && call.toolCallId === message.toolCallId && call.tool === message.toolName) ? "learner" : "unrecognizable";
 		}
@@ -1361,7 +1085,6 @@ export function probeHandoffOwed(record: readonly LhMessage[]): boolean {
 
 export function needsContinuation(record: readonly LhMessage[]): boolean {
 	const messages = tailIgnoringNeutralMarkers(record);
-	if (pluginQuestionCallsOf(messages).some(call => call.status === "answerable" || call.status === "unreadable")) return false;
 	const start = trailingToolResultStart(messages);
 	if (start === undefined) return false;
 	// The dismissal rule (A2 + owner ruling 2026-10-03, round-1 incident):
@@ -1387,20 +1110,12 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 	// "Problem posed" result later). Without this fold a reload after a
 	// pose would wake a phantom continuation turn.
 	const posedProblem = results.some(
-		(m) => !m.isError && ((m.toolName === PRACTICE_PROBLEM_TOOL && m.details == null) ||
-			(content as AssistantMessage["content"]).some((call, contentIndex) => call.type === "toolCall" && call.id === m.toolCallId && call.name === m.toolName &&
-				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
+		(m) => !m.isError && m.toolName === PRACTICE_PROBLEM_TOOL && m.details == null,
 	);
 	if (posedProblem) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",
 	);
-	return calls.length > 0 && calls.every((b) => {
-		const contentIndex = content.indexOf(b);
-		const annotation = readPluginQuestionMessageAnnotation(owner, contentIndex);
-		return annotation.status === "absent" || annotation.status === "attempt" ? answered.has(b.id!) : results.some(result => pluginQuestionResultMatches(result as LhMessage, {
-			messageId: owner.id, contentIndex, toolCallId: b.id!, toolName: b.name!,
-		}, annotation));
-	});
+	return calls.length > 0 && calls.every((b) => answered.has(b.id!));
 }

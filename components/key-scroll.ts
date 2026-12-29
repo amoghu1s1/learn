@@ -11,7 +11,7 @@ import { closestThroughShadow, parentThroughShadow } from "./focus-origin";
 import { physicalKey } from "./held-keys";
 import type { InteractionLayersController } from "./interaction-layers";
 import { currentPanel, FLOATING_WINDOW, mainPanel, PANEL } from "./panel-focus";
-import { isShownOnPage } from "./plugin-input-focus";
+import { isShownOnPage } from "./input-focus";
 
 export type ScrollAction = "scroll-up" | "scroll-down" | "scroll-half-up" | "scroll-half-down";
 

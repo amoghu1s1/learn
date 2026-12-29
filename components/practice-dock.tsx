@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { joinDictation, useDictationTarget } from "@/components/dictation";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { isInteractionScopeEligible } from "./input-focus";
 import { afterPathInputComposition, isPathInputComposing, PathInput } from "@/components/path-input";
-import { restoreSubmittedText, type PrepareThinkingSubmission } from "./plugin-submission-adapters";
+import { restoreSubmittedText, type PrepareThinkingSubmission } from "./submission-adapters";
 import { LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
 import { cn } from "@/lib/utils";
 

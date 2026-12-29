@@ -203,11 +203,7 @@ export async function startDictationSession(config: DictationRunConfig, events: 
 		void token.catch(() => {});
 		return deepgramSession(config, token, events);
 	}
-	if (config.engine === "parakeet") {
-		const response = await fetch("/api/stt/local", { signal });
-		const status = await response.json() as { model?: { state?: string } };
-		if (!response.ok || status.model?.state !== "ready") throw new DictationSetupError("Download the Parakeet speech model", "dictation");
-	} else if (config.engine === "custom") {
+	if (config.engine === "custom") {
 		if (!config.customBaseUrl || !config.customModel) throw new DictationSetupError("Set up the transcription server", "dictation");
 	} else {
 		const keyId = config.engine === "openai" ? "OPENAI_API_KEY" : "GROQ_API_KEY";

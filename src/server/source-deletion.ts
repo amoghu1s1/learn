@@ -10,9 +10,7 @@ import {
 } from "./chat-deletion.ts";
 import { equalFolderDeletionScopes, FolderDeletionPendingError, protectFolderScope, requireFolderScopesUnchanged } from "./folder-deletion-scope.ts";
 import { graphRevision } from "./graph.ts";
-import { chatRecordTarget } from "./record-kinds.ts";
-import { classifyChatSessionKind, sessionKindHost } from "./session-kinds.ts";
-import { hasNoBoundRecord, isNativeSessionKind } from "../core/session-kinds.ts";
+import { isNativeSessionKind } from "../core/session-kinds.ts";
 
 export class SourceDeletionError extends Error {
 	constructor(message: string, public status = 400, public code = "invalid_source_deletion", public report?: DeletionReport) { super(message); }
@@ -81,23 +79,12 @@ export async function deleteSources(raw: unknown): Promise<SourceDirectory & { g
 			// Check live selected claims before a host wait. No cancellation:
 			// an existing extraction continues once this refusal releases us.
 			if (ids.some(isChatExtractionRunning)) throw extractionBusy();
-			const needsHost = chats.some(s => s.hasRecord !== false && !isNativeSessionKind(s.chatKind));
-			const host = needsHost ? await sessionKindHost() : null;
-			const directory = needsHost ? sourceDirectory.read() : initial;
+			const directory = initial;
 			const targets = directory.sources.filter(s => selected.has(s.id));
-			if (request.deleteSessions && selectedChats(directory).some(s => !ids.includes(s.id))) {
-				throw new SourceDeletionError("The selected sessions changed. Nothing was deleted; review the selection and retry.", 409, "source_scope_changed");
-			}
-			if (targets.length && (extractionStatuses().length || (needsHost && ids.some(isChatExtractionRunning)))) throw extractionBusy();
+			if (targets.length && extractionStatuses().length) throw extractionBusy();
 			const saved = ids.map(id => {
 				const chat = stores.chatStore.getChat(id);
 				if (!chat) throw new SourceDeletionError("Session no longer exists.", 404, "not_found");
-				if (!isNativeSessionKind(chat.kind) && !hasNoBoundRecord(chat)) {
-					const target = chatRecordTarget(chat, classifyChatSessionKind(chat, host), host);
-					if (target.status === "unavailable" || ((target.status === "graph" || target.status === "plugin") && target.isCurrent?.(chat) === false)) {
-						throw new SourceDeletionError("A selected session's saved record binding is unavailable. Nothing was deleted.", 409, "record-kind-unavailable");
-					}
-				}
 				const blocker = runningWorkBlocker(id);
 				if (blocker) throw blocker;
 				return chat;
@@ -108,17 +95,13 @@ export async function deleteSources(raw: unknown): Promise<SourceDirectory & { g
 			requireFolderScopesUnchanged(proposed);
 			const report = deletionReport(ids);
 			try {
-				// No-record chats are hidden in Graph Sources, but a stale or
-				// crafted selection may still name one. Delete only bookkeeping
-				// for a no-record chat that is actually being unlinked.
 				const preserveIds = new Set(targets.filter(source => source.hasRecord === false).map(source => source.id));
-				for (const chat of saved) if (hasNoBoundRecord(chat)) preserveIds.add(chat.id);
 				const traceIds = new Set(targets.filter(source => request.deleteSessions || !preserveIds.has(source.id)).map(source => source.id));
 				markGraphDeletion(report, () => {
 					deleteSourcesTraces(stores, traceIds, "purge", preserveIds);
 					stores.graphStore.deleteSources(new Set(targets.filter(s => s.kind === "notes").map(s => s.id)));
 				});
-				for (const [i, chat] of saved.entries()) deleteReservedChatRecord(chat, reservation, report.chats[i]!);
+				for (const [i, chat] of saved.entries()) await deleteReservedChatRecord(chat, reservation, report.chats[i]!);
 				if (JSON.stringify(proposed.organization) !== JSON.stringify(directory.organization)) stores.sourceOrganizationStore.write(proposed.organization);
 				return { ...sourceDirectory.read(), graphRevision: graphRevision(), ...(request.deleteSessions ? { report } : {}) };
 			} catch (error) { throw request.deleteSessions ? deletionIoFailure(error, report) : error; }
@@ -173,12 +156,11 @@ export async function deleteFolderWithSessions(folderId: string, mode: ChatDelet
 			const scope = requireFolderDeletionScope(directory, folderId, expected);
 			requireFolderScopesUnchanged(withoutTree(directory, scope));
 			return pluginPurge ? protectFolderScope(folderId, scope) : undefined;
-		}, (plans, reservation, report) => {
+		}, async (plans, reservation, report) => {
 			// Reload the state to preserve unrelated moves/renames during hooks.
 			const next = withoutTree(sourceDirectory.read(), expected);
-			const preserveIds = new Set(plans.filter(({ chat }) => hasNoBoundRecord(chat)).map(({ chat }) => chat.id));
-			markGraphDeletion(report, () => deleteSourcesTraces(stores, new Set(expected.chatIds), mode, preserveIds));
-			for (const { chat, entry } of plans) deleteReservedChatRecord(chat, reservation, entry);
+			markGraphDeletion(report, () => deleteSourcesTraces(stores, new Set(expected.chatIds), mode));
+			for (const { chat, entry } of plans) await deleteReservedChatRecord(chat, reservation, entry);
 			stores.sourceOrganizationStore.write(next.organization);
 			return { ...sourceDirectory.read(), graphRevision: graphRevision(), deletedChatIds: expected.chatIds, report };
 		});

@@ -17,7 +17,7 @@ import {
 	type LayoutNode,
 	type PlanLayout,
 } from "@/components/plan-layout";
-import type { PlanBlockData, PlanNodeStatus, PlanTree, PluginSurfaceTarget } from "@/src/core";
+import type { PlanBlockData, PlanNodeStatus, PlanTree } from "@/src/core";
 import { derivedNodeStatus, derivePlanStatuses } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { useAppearance } from "@/components/settings/appearance";
@@ -25,7 +25,7 @@ import { InteractionLayerOwner } from "./interaction-layers";
 import { PageSurfaceFrame, usePageSurfaceLayer } from "./page-surface-frame";
 import { dockPreference } from "./page-widget-dock-preference";
 import { createDockablePageWidget, PageWidgetPin, useWidgetDocked, type DockablePageWidget } from "./dockable-page-widget";
-import { findSurfaceBoundary } from "./plugin-surface-targets";
+import { findSurfaceBoundary, type SurfaceTarget } from "./surface-targets";
 import { NATIVE_PLAN_IDENTITY } from "./session-plan-opening";
 
 /**
@@ -612,7 +612,7 @@ interface PlanPopupProps {
 /** A stable portal lets the host move the live React diagram without
  * restarting its measurement, pointer handling, or pan/zoom state. */
 export function SessionPlanPopup({ pageTarget, onDockChange, restored = false, ...props }: PlanPopupProps & {
-	pageTarget: PluginSurfaceTarget;
+	pageTarget: SurfaceTarget;
 	restored?: boolean;
 	onDockChange(docked: boolean): void;
 }) {

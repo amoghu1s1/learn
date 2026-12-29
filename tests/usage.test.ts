@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as fs from "node:fs";
-import { chatStore } from "../src/store/chats.ts";
-import { graphStore } from "../src/store/graph.ts";
+import { chatStore } from "../src/store/sqlite/index.ts";
+import { graphStore } from "../src/store/sqlite/index.ts";
 import { PATHS, SOURCES_FILE } from "../config.ts";
 import { callCost, jobCost, sessionCost, turnCost } from "../src/server/pricing.ts";
 import { sumSteps } from "../src/core/prices.ts";
@@ -71,7 +71,7 @@ test("appendTurnUsage: idempotent per turn; continuations survive saveMessages; 
 		assert.deepEqual(chatStore.getChat(record.id)?.turns?.[0]?.steps, JSON.parse(JSON.stringify(entry.steps)));
 		assert.equal(chatStore.getChat(record.id)?.turns?.length, 2);
 		assert.equal("turns" in chatStore.listChats().find((c) => c.id === record.id)!, false);
-	} finally { fs.unlinkSync(`${PATHS.chats}/${record.id}.json`); }
+	} finally { chatStore.deleteChat(record.id); }
 });
 
 const runEntry = (startedAt: number): ExtractionRunUsage => ({
@@ -92,7 +92,7 @@ test("appendExtractionUsage: idempotent; failed runs persist; list omits log", (
 		assert.equal(chatStore.getChat(record.id)?.extractions?.length, 3);
 		assert.equal(chatStore.getChat(record.id)?.extractions?.at(-1)?.stats, undefined);
 		assert.equal("extractions" in chatStore.listChats().find((c) => c.id === record.id)!, false);
-	} finally { fs.unlinkSync(`${PATHS.chats}/${record.id}.json`); }
+	} finally { chatStore.deleteChat(record.id); }
 });
 
 test("appendSourceUsage: idempotent; reimport keeps history; absent source is a no-op", () => {
@@ -109,7 +109,6 @@ test("appendSourceUsage: idempotent; reimport keeps history; absent source is a 
 		assert.equal(graphStore.readSources().find((s) => s.id === id)?.extractions?.length, 2);
 		graphStore.appendSourceUsage("src_missing", runEntry(1));
 	} finally {
-		if (backup) fs.writeFileSync(SOURCES_FILE, backup);
-		else fs.rmSync(SOURCES_FILE, { force: true });
+		graphStore.deleteSources(new Set(["src_usagetest01"]));
 	}
 });

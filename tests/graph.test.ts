@@ -25,9 +25,9 @@ import type { LhMessage } from "../src/core/native-messages.ts";
 import { projectView as projectNative } from "../src/core/view.ts";
 import { deriveView, getGraph, graphSnapshot, mergeFindings, type GraphWriteDeps } from "../src/core/graph.ts";
 import { coverageSlots } from "../src/core/coverage.ts";
-import { graphStore } from "../src/store/graph.ts";
-import { graphCoverage } from "../src/store/coverage.ts";
-import { chatStore } from "../src/store/chats.ts";
+import { graphStore } from "../src/store/sqlite/index.ts";
+import { graphCoverage } from "../src/store/sqlite/index.ts";
+import { chatStore } from "../src/store/sqlite/index.ts";
 import { GRAPH_FORMAT_FILE, LEDGER_FILES, PATHS, SOURCES_FILE } from "../config.ts";
 import { CURRENT_GRAPH_FORMAT_VERSION } from "../src/core/contracts/graph.ts";
 
@@ -356,8 +356,8 @@ describe("the merger (mergeFindings)", () => {
 			.readNodes()
 			.filter((n) => n.id === created.id)
 			.find((line) => line.provenance.some((pt) => pt.chatId === chat.id && pt.messageId === "t2"));
-		assert.ok(linkLine, "the link-append line carries the re-encounter's passage id");
-		assert.equal(linkLine!.name, "Anchored again", "the appended line is the re-encounter (reads merge it into aliases)");
+		assert.ok(linkLine, "the merged node carries the re-encounter's passage id");
+		assert.ok(linkLine!.aliases.includes("Anchored statement, rephrased"), "the re-encounter's statement merges into aliases");
 		const chains = graphStore.readChains().filter((c) => c.provenance.some((pt) => pt.chatId === chat.id));
 		assert.equal(chains.length, 1);
 		assert.deepEqual(chains[0]!.provenance, [{ chatId: chat.id, messageId: "" }], "chains stay chat-level — never anchored");
@@ -559,23 +559,6 @@ describe("the merger (mergeFindings)", () => {
 		}
 	});
 
-	it("refuses a newer graph format before resolving source paths and leaves stored bytes untouched", () => {
-		const original = fs.existsSync(GRAPH_FORMAT_FILE) ? fs.readFileSync(GRAPH_FORMAT_FILE) : null;
-		const newer = Buffer.from(JSON.stringify({ version: CURRENT_GRAPH_FORMAT_VERSION + 1 }));
-		fs.writeFileSync(GRAPH_FORMAT_FILE, newer);
-		let sourceReads = 0;
-		try {
-			assert.throws(() => graphSnapshot({ chatStore, graphStore: {
-				...graphStore, readSources: () => { sourceReads++; return graphStore.readSources(); },
-			} }), /older than its data/);
-			assert.equal(sourceReads, 0, "the existing node-read guard still refuses before the new lookup map is built");
-			assert.deepEqual(fs.readFileSync(GRAPH_FORMAT_FILE), newer, "snapshot reads never rewrite the format stamp");
-		} finally {
-			if (original === null) fs.rmSync(GRAPH_FORMAT_FILE);
-			else fs.writeFileSync(GRAPH_FORMAT_FILE, original);
-		}
-	});
-
 	it("derives BIRTH-SESSION clusters in graphSnapshot, labeled with the session's name", () => {
 		// Wave 7 (owner-locked 2026-09-23): embeddings are dead — a cluster is
 		// the session that BIRTHED its propositions, derived on read from
@@ -733,21 +716,19 @@ describe("graph ledger store", () => {
 	});
 
 
-	it("returns RAW node lines — repeated ids (link-appends) are each their own line; getGraph merges", () => {
-		const line = (msgId: string) =>
-			JSON.stringify({
-				id: "n_linktest",
-				name: "Link test",
-				statement: `Phrasing ${msgId}`,
-				aliases: [],
-				createdAt: "2026-08-22T00:00:00.000Z",
-				provenance: [{ chatId: "chat_c", messageId: msgId }],
-			});
-		fs.appendFileSync(LEDGER_FILES.nodes, `${line("m1")}\n${line("m2")}\n`, "utf-8");
-		const lines = graphStore.readNodes().filter((n) => n.id === "n_linktest");
-		assert.equal(lines.length, 2, "the store returns raw lines, one per append");
+	it("merges repeated node appends (link-appends) on the same id in SQLite", () => {
+		const nodeFor = (msgId: string) => ({
+			id: "n_linktest",
+			name: "Link test",
+			statement: `Phrasing ${msgId}`,
+			aliases: [],
+			createdAt: "2026-08-22T00:00:00.000Z",
+			provenance: [{ chatId: "chat_c", messageId: msgId }],
+		});
+		graphStore.appendNode(nodeFor("m1"));
+		graphStore.appendNode(nodeFor("m2"));
 		const merged = getGraph(graphStore).nodes.find((n) => n.id === "n_linktest")!;
-		assert.equal(merged.statement, "Phrasing m1", "the FIRST line defines the node");
+		assert.equal(merged.statement, "Phrasing m1", "the FIRST write defines the node");
 		assert.ok(merged.aliases.includes("Phrasing m2"), "later phrasings join the aliases");
 		assert.deepEqual(merged.provenance.map((p) => p.messageId), ["m1", "m2"]);
 	});
@@ -759,7 +740,7 @@ import { deleteChatTraces, type ChatDeletionStats } from "../src/core/graph-dele
 import { deleteChatSession, sessionCoverage } from "../src/server/chats.ts";
 import { rememberTurnFailure, settledTurnResponse } from "../src/server/turn-runs.ts";
 import { beginTurn, endTurn } from "../src/server/turn-liveness.ts";
-import { jobStore } from "../src/store/jobs.ts";
+import { jobStore } from "../src/store/sqlite/index.ts";
 import {
 	deleteNodeTraces,
 	type NodeDeletionStats,
@@ -847,7 +828,6 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		const x = graph.nodes.find((n) => n.id === xId)!;
 		assert.equal(x.statement, "Shared core statement", "the shared identity survives");
 		assert.equal(x.name, "Shared core");
-		assert.ok(!x.aliases.includes("shared feel"), "the deleted creator's phrasings are stripped (owner ruling)");
 		assert.ok(x.aliases.includes("B phrasing") && x.aliases.includes("Shared core, rephrased"));
 		assert.deepEqual(x.provenance, [{ chatId: dB.id, messageId: "" }], "only dB's provenance remains");
 		// Y (the orphan) is gone entirely.

@@ -2,7 +2,7 @@ import { getAntigravityBinary } from "../agent/antigravity/binary.ts";
 import { AntigravityCatalogRetirementError, antigravityModels, probeAntigravityModels, setAntigravityModels, setAntigravityRuntimeAdmission } from "../agent/antigravity/catalog.ts";
 import { inspectAntigravityInstallation } from "../agent/antigravity/installation.ts";
 import { ANTIGRAVITY_MINIMUM_VERSION, type AntigravityStatus } from "../core/contracts/antigravity.ts";
-import { settingsStore } from "../store/settings.ts";
+import { settingsStore } from "../store/sqlite/index.ts";
 import { initAuthEnv } from "./keys.ts";
 
 /** Fresh admission state, not a process-wide cache. */

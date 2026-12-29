@@ -952,36 +952,6 @@ test("stable durable owner excludes a competing runtime scope during startup, th
 	} finally { await closeLiveAcpSession(firstScope); await closeLiveAcpSession(secondScope); }
 });
 
-test("side-thread context is native prompt-only and initial lesson context is never replayed", { timeout: 5000 }, async () => {
-	const fixture = fakeAgy((message, respond, update) => {
-		if (message.method === "session/resume") respond(offer);
-		if (message.method === "session/prompt") { update(text("side answer")); respond({ stopReason: "end_turn" }); }
-	});
-	const owner = "side:main-chat:thread";
-	const firstScope = "side-runtime-1", secondScope = "side-runtime-2";
-	try {
-		const first = agent({ chatId: firstScope, resumeOwner: owner, runAcp: fixture.run, invalidateResume() {}, sidePromptContext: { before: "quoted lesson and anchor", after: "working one" } });
-		await first.prompt("actual first question");
-		const saved = transcript(first.state.messages);
-		assert.match(JSON.stringify(prompts(fixture)[0]?.params?.prompt), /quoted lesson and anchor.*actual first question.*working one/);
-		assert.doesNotMatch(JSON.stringify(saved), /quoted lesson and anchor|working one/);
-		const reference = commitLiveAcpSession(firstScope, saved);
-		assert.ok(reference);
-		await closeLiveAcpSession(firstScope);
-		let invalidated = 0;
-		const rejected = agent({ chatId: secondScope, resumeOwner: owner, runAcp: fixture.run, resume: reference, invalidateResume() { invalidated++; }, sidePromptContext: { before: "old lesson replay" } }, [...saved, user("actual next question")]);
-		await rejected.continue();
-		assert.equal(fixture.processes(), 1);
-		assert.equal(invalidated, 0, "pure side-context refusal preserves old ref");
-		const restored = agent({ chatId: secondScope, resumeOwner: owner, runAcp: fixture.run, resume: reference, invalidateResume() { invalidated++; }, sidePromptContext: { after: "working two" } }, [...saved, user("actual next question")]);
-		await restored.continue();
-		assert.equal(invalidated, 1);
-		assert.deepEqual(prompts(fixture).at(-1)?.params?.prompt, [{ type: "text", text: "actual next question" }, { type: "text", text: "working two" }]);
-		assert.doesNotMatch(JSON.stringify(restored.state.messages), /working one|working two|quoted lesson/);
-		assert.ok(commitLiveAcpSession(secondScope, restored.state.messages));
-	} finally { await closeLiveAcpSession(firstScope); await closeLiveAcpSession(secondScope); }
-});
-
 test("legacy v2 resume accepts exactly its old config, never a phase change", { timeout: 5000 }, async () => {
 	const fixture = fakeAgy((message, respond, update) => {
 		if (message.method === "session/resume") respond(offer);
@@ -1543,28 +1513,6 @@ test("a successful app stop tool requires a confirmed allowed native terminal re
 			}
 		} finally { await closeLiveAcpSession(chatId); }
 	}
-});
-
-test("a lookalike terminating annotated question ACK without the ledger's exact proof cannot settle", { timeout: 5000 }, async () => {
-	let promptId: number | undefined;
-	const fixture = fakeAgy(async (message, respond) => {
-		if (message.method === "session/cancel") { respond({ stopReason: "cancelled" }, promptId); return; }
-		if (message.method !== "session/prompt") return;
-		promptId = message.id;
-		const server = (fixture.observed.find(request => request.method === "session/new")!.params!.mcpServers as Array<{ url: string; headers: Array<{ name: string; value: string }> }>)[0]!;
-		await fetch(server.url, { method: "POST", headers: { "Content-Type": "application/json", ...Object.fromEntries(server.headers.map(header => [header.name, header.value])) }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "plugin_code", arguments: {} } }) });
-	});
-	const chatId = "runtime-forged-annotation-ack";
-	const fakeAckTool = { name: "plugin_code", label: "Code", description: "Code", parameters: Type.Object({}), execute: async () => ({ ...questionResult(), details: {} }) };
-	const wrapped = createAcpFrontendAgent(new Agent({ initialState: { model, systemPrompt: "Tutor", tools: [fakeAckTool], thinkingLevel: "off" }, streamFn: rejectAntigravityStream }), { chatId, runAcp: fixture.run, annotatedQuestionToolNames: [fakeAckTool.name], attestAnnotatedQuestionAck: () => undefined });
-	try {
-		await wrapped.prompt("Pose a question");
-		const last = wrapped.state.messages.at(-1);
-		assert(last?.role === "assistant" && last.stopReason === "error");
-		assert.match(last.errorMessage ?? "", /unsynchronized native session/);
-		assert.deepEqual(fixture.settlement, ["close-request", "close-ack", "retire"]);
-		assert.equal(commitLiveAcpSession(chatId, transcript(wrapped.state.messages).filter(message => message.role !== "toolResult")), undefined);
-	} finally { await closeLiveAcpSession(chatId); }
 });
 
 test("managed plugin input resumes only with host-attested terminated ACK and explicit matching answer", { timeout: 5000 }, async () => {

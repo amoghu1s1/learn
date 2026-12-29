@@ -2,12 +2,11 @@
  * credential-binding and optimistic-write boundaries. No secret reaches GET. */
 import { createHmac, randomBytes } from "node:crypto";
 import { normalizeBaseUrl, parseModelIds, sanitizeCustomModelOverrides, type CustomProviderSettings } from "../core/settings.ts";
-import { readSettings, writeSettings } from "../store/settings.ts";
+import { readSettings, writeSettings } from "../store/sqlite/index.ts";
 import { readCustomAuth } from "../store/auth.ts";
 import { customAuthState, customKeyAuthorized, persistCustomAuth } from "./custom-provider-auth.ts";
 import type { CustomAuthBinding } from "../core/custom-provider-auth.ts";
-import { desktopAPIAuthorized } from "./desktop-access.ts";
-import { subscriptionRequestOrigin } from "./web-subscription-http.ts";
+import { subscriptionRequestOrigin } from "./desktop-access.ts";
 import { discoverModels, mergeManualModels, syncCustomProvider } from "./custom-provider.ts";
 import { parseCustomModelOverridesBody } from "./settings-body.ts";
 import { CustomBodyLimitError, readBoundedJson } from "./custom-provider-body.ts";
@@ -48,13 +47,10 @@ export function customProviderGet(request: Request): Response {
 }
 
 function authorized(request: Request): boolean {
-	const desktop = process.env.LH_DESKTOP_SERVER === "1" || Boolean(process.env.LH_DESKTOP_API_SECRET);
-	if (desktop) return desktopAPIAuthorized(request.headers);
 	const origin = request.headers.get("origin");
 	if (!origin || origin === "null") return false;
 	try {
-		// Next's standalone Request URL can use its internal hostname. Match
-		// the actual addressed Host through the app's existing origin seam;
+		// Match the actual addressed Host through the app's existing origin seam;
 		// never trust forwarded-origin headers.
 		return origin === subscriptionRequestOrigin(request)
 			&& (!request.headers.has("sec-fetch-site") || request.headers.get("sec-fetch-site") === "same-origin");

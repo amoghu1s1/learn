@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { projectSessionEvidence } from "../src/core/session-evidence.ts";
 import { concludedByDismissalPair } from "../src/core/native-messages.ts";
-import { assistedPractice, cuedCheck, dismissedPractice, incompleteChecks, legacyRecall, longThinking, pluginCheck, pluginPractice } from "./helpers/session-query-fixtures.ts";
+import { assistedPractice, cuedCheck, dismissedPractice, incompleteChecks, legacyRecall, longThinking } from "./helpers/session-query-fixtures.ts";
 
 function project(record: Parameters<typeof projectSessionEvidence>[0]) {
 	const evidence = projectSessionEvidence(record);
@@ -35,18 +35,7 @@ test("recovers original pose, answer, and order across compaction without mistak
 	assert.doesNotMatch(JSON.stringify(checked), /scratchpad|opaque-fixture-signature|synthetic summary/i);
 });
 
-test("side exchanges keep their original speaker and anchor, without internal delivery copies", () => {
-	const evidence = project(cuedCheck);
-	assert.deepEqual(evidence.sideMessages.map(row => [row.messageId, row.role, row.anchorMessageId]), [
-		["side_rate_question", "user", "msg_teach_prose"], ["side_rate_answer", "assistant", "msg_teach_prose"],
-	]);
-	assert.ok(evidence.sideMessages[1]!.atMs! < evidence.events.find(row => row.kind === "answer")!.atMs!);
-	assert.doesNotMatch(JSON.stringify(evidence.events), /units of the output of the inner function/);
-});
-
 test("rejects structurally malformed records rather than silently reporting complete coverage", () => {
-	const thread = cuedCheck.sideChats![0]!;
-	assert.equal(projectSessionEvidence({ ...cuedCheck, sideChats: [thread, thread] }), null);
 	assert.equal(projectSessionEvidence({ ...cuedCheck, messages: [cuedCheck.messages[0]!, cuedCheck.messages[0]!] }), null);
 });
 
@@ -88,34 +77,6 @@ test("distinguishes skipped and incomplete assessments without exposing resoluti
 	assert.equal(practice.events[2]?.dismissed, true);
 	assert.equal(practice.events[1]?.text, longThinking, "projection keeps the whole trace for SQL substr");
 	assert.doesNotMatch(JSON.stringify(practice), /unshown solution/);
-});
-
-test("plugin evidence requires host-bound source records and excludes opaque fields", () => {
-	const check = project(pluginCheck);
-	const practice = project(pluginPractice);
-	assert.match(check.events[0]?.text ?? "", /Which arrow/);
-	assert.match(check.events[1]?.thinking ?? "", /I followed the arrow/);
-	assert.match(practice.events[0]?.text ?? "", /Draw two rates/);
-	assert.match(practice.events[1]?.text ?? "", /The middle unit is seconds/);
-	assert.doesNotMatch(JSON.stringify([check, practice]), /Internal |unrevealed/);
-	const answer = pluginCheck.messages.at(-1)!;
-	assert.ok(answer.lhQuestionOccurrence);
-	const bad = project({ ...pluginCheck, messages: [pluginCheck.messages[0]!, { ...answer,
-		lhQuestionOccurrence: { ...answer.lhQuestionOccurrence, contentIndex: 99 } }] });
-	assert.deepEqual(bad.events.map(row => row.kind), ["question"]);
-});
-
-test("host cancellation of a plugin question is not a learner dismissal", () => {
-	const [pose, answer] = pluginCheck.messages;
-	assert.ok(pose?.role === "assistant" && answer?.role === "toolResult" && answer.lhQuestionOccurrence);
-	const occurrence = { ...answer.lhQuestionOccurrence };
-	const evidence = (reason: "dismissed" | "incompatible") => project({ ...pluginCheck, messages: [pose, {
-		...answer, details: { kind: "plugin-question-cancelled", questionId: "diagram-question", occurrence, reason },
-	}] }).events;
-	assert.deepEqual(evidence("incompatible").map(row => row.kind), ["question"]);
-	const skipped = evidence("dismissed");
-	assert.deepEqual(skipped.map(row => row.kind), ["question", "answer"]);
-	assert.equal(skipped[1]?.dismissed, true);
 });
 
 test("reused native tool IDs bind successive results to their own prior poses", () => {

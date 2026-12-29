@@ -64,7 +64,7 @@ import {
 import { getGraph, mergeFindings, simplifyChains, type GraphLedgers } from "../src/core/graph.ts";
 import { ModelsNotConfiguredError, ProviderKeyMissingError, providerKeyMissing, type ModelSlotName } from "../src/core/settings.ts";
 import { coverageOf, coverageSlots, messageViewLines } from "../src/core/coverage.ts";
-import { chatStore } from "../src/store/chats.ts";
+import { chatStore } from "../src/store/sqlite/index.ts";
 import { subscribe } from "../src/core/events.ts";
 import { PATHS } from "../config.ts";
 

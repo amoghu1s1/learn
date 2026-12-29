@@ -2,14 +2,14 @@
 
 import { CircleX } from "lucide-react";
 import type { PdfResult, ResearchResult, SubagentArtifactData } from "@/src/core";
-import type { LhViewMessage, PluginBackgroundResult, PluginSurfaceTarget, SubagentResultMeta } from "@/src/core";
+import type { LhViewMessage } from "@/src/core";
 import { isSubagentFailure } from "@/src/core";
 import { DemoOutputCard } from "@/components/artifacts/demo-card";
 import { PdfBriefCard, ResearchBriefCard } from "@/components/artifacts/job-card";
 import { VisualOutputCard } from "@/components/artifacts/visual-card";
-import { PluginWorkerCard } from "@/components/artifacts/plugin-worker-card";
 import { WorkerResultDetails } from "@/components/artifacts/worker-result-presentation";
 import { TranscriptNote } from "@/components/transcript-entry";
+import type { SurfaceTarget } from "@/components/surface-targets";
 
 /** Space full failure briefs like the other returned artifact cards, not
  * like the short completion line that a successful brief starts with. */
@@ -41,7 +41,7 @@ export function describeSubagentSteer(message: LhViewMessage) {
 export function SubagentSteerCard({ message, presentation = describeSubagentSteer(message), pageTarget, demoSourcePending, restoreDemo, onDemoOpen }: {
 	message: LhViewMessage;
 	presentation?: ReturnType<typeof describeSubagentSteer>;
-	pageTarget?: PluginSurfaceTarget;
+	pageTarget?: SurfaceTarget;
 	demoSourcePending?: boolean;
 	restoreDemo?: boolean;
 	onDemoOpen?(id: string, running: boolean): void;
@@ -70,10 +70,6 @@ export function SubagentSteerCard({ message, presentation = describeSubagentStee
 		);
 	}
 	switch (data.kind) {
-		case "plugin": {
-			const meta = (message.metadata as { subagentResult?: SubagentResultMeta } | undefined)?.subagentResult;
-			return <PluginWorkerCard result={data.result as PluginBackgroundResult} toolCallId={meta?.toolCallId ?? ""} />;
-		}
 		case "research":
 			return failedBrief ? (
 				<ResearchBriefCard output={data.result} />

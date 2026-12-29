@@ -92,9 +92,8 @@ export function TopBar({
 		if (rail) mutations?.observe(rail, { childList: true });
 		window.addEventListener("resize", measure);
 		window.addEventListener("scroll", measure, true);
-		const offZoom = window.lh?.onZoom?.(measure);
 		return () => {
-			observer?.disconnect(); mutations?.disconnect(); offZoom?.();
+			observer?.disconnect(); mutations?.disconnect();
 			window.removeEventListener("resize", measure);
 			window.removeEventListener("scroll", measure, true);
 		};

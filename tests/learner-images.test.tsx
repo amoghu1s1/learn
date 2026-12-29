@@ -45,8 +45,8 @@ import { createJobRunner, visualModelOverride } from "../src/agent/subagents/run
 import { isSubagentFailure, type JobRecord, type SteerMessage, type VisualResult } from "../src/core/contracts.ts";
 import type { JobStore } from "../src/core/ports.ts";
 import type { PiEngine } from "../src/agent/models.ts";
-import { chatStore } from "../src/store/chats.ts";
-import { jobStore } from "../src/store/jobs.ts";
+import { chatStore } from "../src/store/sqlite/index.ts";
+import { jobStore } from "../src/store/sqlite/index.ts";
 import { VisualOutputCard } from "../components/artifacts/visual-card.tsx";
 import { ImageCard, ImagePresentation, imageDownloadName, imageSvgDocument } from "../components/artifacts/image-card.tsx";
 import { artifactRenderers } from "../components/artifacts/index.ts";

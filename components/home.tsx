@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
+import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./page-surfaces";
 import { RightPanelRegion, RightPanelRevealButton } from "./right-panel";
 import { ChevronDownIcon, DumbbellIcon } from "lucide-react";
 import { GraphView } from "@/components/graph-view";
@@ -13,17 +13,15 @@ import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill 
 import { DictationBar, joinDictation, useDictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
 import { useInteractionLayers, useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { isInteractionScopeEligible } from "./input-focus";
 import { SidebarToggle, SidebarToggleSpacer } from "@/components/sidebar";
 import { StatsBar } from "@/components/stats-bar";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { Composer } from "@/components/composer";
 import { SessionStarter } from "@/components/start-session";
-import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
+import type { CaptureClipboardSubmission } from "./submission-adapters";
 import type { ChatKind, TurnUsage } from "@/src/core";
 import { MenuShell } from "@/components/menu-shell";
-import { PluginMountPoint, usePlugins } from "@/components/plugins";
-import { SessionKindIcon } from "@/components/session-kind-icon";
 import { GRAPH_RECORD_ID, kindCatalog, kindsForRecord, type HomeRecord } from "@/components/session-kind-catalog";
 
 /** Home's shown record, persisted client-side (stage C, owner C2). */
@@ -191,8 +189,7 @@ export function Home({
 	 * plugin record that registered a view. The choice persists; a record
 	 * that disappears falls back to the graph (kept in storage for when its
 	 * plugin returns). The mode switch lists the kinds writing into it. */
-	const { snapshot } = usePlugins();
-	const kindsCatalog = useMemo(() => kindCatalog(snapshot), [snapshot]);
+	const kindsCatalog = useMemo(() => kindCatalog(), []);
 	// The saved Home choice is browser-local. Defer only the record body and
 	// composer on a hard load; a client-only navigation reads it immediately.
 	const [readInitialRecord] = useState(() => {
@@ -209,11 +206,7 @@ export function Home({
 	const homeRecords = kindsCatalog.homeRecords;
 	const selected = homeRecords.find((entry) => entry.id === storedRecord);
 	const record = selected ?? homeRecords[0]!;
-	// A catalog entry is not a mounted view. Only its own frontend can resolve
-	// the choice; a settled miss falls back without rewriting the preference.
-	const listed = !selected && kindsCatalog.recordKinds.find((entry) => entry.id === storedRecord);
-	const ownerLoading = !!listed && snapshot.plugins.some((plugin) => plugin.info.id === listed.pluginId && plugin.phase === "loading");
-	const recordPending = storedRecord === undefined || (!selected && (!kindsCatalog.ready || ownerLoading));
+	const recordPending = storedRecord === undefined;
 	const onGraph = record.id === GRAPH_RECORD_ID;
 	const kinds = useMemo(() => kindsForRecord(kindsCatalog, record.id), [kindsCatalog, record.id]);
 	const mode: ChatKind = kinds.some((kind) => kind.id === chosenMode) ? chosenMode : kinds[0]?.id ?? "teach";
@@ -316,13 +309,7 @@ export function Home({
 			{/* A plugin record's view (stage C, owner C1): the body is the
 			    plugin's; the host frames it below the header, scrolling
 			    clear of the floating composer. */}
-			{recordPending ? null : !onGraph && "mount" in record ? (
-				<main className="absolute inset-0 flex flex-col pt-13" data-testid="home-record-view">
-					<div data-plugin-view-scroll="" className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-44">
-						<PluginMountPoint key={record.id} pluginId={record.pluginId} mount={record.mount} label={record.label} />
-					</div>
-				</main>
-			) : (
+			{recordPending ? null : (
 			<main className="absolute inset-0">
 				{rendering ? (
 					<GraphView
@@ -395,7 +382,7 @@ export function Home({
 							canSend={!!topic.trim() || dictation.active}
 							sendLabel="Start session"
 							onEscape={dictation.active ? dictation.cancel : undefined}
-							placeholder={shape === "free" ? "Ask anything…" : practiceShaped ? "What do you want to practice?" : "What do you want to learn?"}
+							placeholder={practiceShaped ? "What do you want to practice?" : "What do you want to learn?"}
 							autoFocus
 						/>
 					</div>
@@ -422,8 +409,7 @@ export function Home({
 												: "text-muted-foreground hover:text-foreground")
 										}
 									>
-										{kind.id === "practice" ? <DumbbellIcon aria-hidden="true" className="size-3" />
-											: kind.icon ? <SessionKindIcon icon={kind.icon} className="size-3" /> : null}
+										{kind.id === "practice" ? <DumbbellIcon aria-hidden="true" className="size-3" /> : null}
 										<span className="min-w-0 truncate">{kind.label}</span>
 									</button>
 								))}

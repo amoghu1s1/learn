@@ -2,14 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { PluginIcon } from "@/components/plugin-icon";
-import type { PluginSurfaceTarget } from "@/src/core";
 import { Button } from "./ui/button";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible } from "./plugin-input-focus";
-import { findCurrentSurfaceBoundary, findSurfaceBoundary } from "./plugin-surface-targets";
+import { isInteractionScopeEligible } from "./input-focus";
+import { findCurrentSurfaceBoundary, findSurfaceBoundary, type SurfaceTarget } from "./surface-targets";
 import { captureSelection, sameSelection, type CapturedSelection } from "./selection-text";
-import { ownToolbarTab } from "./plugin-editor-tab";
+import { ownToolbarTab } from "./toolbar-tab";
 import type { SelectionAction } from "./selection-action-registry";
 import {
 	isSelectionRectVisible, observeSelectionActions, resolveSelectionActionPosition,
@@ -42,7 +40,7 @@ export function SelectionToolbarButtons({ buttons, onInvoke }: {
 				onClick={() => onInvoke(action)}>
 				{typeof action.icon === "string" && action.icon ? <span aria-hidden="true" data-slot="button-icon"
 					className="inline-flex size-3.5 shrink-0 items-center justify-center [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: action.icon }} />
-					: NativeIcon ? <NativeIcon aria-hidden="true" className="size-3.5" /> : <PluginIcon name={action.pluginIcon} className="size-3.5" />}
+					: NativeIcon ? <NativeIcon aria-hidden="true" className="size-3.5" /> : null}
 				<span className="truncate">{disabledLabel ?? action.name}</span>
 			</Button>;
 		})}
@@ -88,10 +86,10 @@ function selectionVisible(range: Range, viewport: HTMLElement): boolean {
 	return false;
 }
 
-type ToolbarState = { viewport: HTMLElement; pageTarget: PluginSurfaceTarget; capture: CapturedSelection; position: SelectionActionPoint };
+type ToolbarState = { viewport: HTMLElement; pageTarget: SurfaceTarget; capture: CapturedSelection; position: SelectionActionPoint };
 
 /** A visible, current native page instance is required for all actions. */
-function activeTranscript(viewport: HTMLElement | null, pageTarget: PluginSurfaceTarget | undefined, controller: ReturnType<typeof useOptionalInteractionLayers>): viewport is HTMLElement {
+function activeTranscript(viewport: HTMLElement | null, pageTarget: SurfaceTarget | undefined, controller: ReturnType<typeof useOptionalInteractionLayers>): viewport is HTMLElement {
 	const boundary = findSurfaceBoundary(pageTarget);
 	return !!boundary && isInteractionScopeEligible(viewport, controller) && !!viewport &&
 		boundary.body.contains(viewport) && findCurrentSurfaceBoundary(viewport.ownerDocument) === boundary;
@@ -113,7 +111,7 @@ function selectionKeyOrigin(event: KeyboardEvent, viewport: HTMLElement, toolbar
 }
 
 /** The floating toolbar over a tutor-text selection inside `viewport`. */
-export function SelectionToolbar({ viewport, pageTarget, actions }: { viewport: HTMLElement | null; pageTarget: PluginSurfaceTarget | undefined; actions: readonly SelectionAction[] }) {
+export function SelectionToolbar({ viewport, pageTarget, actions }: { viewport: HTMLElement | null; pageTarget: SurfaceTarget | undefined; actions: readonly SelectionAction[] }) {
 	const controller = useOptionalInteractionLayers();
 	const [state, setState] = useState<ToolbarState | null>(null);
 	const stateRef = useRef<ToolbarState | null>(null);

@@ -3,15 +3,9 @@ import { abortExtraction, abortGraphChatExtraction, clearExtractionError, isChat
 import { isJobLive } from "../agent/subagents/aborts.ts";
 import type { SavedChatRecord } from "../core/contracts.ts";
 import { deleteChatTraces, type ChatDeleteMode, type ChatDeletionStats } from "../core/graph-deletion.ts";
-import { hasNoBoundRecord, isNativeSessionKind } from "../core/session-kinds.ts";
-import { cleanupChatCoverage, type CoverageCleanup } from "./chat-coverage-cleanup.ts";
 import { deletionPending, reserveChatDeletion, type ChatDeletionReservation } from "./chat-deletion-reservation.ts";
 import { graphRevision } from "./graph.ts";
 import { discardChatDeliveries } from "./jobs.ts";
-import { chatRecordTarget, type ChatRecordTarget } from "./record-kinds.ts";
-import { runRecordHook, withRecordLock } from "./record-lock.ts";
-import { classifyChatSessionKind, sessionKindHost } from "./session-kinds.ts";
-import { sideChats } from "./side-chat.ts";
 import { stores } from "./stores.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
 import { clearTurnFailure } from "./turn-runs.ts";
@@ -67,35 +61,22 @@ export function requireDeletionReservation(chatIds: readonly string[]): ChatDele
 }
 
 const notFound = (id: string) => new ChatDeletionError("No such session", 404, "not_found", id);
-const bindingUnavailable = (id: string) => new ChatDeletionError("This session's saved record binding is unavailable — you can delete the session without removing its traces", 409, "record-kind-unavailable", id);
 
-type PluginTarget = Extract<ChatRecordTarget, { status: "plugin" }>;
-interface DeletePlan { chat: SavedChatRecord; target: ChatRecordTarget | null; entry: ChatDeletionEntry }
-interface PluginPurgePlan extends DeletePlan { target: PluginTarget }
+interface DeletePlan { chat: SavedChatRecord; entry: ChatDeletionEntry }
 
-function requireCurrent(reservation: ChatDeletionReservation, plan: DeletePlan, loaded?: SavedChatRecord): SavedChatRecord {
-	const { chat, target } = plan;
+function requireCurrent(reservation: ChatDeletionReservation, chat: SavedChatRecord): SavedChatRecord {
 	reservation.requireActive(chat.id);
-	const current = loaded ?? stores.chatStore.getChat(chat.id);
+	const current = stores.chatStore.getChat(chat.id);
 	if (!current) throw notFound(chat.id);
-	if (chat.createdAt !== current.createdAt || chat.kind !== current.kind ||
-		(target?.status === "none" && !isNativeSessionKind(current.kind) && !hasNoBoundRecord(current)) ||
-		((target?.status === "plugin" || target?.status === "graph") && target.isCurrent?.(current) === false)) throw bindingUnavailable(chat.id);
 	return current;
 }
 
-function withRecordLocks<T>(ids: readonly string[], signal: AbortSignal, run: () => Promise<T>, index = 0): Promise<T> {
-	const id = ids[index];
-	return id === undefined ? run() : withRecordLock(id, signal, () => withRecordLocks(ids, signal, run, index + 1));
-}
-
-/** Single and folder deletion share reservation, wind-down, purge and failure
- * semantics. The folder supplies a synchronous scope recheck/guard and a final
- * organization write. No source is removed until all requested hooks succeed. */
+/** Single and folder deletion share reservation, wind-down and failure
+ * semantics. */
 export async function deleteReservedChats<T>(
-	chatIds: readonly string[], mode: ChatDeleteMode,
+	chatIds: readonly string[], _mode: ChatDeleteMode,
 	beforeEffects: (pluginPurge: boolean) => (() => void) | undefined,
-	finish: (plans: readonly DeletePlan[], reservation: ChatDeletionReservation, report: DeletionReport) => T,
+	finish: (plans: readonly DeletePlan[], reservation: ChatDeletionReservation, report: DeletionReport) => T | Promise<T>,
 ): Promise<T> {
 	const reservation = requireDeletionReservation(chatIds);
 	const report = deletionReport(chatIds);
@@ -108,88 +89,22 @@ export async function deleteReservedChats<T>(
 			if (work) throw work;
 			return chat;
 		});
-		// Latch Graph transport cancellation in the reservation's synchronous
-		// step, even if a later awaited binding preflight refuses deletion.
+		// Latch Graph transport cancellation in the reservation's synchronous step.
 		for (const id of chatIds) abortGraphChatExtraction(id);
-		const needsHost = mode === "purge" && chats.some(chat => !isNativeSessionKind(chat.kind) && !hasNoBoundRecord(chat));
-		const host = needsHost ? await sessionKindHost() : null;
-		const plans: DeletePlan[] = chats.map((chat, index) => {
-			const target = mode === "purge" ? chatRecordTarget(chat, classifyChatSessionKind(chat, host), host) : null;
-			if (target?.status === "unavailable") throw bindingUnavailable(chat.id);
-			if (target?.status === "plugin" && !target.definition.purge) throw new ChatDeletionError(`${target.label} cannot remove a session's traces`, 409, "purge-unsupported", chat.id);
-			const entry = report.chats[index]!;
-			if (target?.status === "plugin") entry.purge = "not_attempted";
-			const plan = { chat, target, entry };
-			plan.chat = requireCurrent(reservation, plan, needsHost ? undefined : chat);
-			return plan;
-		});
+		const plans: DeletePlan[] = chats.map((chat, index) => ({
+			chat,
+			entry: report.chats[index]!,
+		}));
 		await windDown(chatIds);
-		const purges = plans.filter((plan): plan is PluginPurgePlan => plan.target?.status === "plugin");
-		const recordIds = [...new Set(purges.map(plan => plan.target.recordKindId))].sort();
-		const signal = AbortSignal.any(purges.flatMap(({ target }) => [target.signal, target.sessionSignal, target.registrationSignal]));
-		const requirePurge = (plan: DeletePlan) => {
-			signal.throwIfAborted();
-			return requireCurrent(reservation, plan);
-		};
-		return await withRecordLocks(recordIds, signal, async () => {
-			// Check again after record-lock waits. The scope recheck and taking
-			// the guard are synchronous and precede every destructive effect.
-			releaseScope = beforeEffects(purges.length > 0);
-			for (const plan of plans) {
-				plan.chat = requireCurrent(reservation, plan);
-				const work = runningWorkBlocker(plan.chat.id);
-				if (work) throw work;
-				if (isChatExtractionRunning(plan.chat.id)) throw extractionWindingDown(plan.chat.id);
-			}
-			try {
-				// Fail closed for the whole set before the first invalidation.
-				const checked = new Set<string>();
-				for (const plan of purges) {
-					requirePurge(plan);
-					if (checked.has(plan.target.recordKindId)) continue;
-					try { plan.target.coverage.read(); }
-					catch (error) {
-						for (const peer of purges) if (peer.target.recordKindId === plan.target.recordKindId) peer.entry.coverage.skipped.push(plan.target.recordKindId);
-						throw error;
-					}
-					checked.add(plan.target.recordKindId);
-				}
-				for (const plan of purges) {
-					plan.entry.coverage.status = "possibly_partial";
-					plan.entry.coverage.removedRows = plan.target.coverage.invalidateChat(plan.chat.id, () => requirePurge(plan));
-					plan.entry.coverage.status = "completed";
-				}
-			} catch (error) {
-				console.error("[deletion] could not invalidate plugin record coverage:", error);
-				throw new ChatDeletionError("Could not clear the selected record coverage. The sessions were kept and no plugin purge hook ran.", 500, "purge_failed", undefined, undefined, report);
-			}
-			try {
-				for (const plan of purges) {
-					const { chat, target, entry } = plan;
-					requirePurge(plan);
-					const requireActive = () => requirePurge(plan);
-					await runRecordHook({ storageOwner: target.storageOwner, signal, requireActive }, hookSignal => {
-						requireActive();
-						entry.purge = "possibly_partial";
-						return target.definition.purge!(chat.id, hookSignal);
-					});
-					requireActive();
-					entry.purge = "completed";
-				}
-				// Only hooks yield in this block. Without them the fresh
-				// pre-effect reads above are still current for the sync finish.
-				if (purges.length) for (const plan of plans) plan.chat = requirePurge(plan);
-			} catch (error) {
-				console.error("[deletion] plugin record purge could not finish:", error);
-				throw new ChatDeletionError("Could not remove all selected record traces. The sessions were kept; some traces may already have been removed. Try again.",
-					500, "purge_failed", undefined, undefined, report);
-			}
-			try { return finish(plans, reservation, report); }
-			catch (error) { throw deletionIoFailure(error, report); }
-		});
-	} catch (error) {
-		if (error instanceof DOMException && error.name === "AbortError") throw bindingUnavailable(chatIds[0] ?? "");
-		throw error;
+		releaseScope = beforeEffects(false);
+		for (const plan of plans) {
+			plan.chat = requireCurrent(reservation, plan.chat);
+			const work = runningWorkBlocker(plan.chat.id);
+			if (work) throw work;
+			if (isChatExtractionRunning(plan.chat.id)) throw extractionWindingDown(plan.chat.id);
+		}
+		try { return await finish(plans, reservation, report); }
+		catch (error) { throw deletionIoFailure(error, report); }
 	} finally {
 		releaseScope?.();
 		reservation.release();
@@ -209,16 +124,12 @@ export function markGraphDeletion<T>(report: DeletionReport, mutate: () => T): T
 	return result;
 }
 
-/** The sync block ends with the actual chat unlink. Track completed unlinks
- * even if a later chat or the organization write fails. */
-export function deleteReservedChatRecord(chat: SavedChatRecord, reservation: ChatDeletionReservation, entry: ChatDeletionEntry): number {
+/** Delete chat jobs, chat record, and associated session notes. */
+export async function deleteReservedChatRecord(chat: SavedChatRecord, reservation: ChatDeletionReservation, entry: ChatDeletionEntry): Promise<number> {
 	const requireActive = () => reservation.requireActive(chat.id);
 	requireActive();
 	if (entry.coverage.status === "not_attempted") {
-		// The caller passes the record checked in this synchronous segment,
-		// after its last host/lock/hook wait and before any effects.
-		const cleanup: CoverageCleanup = cleanupChatCoverage(chat, requireActive);
-		entry.coverage = { status: cleanup.skipped.length ? "possibly_partial" : "completed", ...cleanup };
+		entry.coverage = { status: "completed", removedRows: 0, skipped: [] };
 	}
 	requireActive();
 	const jobsRemoved = stores.jobStore.deleteJobsForChat(chat.id);
@@ -227,12 +138,12 @@ export function deleteReservedChatRecord(chat: SavedChatRecord, reservation: Cha
 		throw new Error("Could not remove the selected session record");
 	}
 	entry.source = "deleted";
+	await stores.sessionNotesStore.deleteForChat(chat.id);
 	// Retire local ownership only after a real unlink. Native CLI history is not application data.
 	void closeLiveAcpSession(chat.id);
 	discardChatDeliveries(chat.id);
 	clearTurnFailure(chat.id);
 	clearExtractionError(chat.id);
-	sideChats.stopAll(chat.id);
 	return jobsRemoved;
 }
 
@@ -242,9 +153,9 @@ export type ChatDeleteOutcome =
 
 export async function deleteChatSession(chatId: string, mode: ChatDeleteMode): Promise<ChatDeleteOutcome> {
 	try {
-		return await deleteReservedChats([chatId], mode, () => undefined, ([plan], reservation, report) => {
-			const stats = markGraphDeletion(report, () => deleteChatTraces(stores, chatId, hasNoBoundRecord(plan!.chat) ? "preserve" : mode));
-			const jobsRemoved = deleteReservedChatRecord(plan!.chat, reservation, plan!.entry);
+		return await deleteReservedChats([chatId], mode, () => undefined, async ([plan], reservation, report) => {
+			const stats = markGraphDeletion(report, () => deleteChatTraces(stores, chatId, mode));
+			const jobsRemoved = await deleteReservedChatRecord(plan!.chat, reservation, plan!.entry);
 			return { ok: true, mode, stats, jobsRemoved, graphRevision: graphRevision(), report };
 		});
 	} catch (error) {

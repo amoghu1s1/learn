@@ -10,11 +10,9 @@
  */
 
 import type { LhMessage } from "./native-messages.ts";
-import type { AntigravityResumeReference, StoredChatRecord, StoredPluginAgentRecord } from "./antigravity-resume.ts";
-import type { PluginTaskRecord } from "./plugin-workers.ts";
+import type { AntigravityResumeReference, StoredChatRecord } from "./antigravity-resume.ts";
 import type {
 	SavedChatRecord,
-	ChatSessionKindBinding,
 	ImageSnapshot,
 	ChatSettings,
 	ChatSummary,
@@ -22,36 +20,33 @@ import type {
 	GraphNode,
 	JobKind,
 	JobRecord,
-	PluginJobMetadata,
 	ExtractionRunUsage,
 	PlanTree,
 	Position,
 	CoverageEntry,
 	SessionCheckpoint,
-	SideChatThread,
 	TurnUsage,
 	NotesSource,
-	PluginSessionKindId,
 } from "./contracts.ts";
 import type { UserSettings } from "./settings.ts";
 import type { Theme, ThemeFile } from "./themes.ts";
 
-// ─── Plugin sessions — plugin-owned data, separate from core chats ──────────
+// ─── SessionNotesStore — per-session markdown notes (data/notes) ────────────
 
-/** One writer per plugin directory. Failed atomic replacements must throw. */
-export interface PluginAgentRecordStore {
-	/** Stable host-owned plugin storage namespace; never exposed to plugins. */
-	readonly resumeNamespace: string;
-	list(): StoredPluginAgentRecord[];
-	get(id: string): StoredPluginAgentRecord | null;
-	save(record: StoredPluginAgentRecord): void;
+export interface NoteSnapshot {
+	text: string;
+	/** SHA-256 hex digest of UTF-8 file bytes. `null` denotes a missing note. */
+	revision: string | null;
 }
 
-/** One writer per plugin task directory; accepted results require an atomic save. */
-export interface PluginTaskRecordStore {
-	list(): PluginTaskRecord[];
-	get(id: string): PluginTaskRecord | null;
-	save(record: PluginTaskRecord): void;
+export type SaveResult =
+	| { status: "saved"; revision: NoteSnapshot["revision"] }
+	| { status: "conflict" };
+
+export interface SessionNotesStore {
+	read(chatId: string): Promise<NoteSnapshot>;
+	save(chatId: string, text: string, expected: NoteSnapshot["revision"]): Promise<SaveResult>;
+	deleteForChat(chatId: string): Promise<void>;
 }
 
 // ─── ChatStore — the session record's home (data/chats) ─────────────────────
@@ -64,8 +59,6 @@ export interface ChatWriteOptions {
 export interface ChatStore {
 	/** Persist a new native chat (absent kind = teach). */
 	createChat(title: string, kind?: "practice"): SavedChatRecord;
-	/** Persist a new plugin chat using the host-resolved binding. */
-	createChat(title: string, kind: PluginSessionKindId, binding: ChatSessionKindBinding): SavedChatRecord;
 	/** The full record, or null if unknown id / corrupt file. */
 	getChat(id: string): StoredChatRecord | null;
 	/** Local provider resume cache; absent clears it without changing activity. */
@@ -98,18 +91,6 @@ export interface ChatStore {
 	 *  job cleanup are the caller's choreography (core/graph-deletion.ts +
 	 *  the DELETE route), not the store's. */
 	deleteChat(id: string): boolean;
-	/** Read-modify-write the record's side-question threads (inline
-	 *  clarification threads, 2026-11-02) in one synchronous section — the
-	 *  same per-field discipline as the usage logs, so it never clobbers a
-	 *  concurrent turn's messages. Returns the stored threads, or null when
-	 *  the chat is unknown (deleted mid-answer is not an error). Silent: the
-	 *  side-chat service announces its own changes. Not conversation
-	 *  activity — updatedAt stays put. */
-	updateSideChats(id: string, update: (threads: SideChatThread[]) => SideChatThread[], options?: ChatWriteOptions): SideChatThread[] | null;
-	/** Internal cache access only: never included in a public thread. */
-	getSideAntigravityResume(id: string, threadId: string): AntigravityResumeReference | undefined;
-	/** Compare the canonical thread and current reference before atomic write. */
-	saveSideAntigravityResume(id: string, thread: SideChatThread, expected: AntigravityResumeReference | undefined, reference?: AntigravityResumeReference, messages?: SideChatThread["messages"]): void;
 }
 
 // ─── GraphStore — the append-only evidence ledgers (data/graph) ──────────────
@@ -206,8 +187,6 @@ export interface CreateJobInit {
 	toolCallId: string;
 	/** First activity line (defaults to "starting"). */
 	activity?: string;
-	/** Host-owned plugin worker linkage, not model-selected routing. */
-	plugin?: PluginJobMetadata;
 	/** Saved on the job before its worker is spawned. */
 	input?: unknown;
 }

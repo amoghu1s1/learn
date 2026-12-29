@@ -1,6 +1,8 @@
 /** Child-process fixture: owned profile only; every upstream fetch is synthetic. */
 import fs from "node:fs";
-import { AUTH_FILE, SETTINGS_FILE } from "../../config.ts";
+import { createRequire } from "node:module";
+import { AUTH_FILE } from "../../config.ts";
+import { getDb } from "../../src/store/sqlite/index.ts";
 const [mode, action = "key", fault = "none"] = process.argv.slice(2);
 const requests: { url: string; authorization: string | null }[] = [];
 globalThis.fetch = async (url, init) => {
@@ -19,14 +21,29 @@ fs.renameSync = (...args: Parameters<typeof rename>) => {
 		if (fault === "after-auth") process.exit(77);
 		return;
 	}
-	if (args[1] === SETTINGS_FILE && fault === "double-io") throw new Error("fixture settings I/O failure");
-	if (args[1] === SETTINGS_FILE && fault === "settings-landed") { rename(...args); throw new Error("fixture ambiguous settings completion"); }
 	return rename(...args);
 };
+if (fault === "double-io" || fault === "settings-landed") {
+	const db = getDb();
+	const realPrepare = db.prepare.bind(db);
+	db.prepare = ((sql: string) => {
+		const stmt = realPrepare(sql);
+		if (sql.includes("INSERT INTO kv_documents")) {
+			const realRun = stmt.run.bind(stmt);
+			stmt.run = ((...runArgs: unknown[]) => {
+				if (fault === "double-io") throw new Error("fixture settings I/O failure");
+				realRun(...(runArgs as Parameters<typeof realRun>));
+				throw new Error("fixture ambiguous settings completion");
+			}) as typeof stmt.run;
+		}
+		return stmt;
+	}) as typeof db.prepare;
+}
 fs.readFileSync = ((...args: Parameters<typeof read>) => {
 	if (args[0] === AUTH_FILE && fault === "unreadable") throw Object.assign(new Error("fixture unreadable auth"), { code: "EACCES" });
 	return read(...args);
 }) as typeof read;
+void createRequire;
 await import("../../src/server/keys.ts");
 if (mode === "inspect") {
 	const { piModels, piEngineForSpec } = await import("../../src/agent/models.ts");

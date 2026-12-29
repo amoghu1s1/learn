@@ -18,7 +18,7 @@ after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 const { modelCatalog, validateModelsSettings } = await import("../src/server/model-catalog.ts");
 const { initializeModelCatalog, refreshModelCatalog } = await import("../src/server/remote-model-catalog.ts");
 const { piEngineForSpec, piModels } = await import("../src/agent/models.ts");
-const { writeSettings, readSettings } = await import("../src/store/settings.ts");
+const { writeSettings, readSettings } = await import("../src/store/sqlite/index.ts");
 const row = {
 	id: "test-new-vision", name: "Test vision", api: "openai-responses", provider: "openai", baseUrl: "https://api.openai.com/v1",
 	input: ["text", "image"], reasoning: true, thinkingLevelMap: { minimal: null, high: "high" },

@@ -6,37 +6,21 @@
  * master. Pure types + protocol docs + tiny pure helpers. See docs/archive/vision.md.
  */
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
-import type { LhMessage, PracticeTargetAnnotation } from "../native-messages.ts";
+import type { LhMessage } from "../native-messages.ts";
 import type { Phase3 } from "../phases.ts";
 import type { PlanNodeStatus, PlanTree } from "./plan.ts";
 import type { EmissionStats } from "./graph.ts";
 
 // ─── Chat records (the session store's on-disk format) ───────────────────────
 
-/** A plugin-declared session kind's full id, "<pluginId>:<localId>"
- * (bare names are reserved for native kinds). */
-export type PluginSessionKindId = `${string}:${string}`;
-
 /** Session kind ID. A saved record that omits `kind` reads as `teach`,
  * without migration. Native `practice` uses the adaptive-practice agent
- * without teaching extraction or graph writes. A plugin kind declares its
- * teaching, practice, or free shape, prompts, and optional record. The suffix
- * of the ID does not determine its shape. */
-export type ChatKind = "teach" | "practice" | PluginSessionKindId;
-
-/** The declared lifecycle and record that a new plugin chat is bound to.
- * The owning session kind id is the chat's `kind`. */
-export interface ChatSessionKindBinding {
-	readonly shape: import("../plugins.ts").PluginSessionShape;
-	/** Absent only for a session kind that does not extract. */
-	readonly recordKindId?: string;
-	/** Selected lifecycle tools are opt-in in teaching and practice only. */
-	readonly lifecycle?: "selected";
-}
+ * without teaching extraction or graph writes. */
+export type ChatKind = "teach" | "practice";
 
 /** One persisted native session under data/chats/<id>.json. Messages retain
  * native agent history; transcript rendering groups them into a separate view.
- * Usage, images, plan state and side conversations are session-owned records. */
+ * Usage, images and plan state are session-owned records. */
 export interface ChatRecord {
 	id: string;
 	title: string;
@@ -59,27 +43,17 @@ export interface ChatRecord {
 	extractions?: ExtractionRunUsage[];
 	/** Per-chat model/thinking overrides for the conversation agents. */
 	settings?: ChatSettings;
-	/** Durable clarification threads. Each explanation and associated check
-	 * shares one thread. Every main request appends new raw exchanges across
-	 * all threads; already-recorded teacher history is never rewritten. */
-	sideChats?: SideChatThread[];
-	/** Schema version. Absence denotes version 1. Native writes stamp 2;
-	 * newly bound plugin chats stamp 3 and keep that stamp. Reads refuse
-	 * records stamped newer than this build. */
+	/** Schema version. Absence denotes version 1. Native writes stamp 2.
+	 * Reads refuse records stamped newer than this build. */
 	version?: number;
 }
 
-/** Internal chat-file record; the learning-data SDK exposes ChatRecord. */
-export interface SavedChatRecord extends ChatRecord {
-	/** Host-resolved once at plugin chat creation. */
-	readonly sessionKindBinding?: ChatSessionKindBinding;
-}
+/** Internal chat-file record; mirrors ChatRecord. */
+export type SavedChatRecord = ChatRecord;
 
 /** The current native write format (also the archival skill's read limit). */
 export const CURRENT_CHAT_VERSION = 2;
-/** The format for a chat created with an immutable plugin session binding. */
-export const BOUND_PLUGIN_CHAT_VERSION = 3;
-export const MAX_READABLE_CHAT_VERSION = BOUND_PLUGIN_CHAT_VERSION;
+export const MAX_READABLE_CHAT_VERSION = CURRENT_CHAT_VERSION;
 
 /** Per-session model and thinking choices for native conversation agents.
  * Each absent field falls back independently to the strong model slot; no
@@ -127,64 +101,6 @@ export interface ExtractionRunUsage {
 }
 
 // ─── Usage accounting (the money channel) ─────────────────────────────────────
-
-// ─── Side questions (inline clarification threads, 2026-11-02) ──────────────
-
-/** Where a side thread sits in the transcript: after one paragraph-level
- *  block (Streamdown's markdown block split) of one teacher prose part.
- *  Settled teacher prose never changes, so (partId, blockIndex) is stable. */
-export interface SideChatAnchor {
-	/** The native assistant message carrying the prose. */
-	messageId: string;
-	/** projectView's text-part identity (`<messageId>-t<n>`). */
-	partId: string;
-	/** 0-based block index inside that part's rendered markdown. */
-	blockIndex: number;
-	/** The block's markdown source when the thread was opened — the
-	 *  default quote, and the anchor's text if the record is ever re-split. */
-	blockText: string;
-}
-
-/** One message in a side thread. Plain text, never native pi history: the
- *  thread is replayed to the side model as user/assistant text turns. */
-export interface SideChatMessage {
-	id: string;
-	role: "user" | "assistant";
-	/** The learner's question, or the side answer (markdown). */
-	text: string;
-	/** user only: the passages the learner attached to this question. */
-	quotes?: string[];
-	/** Matching canonical Tutor quote links retain each passage's actual
-	 * native source and exact-text selector, independent of segment identity.
-	 * Legacy string-only quotes remain readable without a guessed target. */
-	quoteCitations?: string[];
-	/** ISO time the message was saved. */
-	at: string;
-	/** assistant only: provider-qualified model ("provider:id"). */
-	model?: string;
-	/** Idempotency identity of the ask/retry producing this reply. */
-	requestId?: string;
-	/** assistant only: the learner stopped the answer; `text` is partial. */
-	stopped?: boolean;
-	/** Delivery snapshot only: this reply was still generating at capture. */
-	pending?: boolean;
-	/** assistant only: the call failed; `text` is whatever arrived. */
-	error?: string;
-}
-
-/** One side thread per explanation and associated question, displayed in
- * the shared floating/docked companion rather than inline windows. */
-export interface SideChatThread {
-	id: string;
-	anchor: SideChatAnchor;
-	/** Saved open/closed state for this thread. */
-	open: boolean;
-	createdAt: string;
-	messages: SideChatMessage[];
-	/** Compatibility snapshot retained when reading records that use a one-shot
-	 * context cutoff. Current delivery uses immutable native update entries. */
-	contextSnapshot?: SideChatMessage[];
-}
 
 /** Persisted token accounting for one model call. Undefined means the
  * provider did not report that field; absence must not be interpreted as zero. */
@@ -392,9 +308,6 @@ export interface ArtifactPartProps {
 		 * arguments joined onto the conclude part by projectView — the
 		 * observability drawer's data. */
 		problemInput?: unknown;
-		/** Accepted pose target. Null means no trusted target and no legacy
-		 * display fallback. Only absence allows the pre-annotation fallback. */
-		practiceTarget?: Pick<PracticeTargetAnnotation, "recordKindId" | "target"> | null;
 		/** The view-seam join for conclude cards (owner round, 2026-10-05):
 		 *  the modelSolution committed at POSE time, folded onto the part by
 		 *  projectView — the reveal is never re-authored. */

@@ -7,14 +7,12 @@ import { Button } from "@/components/ui/button";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible, isShownOnPage, isPluginWidgetLocalKey } from "./plugin-input-focus";
+import { isInteractionScopeEligible, isShownOnPage } from "./input-focus";
 import { flashFocus } from "./arrival-flash";
 import { isFocusedThinSelectKey } from "./thin-select-keys";
-import { composingQuestionKey, pluginQuestionKeySuppressed } from "./plugin-question-keys";
+import { composingQuestionKey } from "./question-keys";
 import { rightPanelOrigin } from "./right-panel-state";
 import { claimHeldKey } from "./held-keys";
-import { usePlugins } from "./plugins";
-import { dispatchPluginActionShortcut } from "./plugin-shortcuts";
 import { PathInput, pathInputClassName } from "@/components/path-input";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { ToolContentResponse } from "@/components/ai-elements/message";
@@ -50,7 +48,7 @@ import {
 	isTypingSurface,
 	keyOrigin,
 } from "@/src/core";
-import type { PrepareBuiltinSubmission } from "./plugin-submission-adapters";
+import type { PrepareBuiltinSubmission } from "./submission-adapters";
 import { LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
 import type { ClipboardImageDraft } from "./clipboard-images";
 import { ConfidenceControl, QC_CONFIDENCE_ROW, QC_CONFIDENCE_LABEL, QC_CONFIDENCE_TRACK, QC_CONFIDENCE_VALUE } from "@/components/confidence-rail";
@@ -195,9 +193,6 @@ export interface QuestionDockProps {
 	/** Escape in a question field stops dictation (STT wave) — threaded
 	 *  from the page that owns the dictation hook. */
 	onEscape?: () => void;
-	/** The learner's current unsubmitted working (thinking, or the typed
-	 *  answer in text mode), kept current for the side thread's nudges. */
-	workingRef?: { current: string };
 	/** The keyboard machine (wave B) is armed only while the dock is
 	 *  expanded — the collapsed bar keeps its native Enter-to-expand. */
 	active?: boolean;
@@ -239,7 +234,6 @@ export function QuestionDock({
 	phase = "probe",
 	dictationClaim = true,
 	compactionRunning = false,
-	workingRef,
 	layoutRequest,
 	onLayout,
 }: QuestionDockProps) {
@@ -300,7 +294,6 @@ export function QuestionDock({
 					initialDraft={initialDraft}
 					onSaveDraft={onSaveDraft}
 					onEscape={onEscape}
-					workingRef={workingRef}
 					dictationClaim={dictationClaim}
 					compactionRunning={compactionRunning}
 					layoutRequest={layoutRequest}
@@ -398,13 +391,11 @@ function QuestionDockForm({
 	onEscape,
 	dictationClaim = true,
 	compactionRunning = false,
-	workingRef,
 	layoutRequest,
 	onLayout,
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
 	const controller = useOptionalInteractionLayers();
-	const { manager } = usePlugins();
 	const clipboard = useLearnerImageClipboard(Boolean(active && onPrepareSubmission), imageDraft);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const questionPartRef = useRef<HTMLDivElement>(null);
@@ -469,11 +460,6 @@ function QuestionDockForm({
 	const [thinking, setThinking] = useState(initialDraft?.thinking ?? "");
 	const [other, setOther] = useState(initialDraft?.other ?? "");
 	const [text, setText] = useState(initialDraft?.text ?? "");
-	// Mirrors the working out for the side thread (nudges respond to it).
-	useEffect(() => {
-		if (workingRef) workingRef.current = (qd.mode === "text" ? text : thinking).trim();
-	}, [workingRef, qd.mode, text, thinking]);
-	useEffect(() => () => { if (workingRef) workingRef.current = ""; }, [workingRef]);
 	/* Refs MIRROR the two dictation-target fields ("nothing gets lost"
 	 * round, owner 2026-10-01): the run's flush lands via setState, which
 	 * a closure waiting through `await finishDictation()` cannot observe
@@ -670,8 +656,6 @@ function QuestionDockForm({
 			// Tab is already default-prevented by provider capture; do not
 			// treat that as a claim. Eligibility, not focus alone, owns rows.
 			const t = e.target as HTMLElement | null;
-			// A side question keeps all its keys.
-			if (t?.closest?.('[data-testid="side-thread"]')) return;
 			// Digits reach a visible question from the side panel and floating
 			// plugin windows too; the other row keys stay where focus is.
 			const digit = /^[1-9]$/.test(e.key) && !(e.altKey || e.metaKey || e.ctrlKey);
@@ -694,7 +678,7 @@ function QuestionDockForm({
 			// The shortcut's own repeat can now target Other rather than a row.
 			// Consume it before the typing guard, without claiming ordinary editing.
 			if (e.repeat && otherFocusKey.current === key && t && otherInputRef.current?.contains(t)
-				&& !modded && !e.defaultPrevented && !pluginQuestionKeySuppressed(e) && !composingQuestionKey(e)) {
+				&& !modded && !e.defaultPrevented && !composingQuestionKey(e)) {
 				e.preventDefault();
 				return;
 			}
@@ -720,15 +704,13 @@ function QuestionDockForm({
 			// Keys from a typing surface keep their meaning (arrows move
 			// the caret, space types). A digit is kept only where it types
 			// or picks an option: checkboxes, radios and sliders ignore it.
-			if ((digit ? isTypingSurface(e) : typing) || modded || e.isComposing || isFocusedThinSelectKey(e, controller) || isPluginWidgetLocalKey(e)) return;
+			if ((digit ? isTypingSurface(e) : typing) || modded || e.isComposing || isFocusedThinSelectKey(e, controller)) return;
 			if (/^[1-9]$/.test(e.key)) {
 				// Number keys pick the row at that on-screen position; Enter still submits.
 				// Respect leaf claims and the shared IME fallback, just like global shortcuts.
-				if (e.defaultPrevented || pluginQuestionKeySuppressed(e) || composingQuestionKey(e)) return;
+				if (e.defaultPrevented || composingQuestionKey(e)) return;
 				const idx = Number(e.key) - 1;
 				if (idx >= rowCount) return;
-				// A focused plugin view's own action goes before the question.
-				if (dispatchPluginActionShortcut(e, manager, controller, { viewOnly: true })) return;
 				e.preventDefault();
 				// A held digit auto-repeats keydowns; each one would toggle the row again.
 				if (e.repeat) return;

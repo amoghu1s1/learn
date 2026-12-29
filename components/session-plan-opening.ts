@@ -1,12 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import type { PluginSurfaceTarget } from "@/src/core";
-import { findSurfaceBoundary } from "./plugin-surface-targets";
+import { findSurfaceBoundary, type SurfaceTarget } from "./surface-targets";
 
 export const NATIVE_PLAN_IDENTITY = ["native-plan"] as const;
 
 /** A Plan cover is live-only. Only a pinned Plan (with a real source in this
  * exact session) is admitted from layout memory. */
-export function useSessionPlanOpening(target: PluginSurfaceTarget | undefined, hasPlan: boolean, sourceReady: boolean) {
+export function useSessionPlanOpening(target: SurfaceTarget | undefined, hasPlan: boolean, sourceReady: boolean) {
 	const [opening, setOpening] = useState<{ target: typeof target; restored: boolean } | null>(null);
 	const current = opening?.target === target ? opening : null;
 	const docked = useRef(false);

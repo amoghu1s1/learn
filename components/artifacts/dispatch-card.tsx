@@ -20,7 +20,6 @@ const KIND_LABEL: Record<JobKind, string> = {
 	demo: "Demo agent",
 	visual: "Figure agent",
 	pdf: "PDF reader",
-	plugin: "Plugin worker",
 };
 
 export function showsToolDispatch(part: { state?: string }): boolean {
@@ -31,7 +30,7 @@ export function DispatchCard({ toolCallId, kind }: { toolCallId: string; kind: J
 	const jobs = useContext(JobsContext);
 	const saved = useContext(SavedDispatchReturnsContext).get(toolCallId);
 	const job = jobs.find((j) => j.toolCallId === toolCallId);
-	const label = kind === "plugin" ? job?.plugin?.label || job?.plugin?.toolName || KIND_LABEL.plugin : KIND_LABEL[kind];
+	const label = KIND_LABEL[kind];
 
 	if (saved?.kind === kind) return <DispatchStatusLine label={label} outcome={saved.outcome} />;
 	if (!job) return <DispatchStatusLine label={label} />;

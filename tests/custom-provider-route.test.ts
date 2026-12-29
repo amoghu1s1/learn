@@ -45,12 +45,13 @@ const CONNECTED = {
 	},
 };
 
+const { readSettings, writeSettings } = await import("../src/store/sqlite/index.ts");
 function seed(record: unknown): void {
-	fs.writeFileSync(SETTINGS_FILE, JSON.stringify(record, null, "\t"), "utf-8");
+	writeSettings(record);
 }
 
 function stored(): { customProvider?: CustomProviderSettings } {
-	return JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf-8"));
+	return (readSettings() ?? {}) as { customProvider?: CustomProviderSettings };
 }
 
 function answerWith(status: number, statusText: string, body?: unknown): void {

@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { flashFocus } from "./arrival-flash";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { isInteractionScopeEligible } from "./input-focus";
 
 /**
  * TAB CYCLES THE ACTIVE SURFACE'S TEXT FIELDS (owner, keyboard round

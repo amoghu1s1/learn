@@ -10,7 +10,7 @@ import { IS_MAC, isTextField } from "@/src/core";
 import { clearFocusFlash, flashFocus } from "./arrival-flash";
 import { closestThroughShadow, followShadowRoots, placeFocus } from "./focus-origin";
 import type { InteractionLayersController } from "./interaction-layers";
-import { isShownOnPage } from "./plugin-input-focus";
+import { isShownOnPage } from "./input-focus";
 
 export const PANEL = "[data-lh-panel]";
 export const FLOATING_WINDOW = "[data-lh-floating-window]";

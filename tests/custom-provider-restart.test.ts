@@ -9,10 +9,14 @@ import { CUSTOM_AUTH_BINDING } from "../src/core/custom-provider-auth.ts";
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "lh-custom-restart-"));
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 const base = "http://first.invalid/v1";
+import { openDatabase } from "../src/store/sqlite/db.ts";
 function profile() {
 	const home = fs.mkdtempSync(path.join(root, "case-"));
 	const id = "a".repeat(32);
-	fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ version: 1, appearance: { theme: "catppuccin-mocha" }, customProvider: { baseUrl: base, authMode: "apiKey", credentialBindingId: id, models: [{ id: "m" }] } }));
+	const settings = { version: 1, appearance: { theme: "catppuccin-mocha" }, customProvider: { baseUrl: base, authMode: "apiKey", credentialBindingId: id, models: [{ id: "m" }] } };
+	const db = openDatabase(path.join(home, "learnharness.db"));
+	db.prepare("INSERT INTO kv_documents (key, payload_json, updated_at) VALUES ('user_settings', ?, ?)").run(JSON.stringify(settings), new Date().toISOString());
+	db.close();
 	fs.writeFileSync(path.join(home, "auth.json"), JSON.stringify({ CUSTOM_OPENAI_API_KEY: "fixture-old-key", OTHER_PROVIDER_KEY: "untouched", future: { preserve: true }, [CUSTOM_AUTH_BINDING]: JSON.stringify({ version: 1, id, baseUrl: base, authMode: "apiKey", fileKeyBaseUrl: base }) }), { mode: 0o600 });
 	return home;
 }
@@ -77,5 +81,8 @@ test("malformed/unreadable private snapshots are never rewritten or used, unrela
 test("missing auth file initializes normally with explicit new key, preserving other settings", () => {
 	const home = profile(); fs.unlinkSync(path.join(home, "auth.json")); closed(home);
 	assert.equal(child(home, "mutate").data.status, 200); const live = child(home, "inspect").data; assert.equal(live.enabled, true); assert.equal(live.requests[0].authorization, "Bearer fixture-new-key");
-	assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, "settings.json"), "utf8")).appearance, { theme: "catppuccin-mocha" });
+	const db = openDatabase(path.join(home, "learnharness.db"));
+	const row = db.prepare("SELECT payload_json FROM kv_documents WHERE key = 'user_settings'").get() as { payload_json: string };
+	db.close();
+	assert.deepEqual(JSON.parse(row.payload_json).appearance, { theme: "catppuccin-mocha" });
 });

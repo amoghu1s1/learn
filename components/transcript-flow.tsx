@@ -1,7 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { TranscriptRule } from "./transcript-entry";
 import type { DockOnlyTranscriptAction } from "./transcript-entry-actions";
-import { TranscriptRowActions, type TranscriptEntryDescriptor, type TranscriptPluginActionScope } from "./transcript-plugin-entry-actions";
 
 export type TranscriptEntryKind = "prose" | "work" | "block" | "learner" | "cut" | "attached" | "transient" | "anchor";
 
@@ -19,7 +18,6 @@ export interface TranscriptEntry {
 	provisional?: boolean;
 	/** Reserve a stable wrapper even before an action is available. */
 	rail?: boolean;
-	descriptor?: TranscriptEntryDescriptor;
 	/** Session Structure's exact row destination, independent of plugin actions. */
 	overviewId?: string;
 	actions?: ReactNode;
@@ -39,7 +37,7 @@ export interface TranscriptGroup {
  * message containers. A named cut supplies its own whole seam. Plain rules
  * end one run of tutor prose before the next kind of entry, never going into
  * tutor prose. Temporary working cues get space without committing a rule. */
-export function renderTranscriptFlow(groups: readonly TranscriptGroup[], pluginActions?: TranscriptPluginActionScope) {
+export function renderTranscriptFlow(groups: readonly TranscriptGroup[]) {
 	// Look through temporary traces to find what can commit a seam. A live
 	// plan trace ahead of a lasting sibling belongs *below* that prose rule;
 	// dropping the trace on its ACK must not pull the rule out of position.
@@ -53,7 +51,7 @@ export function renderTranscriptFlow(groups: readonly TranscriptGroup[], pluginA
 	return groups.map(({ key: groupKey, entries, actionRail, wrap }) => {
 		let visible = false;
 		const nodes: ReactNode[] = [];
-		for (const { key, kind, node, provisional, rail, descriptor, overviewId, actions, dockOnlyAction } of entries) {
+		for (const { key, kind, node, provisional, rail, overviewId, actions, dockOnlyAction } of entries) {
 			let space: ReactNode;
 			const dockNeighbor = isVisibleKind(kind) ? precedingDockAction : undefined;
 			if (kind === "attached" || isVisibleKind(kind)) precedingDockAction = dockOnlyAction;
@@ -76,7 +74,7 @@ export function renderTranscriptFlow(groups: readonly TranscriptGroup[], pluginA
 			// Keep the row mounted as its rule or actions change.
 			const body = rail || (actionRail && (kind === "prose" || kind === "block"))
 				? <div className="lh-transcript-action-entry" data-session-overview-entry={overviewId} tabIndex={-1}>{node}
-					{(actions || (pluginActions && descriptor)) && <TranscriptRowActions scope={pluginActions} {...descriptor} native={actions} dockNeighbor={dockNeighbor} />}
+					{actions && <div data-testid="transcript-row-actions" className="contents">{actions}</div>}
 				</div>
 				: node;
 			nodes.push(<Fragment key={`row:${key}`}>{space}{body}</Fragment>);

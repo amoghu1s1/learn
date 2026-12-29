@@ -1,5 +1,7 @@
 import * as fs from "node:fs";
-import { LEDGER_FILES, POSITIONS_FILE } from "../../config.ts";
+import * as path from "node:path";
+import { LEDGER_FILES, PATHS, POSITIONS_FILE } from "../../config.ts";
+import { getDb } from "../store/sqlite/index.ts";
 import type { GraphSnapshot } from "../core/contracts.ts";
 import type { GraphCostSummary } from "../core/cost-summary.ts";
 import { graphCostSummary } from "../core/cost-summary.ts";
@@ -55,8 +57,11 @@ export function graphCosts(): GraphCostSummary {
  *  carries it; the DELETE response returns it) to know clusters/layout
  *  must refetch — the "graph changed underneath me" signal. */
 export function graphRevision(): number {
+	const dbPath = path.join(/* turbopackIgnore: true */ PATHS.data, "learnharness.db");
 	let revision = 0;
 	for (const file of [
+		dbPath,
+		`${dbPath}-wal`,
 		LEDGER_FILES.nodes,
 		LEDGER_FILES.chains,
 		LEDGER_FILES.sessions,
@@ -67,6 +72,20 @@ export function graphRevision(): number {
 			revision = Math.max(revision, fs.statSync(file).mtimeMs);
 		} catch {
 			/* absent — nothing has ever written it */
+		}
+	}
+	if (revision === 0) {
+		try {
+			const row = getDb()
+				.prepare(
+					"SELECT (SELECT COUNT(*) FROM graph_nodes) + (SELECT COUNT(*) FROM graph_chains) + " +
+						"(SELECT COUNT(*) FROM graph_checkpoints) + (SELECT COUNT(*) FROM graph_coverage) + " +
+						"(SELECT COUNT(*) FROM notes_sources) + (SELECT COUNT(*) FROM graph_positions) AS n",
+				)
+				.get() as { n: number } | undefined;
+			if (row && row.n > 0) revision = row.n;
+		} catch {
+			/* ignore when DB is unavailable */
 		}
 	}
 	return revision;

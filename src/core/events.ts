@@ -33,9 +33,6 @@ export interface ServerEvents {
 	 * true, the server gates model interaction and the client disables related
 	 * composer/dock submission. This is live state, not a persisted marker. */
 	"compaction-changed": { chatId: string; running: boolean };
-	/** A side conversation changed. Notify-then-fetch: open views refetch
-	 *  GET /api/chats/:id/side-chats. Closing never deletes it. */
-	"side-chats-changed": { chatId: string };
 	/** Plugin availability/lifecycle changed; refetch installed packages.
 	 * Explicit false fences community execution before any refetch. */
 	"plugins-changed": { communityEnabled?: boolean };
@@ -58,7 +55,6 @@ export const SERVER_EVENT_TYPES = [
 	"subscriptions-changed",
 	"record-changed",
 	"compaction-changed",
-	"side-chats-changed",
 	"plugins-changed",
 	"plugin-message",
 ] as const satisfies readonly ServerEventType[];

@@ -240,8 +240,8 @@ describe("live policy and all learner-source surfaces", () => {
 		assert.equal((await readTool.execute!("x", { path: path.join(a, "image.png") })).content[1]?.type, "image");
 	});
 	it("queued PDF/annotation starts use fresh permissions, preserving raw inputs and replay IDs", async () => {
-		const { chatStore } = await import("../src/store/chats.ts");
-		const { jobStore } = await import("../src/store/jobs.ts");
+		const { chatStore } = await import("../src/store/sqlite/index.ts");
+		const { jobStore } = await import("../src/store/sqlite/index.ts");
 		const { jobTools } = await import("../src/agent/tools/jobs.ts");
 		const { createJobRunner } = await import("../src/agent/subagents/runner.ts");
 		const faux = createFauxCore({ tokenSize: { min: 64, max: 64 } });

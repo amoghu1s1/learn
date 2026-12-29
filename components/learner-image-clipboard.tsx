@@ -3,9 +3,9 @@
 import { useLayoutEffect, useReducer, useState } from "react";
 import { XIcon } from "lucide-react";
 import { claimClipboardImages, ClipboardImageDraft, type ClipboardImage } from "./clipboard-images";
-import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
+import type { CaptureClipboardSubmission } from "./submission-adapters";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { isInteractionScopeEligible } from "./input-focus";
 import { useSessionMermaid } from "./session-overlay";
 
 /** Native field owners choose the draft lifetime; the hook only binds the

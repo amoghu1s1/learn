@@ -34,9 +34,7 @@
 
 import type { AssistantMessage, ImageContent, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { LhMarkerMessage, LhMessage } from "./native-messages.ts";
-import { nativePoseBlocked, PRACTICE_CONCLUDE_TOOL, problemInputForConclude, SEND_TO_USER_TOOL, sendToUserText, pluginQuestionResultMatches, selectedPracticeHistoryOf, isSelectedPracticeSubmission, type PracticeTargetAnnotation } from "./native-messages.ts";
-import { omitLegacyPluginAnswerConfidence, readPluginQuestionMessageAnnotation, readPluginQuestionCancellation, type PluginQuestionAnnotationRead } from "./plugin-questions.ts";
-import { pluginProblemForCall, type PluginProblemSnapshot } from "./plugin-problems.ts";
+import { nativePoseBlocked, PRACTICE_CONCLUDE_TOOL, problemInputForConclude, SEND_TO_USER_TOOL, sendToUserText } from "./native-messages.ts";
 import { activeCompactionOf, type CompactionDetails } from "./compaction.ts";
 import { QUESTION_TOOLS } from "./pending.ts";
 import type { SubagentArtifactData, SubagentResultMeta } from "./contracts/jobs.ts";
@@ -56,19 +54,11 @@ export interface LhViewPart extends Record<string, unknown> {
 	/** Native location, retained across display grouping (client-only). */
 	sourceMessageId?: string;
 	sourceContentIndex?: number;
-	/** Must be selected before any generic tool renderer; never a raw trace. */
-	pluginQuestion?: Exclude<PluginQuestionAnnotationRead, { status: "absent" }>;
-	pluginProblem?: PluginProblemSnapshot;
-	selectedProblem?: true;
-	pluginConclusion?: { readonly statement: string; readonly resultMessageIndex: number };
-	/** Conclude display only: the accepted pose target, separate from raw input.
-	 * Null means no trusted target and no legacy display fallback. */
-	practiceTarget?: Pick<PracticeTargetAnnotation, "recordKindId" | "target"> | null;
 	input?: unknown;
 	output?: unknown;
 	rawInput?: unknown;
 	errorText?: string;
-	/** Native result retained for public plugin renderers and readable fallbacks. */
+	/** Native result retained for readable fallbacks. */
 	result?: Pick<ToolResultMessage, "content" | "details" | "isError">;
 	data?: unknown;
 }
@@ -113,15 +103,6 @@ function textPart(text: string): LhViewPart {
 
 /** The result a tool part should show, from a native toolResult. */
 function applyResult(part: LhViewPart, result: ToolResultMessage): void {
-	if (part.pluginQuestion) {
-		// Authored payload/error prose must never escape through generic trace.
-		if (result.isError) { part.state = "output-error"; return; }
-		part.state = "output-available";
-		// The caller matched the result to this occurrence. Keep every other raw
-		// detail (including cancellations) intact in the transcript projection.
-		part.output = part.pluginQuestion.status === "posed" ? omitLegacyPluginAnswerConfidence(result.details) : result.details;
-		return;
-	}
 	part.result = { content: result.content, details: result.details, isError: result.isError };
 	if (result.isError) {
 		part.state = "output-error";
@@ -147,9 +128,8 @@ function lastSuccessfulPlanInit(parts: LhViewPart[]): number {
 
 /** Project the native record (+ live turn working list) into the client's
  *  view messages. Pure: the same input always projects to the same list. */
-export function projectView(messages: readonly LhMessage[], live?: LiveTurnState, pluginRecordBoundPractice = false): LhViewMessage[] {
+export function projectView(messages: readonly LhMessage[], live?: LiveTurnState): LhViewMessage[] {
 	const out: LhViewMessage[] = [];
-	const practice = selectedPracticeHistoryOf(messages);
 	// Output calls become text rather than tool parts, so read settled
 	// failures up front: a failed call must retain the normal error path.
 	const outputErrors = new Map<string, ToolResultMessage>();
@@ -175,12 +155,7 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 			for (let p = parts.length - 1; p >= 0; p--) {
 				const part = parts[p]!;
 				if (!part.type.startsWith("tool-") || part.toolCallId !== result.toolCallId) continue;
-				if (part.pluginQuestion) {
-					const occurrence = { messageId: part.sourceMessageId!, contentIndex: part.sourceContentIndex!, toolCallId: part.toolCallId!, toolName: part.type.slice(5) };
-					if (pluginQuestionResultMatches(result, occurrence, part.pluginQuestion) || (result.isError && part.pluginQuestion.status !== "posed")) return part;
-					continue;
-				}
-				if (!result.lhQuestionOccurrence && !readPluginQuestionCancellation(result.details)) return part;
+				return part;
 			}
 		}
 		return undefined;
@@ -222,20 +197,6 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 		}
 
 		if (role === "custom") {
-			if (m.role === "custom" && m.customType === "selected-practice-dismissed") {
-				if (practice?.dismissals.has(mi)) out.push(sourced({ id: m.id, role: "assistant", parts: [sourced({ type: "data-selected-practice-dismissed", text: "Problem dismissed." }, m, mi)] }, m, mi));
-				continue;
-			}
-			if (isSelectedPracticeSubmission(m, practice)) {
-				const accepted = practice?.admittedAttempts.get(mi);
-				const part: LhViewPart = { type: "data-selected-plugin-problem-submission", id: `ps_${m.id}` };
-				if (accepted) {
-					const { submission, thinking, images } = accepted.data;
-					part.data = { submission, thinking, ...(images ? { images } : {}) };
-				}
-				out.push(sourced({ id: m.id, role: "user", parts: [sourced(part, m, mi)] }, m, mi));
-				continue;
-			}
 			const before = out.length;
 			projectMarker(m as LhMarkerMessage, mi, out);
 			if (out.length > before) sourced(out[before]!, m, mi);
@@ -244,9 +205,8 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 
 		if (role === "toolResult") {
 			const result = m as LhMessage & ToolResultMessage;
-			if (result.lhPracticePose || result.lhPracticeClose) continue;
 			const part = findToolPart(result);
-			if (part && !part.selectedProblem && !part.pluginConclusion && part.type !== "tool-selected-practice-unavailable") applyResultTo(part, result);
+			if (part) applyResultTo(part, result);
 			continue;
 		}
 
@@ -278,29 +238,8 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 					if (!streamingMessage && block.thinking.trim().length === 0) continue;
 					reasoning.push(sourced({ type: "reasoning", id: `${m.id}-r${reasoningN++}`, text: block.thinking, state: "done" }, m, mi, contentIndex));
 				} else if (block.type === "toolCall") {
-					const annotation = readPluginQuestionMessageAnnotation(m, contentIndex);
-					if (annotation.status !== "absent") {
-						// Source position, not reasoning-partitioned/grouped view index.
-						rest.push(sourced({ type: `tool-${block.name}`, toolCallId: block.id,
-							sourceMessageId: m.id, sourceContentIndex: contentIndex, pluginQuestion: annotation,
-							state: nativePoseBlocked(m, messages.slice(mi + 1)) ? "output-error" : annotation.status === "posed" ? "input-available" : streamingMessage ? "input-streaming" : "output-error" }, m, mi, contentIndex));
-						continue;
-					}
-					const savedPose = practice?.poses.get(mi)?.get(contentIndex);
-					const savedClose = practice?.accepted.find(candidate => candidate.resultMessageIndex > mi && candidate.close.occurrence.messageId === m.id &&
-						candidate.close.occurrence.contentIndex === contentIndex && candidate.close.occurrence.toolCallId === block.id && candidate.close.occurrence.toolName === block.name);
-					if (savedPose || savedClose || (Array.isArray(m.lhPracticePoseAttempts) && m.lhPracticePoseAttempts.includes(contentIndex)) ||
-						(Array.isArray(m.lhPracticeCloseAttempts) && m.lhPracticeCloseAttempts.includes(contentIndex))) {
-						const part: LhViewPart = savedPose ? { type: "tool-selected-practice-pose", selectedProblem: true, input: { statement: savedPose.snapshot.input.statement } }
-							: savedClose ? { type: "tool-selected-practice-close", pluginConclusion: { statement: savedClose.close.input.statement, resultMessageIndex: savedClose.resultMessageIndex } }
-							: { type: "tool-selected-practice-unavailable", state: streamingMessage ? "input-streaming" : "output-error" };
-						rest.push(sourced({ ...part, toolCallId: block.id }, m, mi, contentIndex));
-						continue;
-					}
 					const part = sourced(toolPartOf(block, live, streamingMessage), m, mi, contentIndex);
-					const pluginProblem = pluginProblemForCall(messages, { messageId: m.id, contentIndex, toolCallId: block.id, toolName: block.name });
-					if (pluginProblem?.protocolVersion === 1) { part.pluginProblem = pluginProblem; part.input = pluginProblem.input; }
-					if ((QUESTION_TOOLS as readonly string[]).includes(block.name)) {
+					if ((QUESTION_TOOLS as readonly string[]).includes(block.name) || block.name === "coding_question") {
 						part.sourceMessageId = m.id;
 						part.sourceContentIndex = contentIndex;
 					}
@@ -322,19 +261,11 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 						// ordinary prose, including while its arguments stream.
 						continue;
 					}
-					// The solution and accepted target come from the same saved pose.
+					// The solution comes from the same saved pose.
 					if (block.name === PRACTICE_CONCLUDE_TOOL) {
 						const pose = problemInputForConclude(messages, { messageId: m.id, contentIndex, toolCallId: block.id, toolName: block.name });
-						const { practiceTarget, ...problemInput } = pose ?? {};
 						part.reveal = typeof pose?.modelSolution === "string" ? pose.modelSolution : undefined;
-						part.problemInput = pose ? problemInput : undefined;
-						if (practiceTarget) {
-							const { recordKindId, target } = practiceTarget;
-							part.practiceTarget = target === undefined ? { recordKindId } : { recordKindId, target };
-						} else if (practiceTarget === null || (pose && pluginRecordBoundPractice)) {
-							// An unstamped plugin-record pose is observable, not an accepted target.
-							part.practiceTarget = null;
-						}
+						part.problemInput = pose ?? undefined;
 					}
 					rest.push(part);
 				}
@@ -437,7 +368,7 @@ function applyResultTo(part: LhViewPart | undefined, result: ToolResultMessage):
 		// AnsweredCard a null and crash the render (the live crash, 2026-09-26).
 		const tool = part.type.startsWith("tool-") ? part.type.slice("tool-".length) : part.type;
 		const isQuestion = isPlaceholderResultTool(tool);
-		if (!result.isError && ((isQuestion && result.details == null) || part.pluginProblem)) {
+		if (!result.isError && isQuestion && result.details == null) {
 			// The placeholder fork (fork 2) stands: the clean pose/ask ack carries
 			// no card data — NEVER output-available. But the call IS settled
 			// (the practice bug, 2026-10-05: this early-return left the part on
@@ -506,10 +437,6 @@ function projectMarker(marker: LhMarkerMessage, messageIndex: number, out: LhVie
 				metadata: { subagentResult: meta },
 				parts: [textPart(marker.content), { type: "data-subagent-aborted", id: `sa_${marker.id}`, data: meta }],
 			});
-			return;
-		}
-		case "plugin-problem-submission": {
-			out.push({ id: marker.id, role: "user", parts: [{ type: "data-plugin-problem-submission", id: `ps_${marker.id}`, data: marker.details }] });
 			return;
 		}
 		case "practice-thinking": {

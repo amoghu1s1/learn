@@ -7,28 +7,17 @@
  * of "ai" (safe everywhere: server, client, tests). See docs/archive/vision.md.
  */
 import type { CallUsage } from "./chat.ts";
-import type { PluginBackgroundResult } from "../plugin-workers.ts";
 import type { LhMessage, LhMarkerMessage } from "../native-messages.ts";
 import { newHandoffMessage } from "../native-messages.ts";
 
 // ─── Async sub-agent jobs (docs/archive/vision.md §2.5; docs/archive/plan.md Wave 0 protocol) ────────────
 
 export type BuiltinJobKind = "research" | "demo" | "visual" | "pdf";
-export type JobKind = BuiltinJobKind | "plugin";
+export type JobKind = BuiltinJobKind;
 export function isBuiltinJobKind(kind: JobKind): kind is BuiltinJobKind {
-	return kind !== "plugin";
+	return true;
 }
-/** Host-owned durable linkage. Never contains filesystem paths. */
-export interface PluginJobMetadata {
-	pluginId: string;
-	toolName: string;
-	workerId: string;
-	requestId: string;
-	taskId?: string;
-	input?: unknown;
-	label?: string;
-}
-export type JobResult = ResearchResult | DemoResult | VisualResult | PdfResult | PluginBackgroundResult;
+export type JobResult = ResearchResult | DemoResult | VisualResult | PdfResult;
 export type JobStatus = "running" | "done" | "error";
 
 export interface JobRecord {
@@ -57,13 +46,10 @@ export interface JobRecord {
 	 * inferred at read time (core/prices.ts). Absent on pre-2026-09 jobs and
 	 * until the runner's capture lands — renderers show "—", never zero. */
 	usage?: JobUsage;
-	plugin?: PluginJobMetadata;
 }
 
 /** Just the fields the transcript needs to render a dispatch card. */
-export type DispatchJobStatus = Pick<JobRecord, "id" | "kind" | "toolCallId" | "status" | "activity" | "createdAt" | "error"> & {
-	plugin?: Pick<PluginJobMetadata, "label" | "toolName">;
-};
+export type DispatchJobStatus = Pick<JobRecord, "id" | "kind" | "toolCallId" | "status" | "activity" | "createdAt" | "error">;
 
 /** Accumulated model usage for one worker run: token totals plus a call
  * count, with optional per-call accounting. As with CallUsage, a token field
@@ -361,7 +347,6 @@ export function isSubagentFailure(
 	kind: JobKind,
 	result: JobResult,
 ): boolean {
-	if (kind === "plugin") return (result as PluginBackgroundResult).outcome.status !== "succeeded";
 	if (kind === "research") {
 		const r = result as ResearchResult;
 		return r.sources.length === 0 && /^Research failed:/i.test(r.brief);
@@ -380,7 +365,6 @@ export function isSubagentFailure(
 
 /** The model-facing text of a steer: what the result IS, what to do with it. */
 function steerText(kind: JobKind, result: JobResult): string {
-	if (kind === "plugin") return (result as PluginBackgroundResult).text;
 	if (isSubagentFailure(kind, result)) {
 		if (kind === "research")
 			return `${(result as ResearchResult).brief}\n\nContinue with what you can establish and flag the uncertainty to the learner.`;
@@ -468,7 +452,6 @@ export function buildJobFailureSteer(
 /** What the teacher reads: one line telling it the result is not coming,
  * how to acknowledge, and that re-dispatching is allowed. */
 function abortText(kind: JobKind): string {
-	if (kind === "plugin") return "The learner aborted the background job before computation completed. Acknowledge it briefly and continue without waiting for a result.";
 	if (kind === "research")
 		return "Research aborted — the learner aborted the research job, so no brief is coming. Acknowledge it in one line and continue teaching without it (or offer to re-dispatch it).";
 	if (kind === "demo")

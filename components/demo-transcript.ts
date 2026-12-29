@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { LhMessage, LhViewMessage, PluginSurfaceTarget } from "@/src/core";
-import { findSurfaceBoundary } from "./plugin-surface-targets";
+import type { LhMessage, LhViewMessage } from "@/src/core";
+import { findSurfaceBoundary, type SurfaceTarget } from "./surface-targets";
 import type { PanelIntent } from "./right-panel-layout";
 import { isPlayableDemoSteer } from "./transcript-entry-identity";
 
@@ -10,7 +10,7 @@ const noSavedDemos = () => noIntents;
 
 /** Remembered tabs resolve against the saved record only. Neither a
  * provisional demo nor an inline replay anchor is a restoration source. */
-export function useRestoredDemoPanels(canonical: readonly LhMessage[], native: readonly LhMessage[], mayPrune: boolean, target?: PluginSurfaceTarget) {
+export function useRestoredDemoPanels(canonical: readonly LhMessage[], native: readonly LhMessage[], mayPrune: boolean, target?: SurfaceTarget) {
 	const boundary = findSurfaceBoundary(target);
 	const panel = boundary?.rightPanel;
 	const intents = useSyncExternalStore(panel?.subscribe ?? noSubscribe,
@@ -38,9 +38,9 @@ interface DemoTranscriptRow {
 
 /** A short-lived render anchor for running demos only. The session's projected
  * transcript (including what plugins see) never includes these anchors. */
-export function useDemoTranscriptRows(messages: readonly LhViewMessage[], replayDemoIds: readonly string[], target?: PluginSurfaceTarget) {
+export function useDemoTranscriptRows(messages: readonly LhViewMessage[], replayDemoIds: readonly string[], target?: SurfaceTarget) {
 	const previous = useRef<{ target: typeof target; messages: readonly LhViewMessage[] } | null>(null);
-	const [open, setOpen] = useState<ReadonlyMap<string, PluginSurfaceTarget>>(() => new Map());
+	const [open, setOpen] = useState<ReadonlyMap<string, SurfaceTarget>>(() => new Map());
 	const reportDemoOpen = useCallback((id: string, running: boolean) => {
 		if (!target) return;
 		setOpen(old => {

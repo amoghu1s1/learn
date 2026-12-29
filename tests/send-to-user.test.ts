@@ -48,8 +48,8 @@ const { runSubagent } = await import("../src/agent/subagents/pi-run.ts");
 const { persistTurn } = await import("../src/server/turn-service.ts");
 const { runPiTurn } = await import("../src/server/pi/ui-stream.ts");
 const { SessionModel } = await import("../components/session-core.ts");
-const { chatStore } = await import("../src/store/chats.ts");
-const { jobStore } = await import("../src/store/jobs.ts");
+const { chatStore } = await import("../src/store/sqlite/index.ts");
+const { jobStore } = await import("../src/store/sqlite/index.ts");
 
 function scripted(provider: string, id: string, steps: FauxResponseStep[] = []) {
 	const faux = createFauxCore({ provider, models: [{ id }] });
@@ -90,10 +90,6 @@ describe("send_to_user model gate", () => {
 		["openrouter", "anthropic/claude-sonnet-5.5", true],
 		["amazon-bedrock", "us.anthropic.claude-opus-5-5-v1:0", true],
 		["fixture", "CLAUDE-fixture", true],
-		["claude-code", "opus", true],
-		["claude-code", "sonnet", true],
-		["claude-code", "haiku", true],
-		["claude-code", "fable", true],
 		["openrouter", "z-ai/glm-5.3-flash", false],
 		["openai", "gpt-4o-mini", false],
 		["anthropic", "opaque-alias", false],
@@ -413,7 +409,6 @@ describe("narration guard native flow (offline)", () => {
 		["anthropic", "claude-sonnet-5-5"],
 		["openrouter", "anthropic/claude-sonnet-5.5"],
 		["amazon-bedrock", "us.anthropic.claude-sonnet-5-5-v1:0"],
-		["claude-code", "sonnet"],
 	] as const) {
 		it(`${provider}: rejects undelivered narration, retries, persists errors, then stops on the delivered question`, async () => {
 			const lesson = "**Synthetic delivered lesson:** two pairs make four.";

@@ -2,7 +2,8 @@
   "compilerOptions": {
     "target": "ES2022",
     "lib": [
-      "ES2023",
+      "ES2024",
+      "ESNext.Array",
       "dom",
       "dom.iterable"
     ],

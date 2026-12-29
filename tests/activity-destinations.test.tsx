@@ -19,8 +19,8 @@ writeFileSync(process.env.LH_AUTH_FILE, "{}");
 after(() => rmSync(directory, { recursive: true, force: true }));
 
 const { GET } = await import("../app/api/activity/route.ts");
-const { chatStore } = await import("../src/store/chats.ts");
-const { jobStore } = await import("../src/store/jobs.ts");
+const { chatStore } = await import("../src/store/sqlite/index.ts");
+const { jobStore } = await import("../src/store/sqlite/index.ts");
 const { ActivitySection } = await import("../components/activity-dock.tsx");
 
 test("activity route and expanded dock link only existing sessions", async () => {

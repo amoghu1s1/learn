@@ -2,7 +2,7 @@
 
 import { mouseFocusedControl } from "../enter-submits";
 import { OverlayScrollArea } from "@/components/overlay-scroll";
-import { composingQuestionKey } from "@/components/plugin-question-keys";
+import { composingQuestionKey } from "@/components/question-keys";
 import { TranscriptChevron, TranscriptSummary } from "@/components/transcript-entry";
 import { useMemo, useState, type KeyboardEvent } from "react";
 import type { ArtifactPartProps, LhViewPart } from "@/src/core";

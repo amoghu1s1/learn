@@ -1,5 +1,5 @@
 import { antigravityEnabled, refreshAntigravityCatalog } from "./antigravity-config.ts";
-import { subscriptionRequestOrigin } from "./web-subscription-http.ts";
+import { subscriptionRequestOrigin } from "./desktop-access.ts";
 
 /** Explicit Settings check: bypass cached installation and model metadata. */
 export async function antigravityInstallationStatus(force = true) {

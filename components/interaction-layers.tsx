@@ -6,8 +6,8 @@ import {
 } from "react";
 
 import { closestThroughShadow, containsThroughShadow, parentThroughShadow } from "./focus-origin";
-import { capturePluginQuestionKey, composingQuestionKey, pluginQuestionKeySuppressed } from "./plugin-question-keys";
-import { claimEditorTab, claimToolbarTab } from "./plugin-editor-tab";
+import { composingQuestionKey } from "./question-keys";
+import { claimToolbarTab } from "./toolbar-tab";
 
 export type LayerKind = "modal" | "popup" | "view";
 export type CloseReason = "escape" | "backdrop" | "outside" | "return-to" | "action" | "dismiss";
@@ -441,15 +441,14 @@ export function createInteractionLayers() {
 			// Observe original ownership for action shortcuts too: a leaf closing
 			// a foreground must not expose the background to the same key.
 			snapshotEscape(event);
-			if (event.key !== "Tab") { capturePluginQuestionKey(event); return; }
+			if (event.key !== "Tab") return;
 			try {
 				// One gate before any host Tab action, including capture and
 				// delegated handlers. A claim consumes this physical keydown.
-				if (!event.ctrlKey && !event.metaKey && !event.altKey && !composingQuestionKey(event) && (claimEditorTab(event) || claimToolbarTab(event))) {
+				if (!event.ctrlKey && !event.metaKey && !event.altKey && !composingQuestionKey(event) && claimToolbarTab(event)) {
 					event.stopImmediatePropagation();
 					return;
 				}
-				capturePluginQuestionKey(event);
 			} finally {
 				// Never rely on the event bubbling to cancel native traversal.
 				event.preventDefault();
@@ -469,7 +468,7 @@ export function createInteractionLayers() {
 			const snapshot = snapshotEscape(event);
 			if (snapshot.dispatched) return null;
 			snapshot.dispatched = true;
-			if (event.defaultPrevented || snapshot.claimed || pluginQuestionKeySuppressed(event)) return null;
+			if (event.defaultPrevented || snapshot.claimed) return null;
 			if (!snapshot.owner) return null;
 			snapshot.claimed = true;
 			event.preventDefault();

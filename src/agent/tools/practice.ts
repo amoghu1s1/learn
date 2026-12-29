@@ -26,12 +26,10 @@ import { jobTools, type JobToolContext } from "./jobs.ts";
 import { proberGraphTools, type GraphToolContext } from "./graph.ts";
 import { createShowImageTool } from "./show-image.ts";
 import type { ChatStore } from "../../core/ports.ts";
-import { activeProblemOf, activeProblemOccurrenceOf } from "../../core/native-messages.ts";
-import type { SelectedPracticePoseAck } from "../../core/plugin-practice.ts";
+import { activeProblemOf } from "../../core/native-messages.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
-import { omitEmptyPracticeTarget, type PracticeTargetLedger } from "../practice-targets.ts";
 
 
 /** The record-reading context the gates need (the plan-tools idiom). */
@@ -63,8 +61,6 @@ export interface PracticeToolContext {
  *  this closure — the intra-turn truth the record cannot hold yet. */
 export interface PracticeGate {
 	problemActive: boolean;
-	/** A selected pose stops the turn. Until saved it has no closable occurrence. */
-	selected?: SelectedPracticePoseAck | true;
 }
 
 /** Seed the turn's gate from the record (result-aware activeProblemOf —
@@ -72,8 +68,7 @@ export interface PracticeGate {
 export function createPracticeGate(ctx: PracticeToolContext): PracticeGate {
 	const record = ctx.chatStore.getChat(ctx.chatId);
 	const active = record ? activeProblemOf(record.messages) : null;
-	const occurrence = active?.pluginProblem?.protocolVersion === 2 && record ? activeProblemOccurrenceOf(record.messages) : null;
-	return { problemActive: active !== null, ...(occurrence && active?.pluginProblem?.protocolVersion === 2 ? { selected: { occurrence, snapshot: active.pluginProblem } } : {}) };
+	return { problemActive: active !== null };
 }
 
 // ─── problem: the pose ───────────────────────────────────────────────────────
@@ -85,9 +80,7 @@ export type ProblemInput = Static<typeof problemInputObject>;
 export function problemTool(
 	gate: PracticeGate,
 	graphNodes?: PracticeToolContext["graphNodes"],
-	targets?: PracticeTargetLedger,
 ): AgentTool<typeof problemInputObject> {
-	const resolver = targets?.usesGraph ? undefined : targets;
 	return {
 		name: "problem",
 		label: "problem",
@@ -96,11 +89,10 @@ export function problemTool(
 			"traces and answer commits arrive back as labeled messages. The modelSolution rides this call's " +
 			"arguments and stays hidden from the learner until you conclude (conclude shows it verbatim — the " +
 			"reveal needs no new field). Only one problem may be active — conclude it before posing the next.",
-		parameters: resolver ? practiceTargetParameters(problemInputObject, resolver.source.capability?.description) : problemInputObject,
+		parameters: problemInputObject,
 		executionMode: "sequential",
 		prepareArguments: (args: unknown) => {
 			const healed = healEncodedArguments(args, problemInputObject);
-			if (resolver) return omitEmptyPracticeTarget(healed) as ProblemInput;
 			// TARGET NORMALIZATION (owner round 9): names silently become ids —
 			// the RECORD carries canonical ids (the mastery trace groups on
 			// them); unresolvable strings pass through for execute to reject.
@@ -124,23 +116,10 @@ export function problemTool(
 			if (normalized.every((t, i) => t === target[i])) return healed as never;
 			return { ...(healed as Record<string, unknown>), target: normalized } as never;
 		},
-		execute: async (_toolCallId, input, signal) => {
-			if (!resolver) {
-				const admission = admitPracticeProblem(gate, input, graphNodes);
-				if ("error" in admission) return admission.error;
-				const result = problemResult();
-				targets?.acknowledgeGraph(input, "problem", result, admission.graphTarget);
-				return result;
-			}
-			if (gate.problemActive) return activePracticeProblemError("problem");
-			const resolved = resolver.admit(input, "problem", signal);
-			if ("problems" in resolved) return invalidInputResult("problem", resolved.problems);
-			const result = problemResult();
-			if (!resolved.accepted.isCurrent()) return invalidInputResult("problem", ["The saved practice target source is no longer available."]);
-			const admission = admitPracticeProblem(gate, input);
+		execute: async (_toolCallId, input) => {
+			const admission = admitPracticeProblem(gate, input, graphNodes);
 			if ("error" in admission) return admission.error;
-			resolved.accepted.acknowledge(result);
-			return result;
+			return problemResult();
 		},
 	};
 }
@@ -222,7 +201,6 @@ export function concludeTool(gate: PracticeGate): AgentTool<typeof concludeInput
 			if (!gate.problemActive) {
 				return invalidInputResult("conclude", ["no active problem to conclude — pose one first"]);
 			}
-			if (gate.selected) return invalidInputResult("conclude", ["The active problem requires its paired conclusion tool."]);
 			gate.problemActive = false;
 			return concludeResult();
 		},
@@ -230,7 +208,7 @@ export function concludeTool(gate: PracticeGate): AgentTool<typeof concludeInput
 }
 
 /** The practice toolset (the practice agent's whole registry). */
-export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = createPracticeGate(ctx), targets?: PracticeTargetLedger): Record<string, AgentTool<any>> {
+export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = createPracticeGate(ctx)): Record<string, AgentTool<any>> {
 	// ONE gate per turn, shared by native/plugin poses and conclude.
 	// THE RARELY-NEEDED SET (owner round 10): read/ls/find/grep over the
 	// learner's files (always — the same read-only set the teacher and
@@ -245,7 +223,7 @@ export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = cre
 	// keep their own (target-normalizing) prepareArguments as the composed
 	// inner pass; the double heal is idempotent by construction.
 	return healToolRecord({
-		problem: problemTool(gate, ctx.graphNodes, targets),
+		problem: problemTool(gate, ctx.graphNodes),
 		conclude: concludeTool(gate),
 		read: readTool,
 		ls: lsTool,

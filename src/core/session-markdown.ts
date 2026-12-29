@@ -12,7 +12,7 @@
  * Coverage fingerprints hash the separate coverage line format, not
  * this presentation. Failed tool calls and model reasoning never render;
  * custom markers stay invisible except recorded learner submissions
- * (plugin problems, and practice thinking in the learner record).
+ * (practice thinking in the learner record).
  */
 
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -27,10 +27,7 @@ import {
 	problemInputForConclude,
 	SEND_TO_USER_TOOL,
 	userFacingTextOf,
-	pluginQuestionResultMatches, selectedPracticeHistoryOf, isSelectedPracticeSubmission,
 } from "./native-messages.ts";
-import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation } from "./plugin-questions.ts";
-import { readPluginProblemSnapshot, readPluginProblemSubmission, pluginProblemById } from "./plugin-problems.ts";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { QuestionAnswerData, QuestionKind } from "./question-core.ts";
 import { answeredOptionLetters, answerForPresentation } from "./answer-presentation.ts";
@@ -50,7 +47,6 @@ export interface MarkdownContext {
 	learnerRecord?: boolean;
 	/** The preceding matching call per result, never a later reuse of its id. */
 	answeredInputs?: ReadonlyMap<ToolResultMessage, Record<string, unknown>>;
-	selectedPractice?: NonNullable<ReturnType<typeof selectedPracticeHistoryOf>>;
 }
 
 function markdownContext(messages: ReadonlyArray<LhMessage>, learnerRecord?: boolean): MarkdownContext {
@@ -74,7 +70,7 @@ function markdownContext(messages: ReadonlyArray<LhMessage>, learnerRecord?: boo
 			}
 		}
 	}
-	return { messages, calls, failedOutputCalls: failedOutputCallIds(messages), learnerRecord, answeredInputs, selectedPractice: selectedPracticeHistoryOf(messages) ?? undefined };
+	return { messages, calls, failedOutputCalls: failedOutputCallIds(messages), learnerRecord, answeredInputs };
 }
 
 /** solvedWithHints → "Solved with hints" — the outcome enum reads as prose. */
@@ -216,26 +212,6 @@ function optionBody(answer: SavedAnswer | undefined, kind: QuestionKind, input: 
 /** One tool result's learner-visible outcome, rendered as body lines. */
 function toolResultBody(result: ToolResultMessage, ctx?: MarkdownContext): { heading: string; body: BodyLine[] } {
 	const learnerRecord = ctx?.learnerRecord === true;
-	const pluginAnswer = readPluginQuestionAnswer(result.details);
-	const cancellation = readPluginQuestionCancellation(result.details);
-	if (pluginAnswer || cancellation) {
-		const bound = ctx?.messages.some(message => message.role === "assistant" && Array.isArray(message.content) && message.content.some((block, contentIndex) => {
-			if (block.type !== "toolCall") return false;
-			const annotation = readPluginQuestionMessageAnnotation(message, contentIndex);
-			return annotation.status !== "absent" && pluginQuestionResultMatches(result as LhMessage, { messageId: message.id, contentIndex, toolCallId: block.id, toolName: block.name }, annotation);
-		}));
-		if (!bound) return { heading: "Question", body: ["Question unavailable"] };
-		if (cancellation) return { heading: "Question", body: ["The question was cancelled without a learner answer."] };
-		const body: BodyLine[] = [];
-		const answer = typeof pluginAnswer!.answer === "string" ? pluginAnswer!.answer : JSON.stringify(pluginAnswer!.answer);
-		for (const [label, text] of [["Answer", answer], ["Thinking", pluginAnswer!.thinking], ["Reading thinking", pluginAnswer!.readingThinking]] as const) {
-			if (text !== undefined) {
-				if (learnerRecord) body.push(`**${label}:**`, { quotedText: text });
-				else body.push(`**${label}:** ${text}`);
-			}
-		}
-		return { heading: "Learner answer", body };
-	}
 	const out = result.details as SavedAnswer | undefined;
 
 	if (
@@ -281,10 +257,6 @@ function toolResultBody(result: ToolResultMessage, ctx?: MarkdownContext): { hea
 		return { heading, body };
 	}
 
-	const pluginProblem = readPluginProblemSnapshot((result.details as { pluginProblem?: unknown } | undefined)?.pluginProblem);
-	if (pluginProblem && ctx && pluginProblemById(ctx.messages, pluginProblem.problemId)) {
-		return { heading: "Problem", body: [pluginProblem.input.statement] };
-	}
 	if (ctx !== undefined && result.toolName === PRACTICE_PROBLEM_TOOL) {
 		const statement = ctx.calls.get(result.toolCallId)?.args?.statement;
 		return {
@@ -349,13 +321,7 @@ export function messageMarkdown(
 	const anchor = (anchors ? ` · ${mid}` : "") + (learnerRecord ? ` · ${formattedTime(message.timestamp)}` : "");
 	const parts: string[] = [];
 
-	if (message.role === "custom" && message.customType === "selected-practice-dismissed") {
-		if (ctx?.selectedPractice?.dismissals.has(ctx.messages.indexOf(message))) parts.push(`### Dismissed${anchor}\n\nThe learner dismissed the problem.`);
-	} else if (message.role === "custom" && message.customType === "plugin-problem-submission") {
-		const selected = isSelectedPracticeSubmission(message, ctx?.selectedPractice ?? null);
-		const submitted = selected ? ctx?.selectedPractice?.admittedAttempts.get(ctx.messages.indexOf(message))?.data : readPluginProblemSubmission(message.details);
-		if (submitted) parts.push(`### Learner${anchor}\n\n\`\`\`json\n${JSON.stringify({ submission: submitted.submission, thinking: submitted.thinking, ...(!selected && submitted.processing ? { processing: submitted.processing } : {}) }, null, 2)}\n\`\`\``);
-	} else if (learnerRecord && message.role === "custom" && message.customType === "practice-thinking") {
+	if (learnerRecord && message.role === "custom" && message.customType === "practice-thinking") {
 		const text = (message.details as { text?: unknown } | null)?.text;
 		if (typeof text === "string" && text.trim()) parts.push(`### Learner (notes on the problem)${anchor}\n\n${quotedMarkdown(text)}`);
 	} else if (role === "user") {
@@ -366,20 +332,9 @@ export function messageMarkdown(
 		for (const text of userFacingTextOf((message as { content: unknown }).content, ctx?.failedOutputCalls ?? failedOutputCallIds([message]))) {
 			parts.push(`### Teacher${anchor}\n\n${text.trim()}`);
 		}
-		if (message.role === "assistant" && Array.isArray(message.content)) {
-			for (const [contentIndex, block] of message.content.entries()) {
-				if (block.type !== "toolCall") continue;
-				const annotation = readPluginQuestionMessageAnnotation(message, contentIndex);
-				if (annotation.status === "posed") parts.push(`### Question${anchor}\n\n${annotation.snapshot.input.question}`);
-			}
-		}
 	} else if (role === "toolResult") {
 		const result = message as ToolResultMessage;
 		if (result.isError || result.toolName === SEND_TO_USER_TOOL) return null; // retry context or output ack, not learning evidence
-		if (message.lhPracticePose || message.lhPracticeClose) {
-			const visible = ctx?.selectedPractice?.publicResults.get(ctx.messages.indexOf(message));
-			return visible ? `### ${visible.kind}${anchor}\n\n${citationsToReadableText(visible.statement)}` : null;
-		}
 		const { heading, body } = toolResultBody(result, ctx);
 		const rendered = learnerRecord
 			? body.map(line => typeof line === "string" ? citationsToReadableText(line) : quotedMarkdown(line.quotedText, line.preserveTabStops)).join("\n\n")

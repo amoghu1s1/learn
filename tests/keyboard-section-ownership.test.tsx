@@ -136,35 +136,3 @@ async function desktopSettings(uiPreferences: { read(): string | null; write(): 
 const notice = () => document.querySelector("[data-testid='kbd-unsaved']")?.textContent;
 const saysSaved = () => document.body.textContent!.includes("Saved on this device.");
 const click = (id: string) => act(async () => byTest(id).click());
-const warning = "Your shortcuts can't be saved right now. Changes will be lost when you restart the app.";
-
-it("says shortcuts aren't saved when the desktop file couldn't be read", async () => {
-	let writes = 0;
-	const f = await desktopSettings({
-		read: () => { throw new Error("UI preference profile unavailable."); },
-		write: async () => { writes++; },
-	});
-	assert.equal(notice(), warning);
-	assert.equal(saysSaved(), false);
-	await arm(); await f.key("k");
-	assert.deepEqual(loadOverrides(), { find: "k" }, "the change still applies");
-	assert.equal(notice(), warning);
-	assert.equal(writes, 0);
-});
-
-it("says shortcuts aren't saved after a failed write, until a later one succeeds", async () => {
-	let fail = true;
-	const f = await desktopSettings({
-		read: () => null,
-		write: async () => { if (fail) throw new Error("disk full"); },
-	});
-	assert.equal(notice(), undefined);
-	assert.equal(saysSaved(), true);
-	await arm(); await f.key("k");
-	assert.equal(notice(), warning);
-	assert.equal(saysSaved(), false);
-	fail = false;
-	await click("kbd-reset-find");
-	assert.equal(notice(), undefined);
-	assert.equal(saysSaved(), true);
-});

@@ -12,8 +12,7 @@
  * advance the displayed phase to teach.
  */
 
-import { posedPluginQuestionOfPart } from "./tool-parts.ts";
-import { readPluginQuestionMessageAnnotation } from "./plugin-questions.ts";
+import { Type } from "typebox";
 
 /** The three phases of a teaching session. */
 export type Phase3 = "probe" | "plan" | "teach";
@@ -39,11 +38,7 @@ function taggedNodeId(input: unknown): boolean {
 }
 
 function isTeachQuestionPart(part: PhaseMessage["parts"][number]): boolean {
-	if (part.pluginQuestion !== undefined) {
-		const snapshot = posedPluginQuestionOfPart(part);
-		return snapshot?.variant === "teach" && taggedNodeId(snapshot.input);
-	}
-	return (part.type === "tool-quiz" || part.type === "tool-explain") && taggedNodeId(part.input);
+	return (part.type === "tool-quiz" || part.type === "tool-explain" || part.type === "tool-coding_question") && taggedNodeId(part.input);
 }
 
 /** The phase at `upToIndex` (inclusive; default: the last message). */
@@ -157,15 +152,10 @@ export function phaseAt3Lh(messages: readonly LhMessage[], upToIndex?: number): 
 		} else if (role === "assistant") {
 			const content = (m as { content?: ReadonlyArray<{ type?: string; name?: string; arguments?: unknown }> }).content ?? [];
 			if (phase === "plan") {
-				for (const [contentIndex, block] of content.entries()) {
-					const annotation = readPluginQuestionMessageAnnotation(m, contentIndex);
-					if (annotation.status !== "absent") {
-						if (annotation.status === "posed" && annotation.snapshot.variant === "teach" && taggedNodeId(annotation.snapshot.input)) { phase = "teach"; break; }
-						continue;
-					}
+				for (const block of content) {
 					if (
 						block.type === "toolCall" &&
-						(block.name === "quiz" || block.name === "explain") &&
+						(block.name === "quiz" || block.name === "explain" || block.name === "coding_question") &&
 						taggedNodeId(block.arguments)
 					) {
 						phase = "teach";

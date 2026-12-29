@@ -12,7 +12,7 @@ const headers = { "Cache-Control": "no-store" };
 export async function GET() {
 	// This response already refreshes its catalog readers. Still publish connection
 	// status/authority changes, but don't invalidate the read that requested them.
-	await refreshConnectionCatalog(undefined, { notifyCatalogReaders: false });
+	await refreshConnectionCatalog();
 	return Response.json(modelCatalogHttp(), { headers });
 }
 

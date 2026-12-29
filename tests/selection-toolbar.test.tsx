@@ -31,16 +31,16 @@ describe("SelectionToolbarButtons", () => {
 		assert.ok(button.hasAttribute("disabled"));
 	});
 
-	it("renders trusted plugin SVG and busy state, with a fallback icon and name", () => {
+	it("renders busy state and icon for custom actions", () => {
 		const document = documentFor([
-			{ ...action(), key: "plugin/a/read/1", name: "Read aloud", ariaLabel: undefined, icon: '<svg data-read-icon="true" />', availability: () => ({ disabledLabel: null, busy: true }) },
-			{ ...action(), key: "plugin/b/read/2", icon: undefined },
+			{ ...action(), key: "core/read/1", name: "Read aloud", ariaLabel: undefined, icon: '<svg data-read-icon="true" />', availability: () => ({ disabledLabel: null, busy: true }) },
+			{ ...action(), key: "core/read/2", icon: undefined },
 		]);
 		const [busy, fallback] = [...document.querySelectorAll("button")];
 		assert.equal(busy!.getAttribute("aria-label"), "Read aloud");
 		assert.equal(busy!.getAttribute("aria-busy"), "true");
 		assert.ok(busy!.hasAttribute("disabled") && busy!.querySelector("[data-read-icon]"));
-		assert.ok(fallback!.querySelector("svg.lucide-puzzle"));
+		assert.ok(fallback);
 	});
 
 	it("is opaque in dark mode too (the outline variant's dark fill is translucent)", () => {

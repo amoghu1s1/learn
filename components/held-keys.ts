@@ -10,7 +10,7 @@
  * nothing else.
  */
 
-import { composingQuestionKey } from "./plugin-question-keys";
+import { composingQuestionKey } from "./question-keys";
 
 // Autofill and the like send key events that name no key.
 export const physicalKey = (event: KeyboardEvent) => event.code || (event.key ?? "").toLowerCase();

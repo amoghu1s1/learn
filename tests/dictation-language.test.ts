@@ -74,7 +74,7 @@ describe("Batch language hint contract", () => {
 	});
 
 	it("resolving an engine switch never rewrites the persisted language alias", () => {
-		for (const engine of ["deepgram", "parakeet", "openai", "groq", "custom"] as const) {
+		for (const engine of ["deepgram", "openai", "groq", "custom"] as const) {
 			const raw = { version: 1, dictation: { engine, language: "zh-HK" } };
 			const record = sanitizeUserSettings(raw);
 			assert.deepEqual(record, raw);
@@ -86,7 +86,7 @@ describe("Batch language hint contract", () => {
 const testData = mkdtempSync(path.join(tmpdir(), "lh-dictation-settings-"));
 process.env.LH_DATA_DIR = testData;
 after(() => { rmSync(testData, { recursive: true, force: true }); });
-const { readSettings, writeSettings } = await import("../src/store/settings.ts");
+const { readSettings, writeSettings } = await import("../src/store/sqlite/index.ts");
 
 it("the section route persists language independently and rejects unsupported values without writing", async () => {
 	const { PUT } = await import("../app/api/settings/[section]/route.ts");

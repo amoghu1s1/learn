@@ -242,7 +242,7 @@ worker.stdout.once('data', () => rl.createInterface({input:process.stdin}).on('l
 		process.env.LH_DATA_DIR = join(dir, "data");
 		process.env.LH_AUTH_FILE = join(dir, "auth.json");
 		await writeFile(process.env.LH_AUTH_FILE, "{}");
-		const { settingsStore } = await import("../src/store/settings.ts");
+		const { settingsStore } = await import("../src/store/sqlite/index.ts");
 		const { antigravityRuntimeAllowed } = await import("../src/agent/antigravity/catalog.ts");
 		assert.equal(antigravityRuntimeAllowed(), false, "unconfigured runtime is denied by default");
 		const { refreshAntigravityCatalog, antigravityAvailable } = await import("../src/server/antigravity-config.ts");

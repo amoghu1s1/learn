@@ -26,8 +26,6 @@
  */
 
 import { ChatInputError, dismissAppends, emit } from "../core";
-import { assertPluginQuestionInputAllowed } from "../core/input-events.ts";
-import { preparePluginQuestionDismissal, type PluginQuestionDismissInput } from "./plugin-questions.ts";
 import type { ChatStore, ChatWriteOptions } from "../core/ports.ts";
 import type { SavedChatRecord } from "../core/contracts/chat.ts";
 
@@ -79,10 +77,7 @@ export function applyParkedDismissal(chatStore: ChatStore, chatId: string, optio
 	if (!record || intent.canUseSession?.(record) === false || canSettle?.(record) === false) return;
 	const { input } = intent;
 	try {
-		assertPluginQuestionInputAllowed(record.messages, input as { type: string });
-		const appends = (input as { type?: string }).type === "dismiss-plugin-question"
-			? preparePluginQuestionDismissal(record, input as PluginQuestionDismissInput)
-			: dismissAppends(record, input as Parameters<typeof dismissAppends>[1]);
+		const appends = dismissAppends(record, input as Parameters<typeof dismissAppends>[1]);
 		// Settlement/dismissal does not run another model call. Keep new
 		// side exchanges pending until that call's context-budget gate.
 		chatStore.saveMessages(chatId, [...record.messages, ...appends], options);

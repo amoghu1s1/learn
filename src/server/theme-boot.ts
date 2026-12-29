@@ -8,8 +8,7 @@
  */
 
 import { effectiveColors, isBuiltinThemeId, resolveTheme, themeVars, type AppearanceSettings, type Theme } from "../core";
-import { themeStore } from "../store/themes.ts";
-import { readSettings } from "../store/settings.ts";
+import { themeStore, readSettings } from "../store/sqlite/index.ts";
 
 /** Everything the layout needs for a flash-free first paint. */
 export interface ThemeBoot {

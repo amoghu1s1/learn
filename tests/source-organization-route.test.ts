@@ -62,7 +62,7 @@ it("rename/move operations persist independently without changing source IDs, pa
 	assert.equal(directory.organization.folders.find((f: { id: string }) => f.id === sub.id).parentId, null);
 	assert.deepEqual(stores.graphStore.readNodes(), before.nodes); assert.deepEqual(stores.graphStore.readChains(), before.chains);
 	assert.deepEqual(stores.graphStore.readSources().find((s) => s.id === id), before.source);
-	assert.ok(fs.existsSync(SOURCE_ORGANIZATION_FILE));
+	assert.ok(stores.sourceOrganizationStore.read().folders.some((f) => f.id === sub.id));
 });
 
 it("session rename uses its existing title without activity churn; existing root source placement survives reimport", async () => {
@@ -89,19 +89,24 @@ it("server validates cycles, stale sources/parents and nonempty folders, includi
 });
 
 it("malformed, oversized and failed streams refuse before metadata writes", async () => {
-	const before = fs.readFileSync(SOURCE_ORGANIZATION_FILE, "utf8");
+	const { getDb } = await import("../src/store/sqlite/index.ts");
+	const readRawOrg = () => (getDb().prepare("SELECT payload_json FROM kv_documents WHERE key = 'source_organization'").get() as { payload_json: string } | undefined)?.payload_json ?? null;
+	const before = readRawOrg();
 	for (const request of [new Request("http://localhost/api/graph/sources", { method: "POST", body: "{" }), new Request("http://localhost/api/graph/sources", { method: "POST", body: "x".repeat(65537) }), new Request("http://localhost/api/graph/sources", { method: "POST", body: new ReadableStream({ start(c) { c.error(new Error("synthetic broken stream")); } }), duplex: "half" } as RequestInit)]) assert.equal((await POST(request)).status, 400);
-	assert.equal(fs.readFileSync(SOURCE_ORGANIZATION_FILE, "utf8"), before);
+	assert.equal(readRawOrg(), before);
 });
 
 it("newer/corrupt data refuses reads and writes without overwriting its bytes", async () => {
-	const before = fs.readFileSync(SOURCE_ORGANIZATION_FILE, "utf8");
+	const { getDb } = await import("../src/store/sqlite/index.ts");
+	const readRawOrg = () => (getDb().prepare("SELECT payload_json FROM kv_documents WHERE key = 'source_organization'").get() as { payload_json: string } | undefined)?.payload_json ?? null;
+	const writeRawOrg = (v: string) => getDb().prepare("INSERT INTO kv_documents (key, payload_json, updated_at) VALUES ('source_organization', ?, ?) ON CONFLICT(key) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at").run(v, new Date().toISOString());
+	const before = readRawOrg();
 	try {
 		for (const value of ["{", '{"version":2,"folders":[],"placements":{}}']) {
-			fs.writeFileSync(SOURCE_ORGANIZATION_FILE, value);
+			writeRawOrg(value);
 			assert.equal((await GET()).status, 500);
 			assert.equal((await change({ action: "create-folder", name: "Do not overwrite", parentId: null })).status, 500);
-			assert.equal(fs.readFileSync(SOURCE_ORGANIZATION_FILE, "utf8"), value);
+			assert.equal(readRawOrg(), value);
 		}
-	} finally { fs.writeFileSync(SOURCE_ORGANIZATION_FILE, before); }
+	} finally { if (before !== null) writeRawOrg(before); }
 });

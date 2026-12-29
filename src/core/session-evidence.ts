@@ -2,12 +2,10 @@ import type { AssistantMessage, ToolCall, ToolResultMessage } from "@earendil-wo
 import type { ChatRecord } from "./contracts/chat.ts";
 import { ANTIGRAVITY_PROVIDER, antigravityPoseErrorId } from "./contracts/antigravity.ts";
 import {
-	nativePoseBlocked, pluginQuestionResultMatches, PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL,
+	nativePoseBlocked, PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL,
 	SEND_TO_USER_TOOL, sendToUserText, type LhMessage,
 } from "./native-messages.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
-import { readPluginProblemSnapshot, readPluginProblemSubmission, type PluginProblemSnapshot } from "./plugin-problems.ts";
-import { readPluginQuestionAnswer, readPluginQuestionCancellation, readPluginQuestionMessageAnnotation, type PluginQuestionAnnotationRead } from "./plugin-questions.ts";
 import { displayedOptionLetter, normalizeOptions, normalizeQuizType, type OptionOrder } from "./question-core.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 
@@ -104,7 +102,6 @@ interface CallOccurrence {
 	owner: Assistant;
 	block: ToolCall;
 	position: SourcePosition;
-	annotation: PluginQuestionAnnotationRead;
 	result?: Result;
 	resultIndex?: number;
 	batchResult?: boolean;
@@ -112,7 +109,6 @@ interface CallOccurrence {
 interface ActiveProblem {
 	pose: CallOccurrence;
 	solution?: string;
-	plugin?: PluginProblemSnapshot;
 }
 const questionTools = new Set<string>(QUESTION_TOOLS);
 const obj = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -148,8 +144,7 @@ function toolMetadata(call: CallOccurrence) {
 }
 
 /** Native tool IDs can recur. Resolve ordinary results to the preceding
- * physical occurrence, never an overwritten owner in a newer generation.
- * Plugin questions carry stronger host-written occurrence authority. */
+ * physical occurrence, never an overwritten owner in a newer generation. */
 function occurrences(messages: readonly LhMessage[]) {
 	const byOwner = new Map<string, Map<number, CallOccurrence>>();
 	const latest = new Map<string, CallOccurrence | null>();
@@ -162,20 +157,14 @@ function occurrences(messages: readonly LhMessage[]) {
 			const ids = new Set<string>();
 			for (const [part, block] of m.content.entries()) {
 				if (block.type !== "toolCall") continue;
-				const call: CallOccurrence = { owner: m, block, position: position(m, index, part), annotation: readPluginQuestionMessageAnnotation(m, part) };
+				const call: CallOccurrence = { owner: m, block, position: position(m, index, part) };
 				calls.set(part, call);
 				if (ids.has(block.id)) latest.set(block.id, null); // ambiguous sibling IDs
 				else { ids.add(block.id); latest.set(block.id, call); }
 			}
 		} else if (m.role === "toolResult") {
-			const cancellation = obj(m.details)?.kind === "plugin-question-cancelled" ? readPluginQuestionCancellation(m.details) : null;
-			const exact = m.lhQuestionOccurrence ?? cancellation?.occurrence;
-			const candidate = exact ? byOwner.get(exact.messageId)?.get(exact.contentIndex) : latest.get(m.toolCallId);
+			const candidate = latest.get(m.toolCallId);
 			if (!candidate || candidate.result || candidate.block.name !== m.toolName || candidate.block.id !== m.toolCallId) continue;
-			if (candidate.annotation.status !== "absent" && !pluginQuestionResultMatches(m, {
-				messageId: candidate.owner.id, contentIndex: candidate.position.partIndex, toolCallId: candidate.block.id, toolName: candidate.block.name,
-			}, candidate.annotation)) continue;
-			if (exact && candidate.annotation.status === "absent") continue;
 			candidate.result = m;
 			candidate.resultIndex = index;
 			candidate.batchResult = candidate.owner.id === latestAssistant;
@@ -200,23 +189,8 @@ function renderedOptions(value: unknown, order?: OptionOrder): Choice[] | undefi
 }
 
 function questionEvidence(call: CallOccurrence): { pose: SessionEvidenceEvent; answer?: SessionEvidenceEvent } | undefined {
-	const { annotation, block, result, resultIndex } = call;
-	if (annotation.status === "posed") {
-		const snapshot = annotation.snapshot;
-		const input = snapshot.input;
-		const pose: SessionEvidenceEvent = { ...call.position, ...toolMetadata(call), kind: "question", text: input.question,
-			nodeId: "nodeId" in input ? input.nodeId : undefined, questionType: "type" in input ? input.type : undefined };
-		if (!result || resultIndex === undefined) return { pose };
-		const answer = readPluginQuestionAnswer(result.details, snapshot);
-		const dismissed = readPluginQuestionCancellation(result.details, snapshot)?.reason === "dismissed";
-		// Host cancellations (e.g. incompatible plugin contract) are not
-		// learner skips and do not supply a past attempt.
-		return { pose, ...(answer || dismissed ? { answer: {
-			...position(result, resultIndex), ...toolMetadata(call), kind: "answer", pose: call.position,
-			thinking: text(answer?.thinking), readingThinking: text(answer?.readingThinking), dismissed: dismissed ? true : undefined,
-		} } : {}) };
-	}
-	if (annotation.status !== "absent" || !questionTools.has(block.name) || result?.isError) return;
+	const { block, result, resultIndex } = call;
+	if (!questionTools.has(block.name) || result?.isError) return;
 	const expected = toolQuestionKind(block.name);
 	const candidate = obj(result?.details);
 	const saved = candidate && text(candidate.questionText) && (candidate.kind === undefined || candidate.kind === expected) ? candidate : undefined;
@@ -258,23 +232,8 @@ function cleanCall(call: CallOccurrence, nativeErrors: ReadonlyMap<string, { eve
 	return !terminal || terminal.index <= position.messageIndex || !nativePoseBlocked(owner, [terminal.event]);
 }
 
-function sideEvidence(record: ChatRecord): SideEvidenceMessage[] | null {
-	const out: SideEvidenceMessage[] = [];
-	if (record.sideChats === undefined) return out;
-	if (!Array.isArray(record.sideChats)) return null;
-	const ids = new Set<string>();
-	for (const thread of record.sideChats) {
-		if (!thread || !text(thread.id) || !Array.isArray(thread.messages) || ids.has(thread.id)) return null;
-		ids.add(thread.id);
-		for (const [messageIndex, entry] of thread.messages.entries()) {
-			if (!entry || !text(entry.id) || typeof entry.text !== "string" || (entry.role !== "user" && entry.role !== "assistant")) return null;
-			if (entry.pending) continue;
-			const at = typeof entry.at === "string" ? Date.parse(entry.at) : NaN;
-			out.push({ threadId: thread.id, messageIndex, messageId: entry.id, atMs: Number.isFinite(at) ? at : null, role: entry.role, text: entry.text,
-				anchorMessageId: text(thread.anchor?.messageId), anchorPartId: text(thread.anchor?.partId), anchorBlockIndex: int(thread.anchor?.blockIndex) });
-		}
-	}
-	return out;
+function sideEvidence(_record: ChatRecord): SideEvidenceMessage[] | null {
+	return [];
 }
 
 /** Project only original learner-facing evidence in this saved file. Do not
@@ -318,7 +277,7 @@ export function projectSessionEvidence(record: ChatRecord): SessionEvidence | nu
 					if (question.answer && call.resultIndex !== undefined) resultEvents.set(call.resultIndex, question.answer);
 					continue;
 				}
-				if (!call.batchResult || !call.result || call.resultIndex === undefined || call.result.isError !== false || call.annotation.status !== "absent") continue;
+				if (!call.batchResult || !call.result || call.resultIndex === undefined || call.result.isError !== false) continue;
 				// Use authored call order for the practice fold, even if results
 				// within the batch were saved in a different order. A later
 				// pose's commitment must not become this conclude's reveal.
@@ -334,13 +293,10 @@ export function projectSessionEvidence(record: ChatRecord): SessionEvidence | nu
 					active = undefined;
 					continue;
 				}
-				const savedProblem = obj(call.result.details)?.pluginProblem;
-				const snapshot = call.block.name !== PRACTICE_PROBLEM_TOOL && savedProblem ? readPluginProblemSnapshot(savedProblem) : null;
-				const plugin = snapshot?.protocolVersion === 1 ? snapshot : undefined;
-				const input = plugin?.input ?? (call.block.name === PRACTICE_PROBLEM_TOOL ? obj(call.block.arguments) : undefined);
+				const input = call.block.name === PRACTICE_PROBLEM_TOOL ? obj(call.block.arguments) : undefined;
 				const statement = text(input?.statement);
 				if (!statement) continue;
-				active = { pose: call, solution: text(input?.modelSolution), plugin };
+				active = { pose: call, solution: text(input?.modelSolution) };
 				events.push({ ...call.position, ...toolMetadata(call), kind: "problem", text: statement });
 			}
 		} else if (m.role === "toolResult") {
@@ -351,12 +307,6 @@ export function projectSessionEvidence(record: ChatRecord): SessionEvidence | nu
 			if (m.customType === "practice-thinking" && text(details?.text)) {
 				const pose = active?.pose.block.id === details?.problemCallId ? active?.pose : undefined;
 				events.push({ ...position(m, index), kind: "work", text: string(details?.text), pose: pose?.position });
-			} else if (m.customType === "plugin-problem-submission" && active?.plugin) {
-				const plugin = active.plugin;
-				const saved = readPluginProblemSubmission(m.details);
-				if (saved?.problemId === plugin.problemId && saved.pluginId === plugin.pluginId && saved.typeId === plugin.typeId && saved.contractVersion === plugin.contractVersion && text(saved.thinking)) {
-					events.push({ ...position(m, index), kind: "work", text: saved.thinking, pose: active.pose.position });
-				}
 			} else if (m.customType === "problem-dismissed" && text(details?.problemCallId)) {
 				const pose = active?.pose.block.id === details?.problemCallId ? active?.pose : undefined;
 				events.push({ ...position(m, index), kind: "outcome", outcome: "dismissed", dismissed: true, pose: pose?.position });

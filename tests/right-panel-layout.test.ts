@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createPanelLayoutStore, rightPanelLayouts, panelIdentityKey, type PanelIdentity, type PanelIntent, type PanelLayout, type PanelViewKey } from "../components/right-panel-layout.ts";
-import { readViews, writeViews } from "../electron/right-panel-layout-codec.cjs";
+import { readViews, writeViews } from "../lib/right-panel-layout-codec.cjs";
 
 const KEY = "lh:right-panel-layout", LEGACY_WIDTH = "lh:right-panel-width";
 const HOME = ["home"] as const, TEACHING = ["draft", "teaching"] as const, PRACTICE = ["draft", "practice"] as const;
@@ -327,53 +327,6 @@ test("failed or future async startup preserves in-memory changes without writing
 		assert.deepEqual(store.get(HOME), layout([a, b]));
 		assert.equal(writes, 0);
 	}
-});
-
-test("desktop snapshot is ready before the first action and later commits do not wait for earlier acks", async () => {
-	const inFlight: (() => void)[] = [], written: string[] = [];
-	const document = { defaultView: { lh: { uiPreferences: {
-		read: (key: string) => { assert.equal(key, KEY); return rawViews(view(HOME, layout([a]))); },
-		write: (key: string, raw: string) => {
-			assert.equal(key, KEY);
-			written.push(raw);
-			return new Promise<void>(done => { inFlight.push(done); });
-		},
-	} } } } as unknown as Document;
-	const store = rightPanelLayouts(document);
-	assert.equal(store.ready, true);
-	assert.deepEqual(store.get(HOME), layout([a]));
-	assert.equal(written.length, 0);
-	store.update(HOME, open(b));
-	store.update(HOME, open(c));
-	await flush();
-	assert.equal(inFlight.length, 1, "same-turn changes share one commit");
-	assert.deepEqual(createPanelLayoutStore(preference(written[0])).get(HOME), layout([a, b, c]));
-	store.forgetPlugin("owner-a");
-	await flush();
-	assert.equal(inFlight.length, 2, "later commit sent even though earlier ack is outstanding");
-	assert.equal(written.length, 2);
-	assert.deepEqual(createPanelLayoutStore(preference(written[1])).get(HOME), layout([c]));
-	for (const ack of inFlight) ack();
-});
-
-test("a transient desktop commit failure does not block the next distinct commit", async () => {
-	const writes: string[] = [];
-	const document = { defaultView: { lh: { uiPreferences: {
-		read: () => rawViews(view(HOME, layout([a]))),
-		write: async (_key: string, raw: string) => {
-			writes.push(raw);
-			if (writes.length === 1) throw Error("transient disk error");
-		},
-	} } } } as unknown as Document;
-	const store = rightPanelLayouts(document);
-	store.update(HOME, open(b));
-	await flush(); await flush();
-	assert.equal(writes.length, 1, "no timer or immediate retry");
-	assert.deepEqual(store.get(HOME), layout([a, b]));
-	store.update(HOME, open(c));
-	await flush();
-	assert.equal(writes.length, 2);
-	assert.deepEqual(createPanelLayoutStore(preference(writes[1])).get(HOME), layout([a, b, c]));
 });
 
 test("capacity evicts least-recently-used views, bounds intents by MRU and preserves tab order and active", () => {

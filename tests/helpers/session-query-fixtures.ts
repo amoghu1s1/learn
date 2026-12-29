@@ -1,10 +1,7 @@
 /** Entirely synthetic native records for session-evidence tests. Nothing was copied from learning data. */
 import type { AssistantMessage, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
-import { Type } from "typebox";
 import type { ChatRecord } from "../../src/core/contracts/chat.ts";
 import type { LhMessage } from "../../src/core/native-messages.ts";
-import type { PluginProblemSnapshot } from "../../src/core/plugin-problems.ts";
-import type { PluginQuestionSnapshot } from "../../src/core/plugin-questions.ts";
 
 const legacyStart = Date.parse("2025-01-03T10:00:00Z");
 const checkStart = Date.parse("2025-02-14T10:00:00Z");
@@ -87,14 +84,6 @@ export const cuedCheck: ChatRecord = {
 		{ role: "custom", customType: "compaction", id: "msg_teach_compaction", timestamp: teachAt(6), display: true,
 			content: "Synthetic summary: the learner chose the correct answer.", details: { firstKeptMessageId: "msg_teach_next", tokensBefore: 20_000, at: iso(teachAt(6)) } },
 	], 2),
-	sideChats: [{
-		id: "thread_rate_units", createdAt: iso(teachAt(3)), open: false,
-		anchor: { messageId: "msg_teach_prose", partId: "msg_teach_prose-t1", blockIndex: 0, blockText: cues },
-		messages: [
-			{ id: "side_rate_question", role: "user", text: "Which units cancel?", at: iso(teachAt(3)) },
-			{ id: "side_rate_answer", role: "assistant", text: "The units of the output of the inner function.", at: iso(teachAt(3) + 1_000) },
-		],
-	}],
 };
 
 const problem = call("call_practice_rates", "problem", {
@@ -152,43 +141,6 @@ export const dismissedPractice: ChatRecord = {
 			content: `Your thinking:\n${longThinking}`, display: true, details: { problemCallId: skippedProblem.id, text: longThinking } },
 		{ role: "custom", customType: "problem-dismissed", id: "msg_dismissed_problem", timestamp: time(practiceStart, 2),
 			content: "", display: true, details: { problemCallId: skippedProblem.id } },
-	], 2),
-	kind: "practice",
-};
-
-const pluginPayload = Type.Object({ opaque: Type.String() });
-const pluginQuestion = {
-	protocolVersion: 2, pluginId: "fixture", typeId: "diagram", label: "Diagram", variant: "teach", questionId: "diagram-question", contractVersion: 1,
-	occurrence: { messageId: "msg_plugin_question", contentIndex: 0, toolCallId: "call_diagram", toolName: "diagram_question" },
-	input: { type: "check", nodeId: "compose-rates", question: "Which arrow in this diagram is the inner rate?", payload: { opaque: "Internal diagram specification" } },
-	questionSchema: pluginPayload, answerSchema: pluginPayload, showThinking: true, requiresGrading: true, requiresAnswerRefinement: false,
-} satisfies PluginQuestionSnapshot;
-const pluginQuestionAt = time(checkStart, 4);
-export const pluginCheck = record("chat_fixture_plugin_check", "Diagram check", checkStart, [
-	{ ...assistant(pluginQuestion.occurrence.messageId, checkStart, call(pluginQuestion.occurrence.toolCallId, pluginQuestion.occurrence.toolName, pluginQuestion.input)), lhQuestions: { 0: pluginQuestion } },
-	{
-		id: "msg_plugin_answer", role: "toolResult", timestamp: pluginQuestionAt, toolCallId: pluginQuestion.occurrence.toolCallId, toolName: pluginQuestion.occurrence.toolName,
-		isError: false, content: [{ type: "text", text: "Internal plugin answer serialization" }], lhQuestionOccurrence: pluginQuestion.occurrence,
-		details: { kind: "plugin-question", questionId: pluginQuestion.questionId, pluginId: pluginQuestion.pluginId, typeId: pluginQuestion.typeId, contractVersion: pluginQuestion.contractVersion,
-			answer: { opaque: "Internal diagram selection coordinates" }, grading: { result: { opaque: "Internal plugin grading" } },
-			thinking: "I followed the arrow from the first input to the intermediate value.", answeredAt: iso(pluginQuestionAt) },
-	},
-], 2);
-
-const pluginProblem = {
-	protocolVersion: 1, problemId: "diagram-problem", pluginId: "fixture", typeId: "diagram", label: "Diagram", contractVersion: 1,
-	input: { statement: "Draw two rates that compose to give meters per minute.", mode: "composition", modelSolution: "The unrevealed plugin problem solution.",
-		payload: { opaque: "Internal practice diagram specification" } },
-	problemSchema: pluginPayload, submissionSchema: pluginPayload, requiresSubmissionRefinement: false, requiresProcessing: false,
-} satisfies PluginProblemSnapshot;
-export const pluginPractice: ChatRecord = {
-	...record("chat_fixture_plugin_practice", "Diagram practice", practiceStart, [
-		assistant("msg_plugin_problem", practiceStart, call("call_draw", "diagram_problem", pluginProblem.input)),
-		result("msg_plugin_problem_ack", practiceStart, "call_draw", "diagram_problem", JSON.parse(JSON.stringify({ pluginProblem }))),
-		{ id: "msg_plugin_work", role: "custom", timestamp: time(practiceStart, 1), customType: "plugin-problem-submission", display: true,
-			content: "Internal plugin submission serialization", details: { kind: "plugin-problem-submission", problemId: pluginProblem.problemId,
-				pluginId: pluginProblem.pluginId, typeId: pluginProblem.typeId, contractVersion: pluginProblem.contractVersion,
-				submission: { opaque: "Internal diagram drawing bytes" }, thinking: "The middle unit is seconds.", submittedAt: iso(time(practiceStart, 1)) } },
 	], 2),
 	kind: "practice",
 };

@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 import { PathInput } from "@/components/path-input";
 import { AttachFilesButton } from "@/components/attach-files-button";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { isInteractionScopeEligible } from "./input-focus";
 import { useEnterSubmits } from "./enter-submits";
 import { LearnerImageStrip, useLearnerImageClipboard, type LearnerImageClipboard } from "./learner-image-clipboard";
-import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
+import type { CaptureClipboardSubmission } from "./submission-adapters";
 
 /**
  * The chat composer — content row ONLY (the persistent rounded shell lives in

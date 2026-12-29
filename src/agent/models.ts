@@ -18,17 +18,10 @@ import { type ModelRole } from "../../config.ts";
 import { DEFAULT_THINKING_ORDER } from "../core/settings.ts";
 import packageMetadata from "../../package.json" with { type: "json" };
 import { capturePreparedBackgroundPayload } from "./background-capture.ts";
-import { chatGPTModel } from "./chatgpt-bridge.ts";
-import { chatGPTStream } from "./chatgpt-stream.ts";
-import type { ChatGPTDispatchLifecycle } from "./chatgpt-request-cycle.ts";
-import { CLAUDE_CODE_API } from "./claude-code/constants.ts";
-import { createClaudeCodeProvider } from "./claude-code/provider.ts";
-import { streamClaudeCode, type ClaudeStreamOptions } from "./claude-code/stream.ts";
+import type { SubscriptionDispatchLifecycle } from "./subscription-request-cycle.ts";
 import { antigravityModel } from "./antigravity/catalog.ts";
 import { ANTIGRAVITY_PROVIDER } from "./antigravity/constants.ts";
 import { rejectAntigravityStream } from "./antigravity/provider.ts";
-import { nativeSubscriptionId, nativeSubscriptionModel } from "./subscription-bridge.ts";
-import { nativeSubscriptionStream } from "./subscription-stream.ts";
 
 /** App identity is immutable and shared by Models and every native Agent.
  * Agent's default Pi attribution otherwise overrides the Models identity. */
@@ -130,7 +123,6 @@ export function piModels() {
 				? { ...provider, ...lazyApi(() => import("@earendil-works/pi-ai/api/bedrock-converse-stream")) }
 				: provider));
 		}
-		collection.setProvider(createClaudeCodeProvider(streamClaudeCode));
 	}
 	providerSource?.sync(collection);
 	return collection;
@@ -227,18 +219,9 @@ function withGoogleSignatureGuard(
  *  key is resolved by pi-ai itself from the environment per request (the
  *  keys seam reflects file-saved keys into env), so the engine never
  *  hardcodes OpenRouter's. */
-export function piEngineForSpec(spec: ResolvedModelSpec, background: boolean | (() => boolean) = true, lifecycle?: ChatGPTDispatchLifecycle, cacheRetention?: () => CacheRetention | undefined, assertDispatch?: () => void, sessionSignal?: AbortSignal, transportPolicy: DispatchTransportPolicy = "saved-binding"): PiEngine {
-	// Subscription adapters can await again after Pi requests a stream. Use
-	// their transport's existing admission hook too, not just the worker gate.
-	const admission = assertDispatch ? {
-		captured: (scope) => lifecycle?.captured(scope),
-		beforeDispatch: (scope) => { assertDispatch(); lifecycle?.beforeDispatch(scope); },
-		noDispatch: (kind) => lifecycle?.noDispatch(kind),
-	} satisfies ChatGPTDispatchLifecycle : lifecycle;
+export function piEngineForSpec(spec: ResolvedModelSpec, _background: boolean | (() => boolean) = true, _lifecycle?: SubscriptionDispatchLifecycle, cacheRetention?: () => CacheRetention | undefined, assertDispatch?: () => void, sessionSignal?: AbortSignal, transportPolicy: DispatchTransportPolicy = "saved-binding"): PiEngine {
 	const models: Models = piModels();
-	const nativeId = nativeSubscriptionId(spec.provider);
-	const registeredModel = spec.provider === ANTIGRAVITY_PROVIDER ? antigravityModel(spec.id)
-		: spec.provider === "chatgpt" ? chatGPTModel(spec.id) : nativeId ? nativeSubscriptionModel(spec.provider, spec.id) : models.getModel(spec.provider, spec.id);
+	const registeredModel = spec.provider === ANTIGRAVITY_PROVIDER ? antigravityModel(spec.id) : models.getModel(spec.provider, spec.id);
 	const custom = providerSource?.isCustom(spec.provider) ?? false;
 	// Custom endpoint owners authorize image attempts independently of sparse
 	// discovery metadata. Never promote the registered/catalog capabilities.
@@ -270,14 +253,13 @@ export function piEngineForSpec(spec: ResolvedModelSpec, background: boolean | (
 			// Read the slot preference for every operation, not just engine creation.
 			// Unset adds NOTHING: native defaults/env and explicit caller options survive.
 			const retention = cacheRetention?.();
-			const requestOptions: ClaudeStreamOptions = {
+			const requestOptions: SimpleStreamOptions = {
 				...options,
 				...(retention !== undefined ? { cacheRetention: retention } : {}),
 				reasoning: level === "off" ? undefined : level,
 			};
-			if (assertDispatch && spec.provider !== "chatgpt" && !nativeId) {
-				if (requestModel.api === CLAUDE_CODE_API) requestOptions.assertDispatch = assertDispatch;
-				else if (requestModel.api === "bedrock-converse-stream") {
+			if (assertDispatch) {
+				if (requestModel.api === "bedrock-converse-stream") {
 					// Bedrock uses Smithy, not fetch. Its HTTP handlers check the
 					// linked signal after AWS signing and before each send/retry.
 					if (sessionSignal) requestOptions.signal = options?.signal ? AbortSignal.any([options.signal, sessionSignal]) : sessionSignal;
@@ -317,8 +299,7 @@ export function piEngineForSpec(spec: ResolvedModelSpec, background: boolean | (
 					{ ...requestOptions, reasoning: currentLevel === "off" ? undefined : currentLevel },
 				);
 			}
-			const purpose = typeof background === "function" ? background : () => background;
-			const stream = spec.provider === "chatgpt" ? chatGPTStream(purpose, admission) : nativeId ? nativeSubscriptionStream(models.getProvider(nativeId)!, purpose, admission) : models.streamSimple.bind(models);
+			const stream = models.streamSimple.bind(models);
 			// Direct Anthropic auth is resolved per request. Keep full replay: Pi's
 			// message-thread fingerprint does not include that rotating credential.
 			const wireModel = requestModel.provider === "anthropic" && requestModel.api === "anthropic-messages"

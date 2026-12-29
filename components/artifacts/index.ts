@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { ArtifactPartProps, PluginTranscriptEntry } from "@/src/core";
+import type { ArtifactPartProps } from "@/src/core";
 import { showsToolDispatch } from "@/components/artifacts/dispatch-card";
 import { DemoCard } from "@/components/artifacts/demo-card";
 import { JobCard, PdfJobCard } from "@/components/artifacts/job-card";
@@ -68,7 +68,7 @@ export function artifactTranscriptKind(Builtin: ComponentType<ArtifactPartProps>
 	return Builtin === ToolCallCard || isDispatchArtifact(Builtin) ? "work" : "block";
 }
 
-export function artifactTranscriptEntryKind(Builtin: ComponentType<ArtifactPartProps>): PluginTranscriptEntry["kind"] {
+export function artifactTranscriptEntryKind(Builtin: ComponentType<ArtifactPartProps>): "problem" | "tool" | "artifact" {
 	if (Builtin === ProblemCard || Builtin === ConcludeCard) return "problem";
 	return Builtin === ToolCallCard ? "tool" : "artifact";
 }

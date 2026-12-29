@@ -1,6 +1,7 @@
 import {
-	QUESTION_TOOLS, citationsToReadableText, parseQuestionInput, readPluginQuestionAnswer, readPluginQuestionCancellation, repairMathForDisplay,
-	transcriptViewSource, type DemoResult, type LhViewMessage, type LhViewPart, type Phase3, type QuestionAnswerData,
+	QUESTION_TOOLS, activeProblemOf, citationsToReadableText, nativePoseBlocked, parseQuestionInput,
+	repairMathForDisplay, transcriptViewSource,
+	type DemoResult, type LhMessage, type LhViewMessage, type LhViewPart, type Phase3, type QuestionAnswerData,
 	type SubagentArtifactData,
 } from "@/src/core";
 import { teachingPlanNodes } from "./session-overview-plan";
@@ -79,17 +80,6 @@ function summarize(part: LhViewPart, text: string) {
 
 function question(part: LhViewPart): { text: string; status: OverviewQuestionStatus } | undefined {
 	if (part.state === "input-streaming" || part.state === "output-error") return;
-	if (part.pluginQuestion) {
-		if (part.pluginQuestion.status !== "posed") return;
-		const { snapshot } = part.pluginQuestion;
-		const details = part.result?.details ?? part.output;
-		const answer = readPluginQuestionAnswer(details, snapshot);
-		const cancellation = readPluginQuestionCancellation(details, snapshot);
-		if (cancellation && cancellation.reason !== "dismissed") return;
-		// Plugins can author grading in any shape. Only the host's built-in
-		// answers have a common, authoritative binary verdict to display here.
-		return { text: snapshot.input.question, status: answer ? "answered" : cancellation ? "dismissed" : "pending" };
-	}
 	const tool = part.type.slice(5);
 	if (!part.type.startsWith("tool-") || !(QUESTION_TOOLS as readonly string[]).includes(tool)) return;
 	const answer = part.state === "output-available" ? part.output as QuestionAnswerData | undefined : undefined;
@@ -108,9 +98,45 @@ type ProtoTurn = {
 	hasProse: boolean;
 };
 
+/** Identify learner-answer seams across a continuous assistant group so
+ *  the session structure overview splits turns at the same boundaries. */
+export function turnEntryPoints(messages: readonly LhMessage[], view: readonly LhViewMessage[]): ReadonlyMap<string, ReadonlyMap<number, string>> {
+	let segment: string | null = null;
+	const byMessage = new Map<string, string | null>();
+	for (const message of messages) {
+		if (message.role === "user" || (message.role === "toolResult" &&
+			(QUESTION_TOOLS as readonly string[]).includes(message.toolName) && !message.isError) ||
+			(message.role === "custom" && ["practice-thinking", "practice-next"].includes(message.customType))) {
+			segment = null;
+		} else if (message.role === "assistant") {
+			segment ??= message.id;
+		}
+		byMessage.set(message.id, segment);
+	}
+	const forParts = (parts: readonly LhViewPart[]) => {
+		const entries = new Map<number, string>();
+		let source: string | null = null;
+		let visible = false;
+		for (const [index, part] of parts.entries()) {
+			if (part.type === "step-start") {
+				const next = byMessage.get(part.sourceMessageId ?? "") ?? null;
+				if (next !== source) {
+					if (source && visible && !source.startsWith("c_")) entries.set(index, source);
+					source = next; visible = false;
+				}
+			}
+			visible ||= (part.type === "text" && !!part.text?.trim()) || part.type === "tool-problem" ||
+				(part.type.startsWith("tool-") && (QUESTION_TOOLS as readonly string[]).includes(part.type.slice(5)));
+		}
+		if (source && visible && !source.startsWith("c_")) entries.set(parts.length, source);
+		return entries;
+	};
+	return new Map(view.filter((message) => message.role === "assistant").map((message) => [message.id, forParts(message.parts)]));
+}
+
 /** A browser-only projection of the transcript in reading order. Tutor turns
- * use the same learner-answer seams as Side Question, not provider steps or
- * billing entries. Phase cuts may additionally split a continuous group. */
+ * use learner-answer seams, not provider steps or billing entries. Phase cuts
+ * may additionally split a continuous group. */
 export function sessionOverview(rows: readonly LhViewMessage[], entriesAtAnswer: ReadonlyMap<string, ReadonlyMap<number, string>>,
 	phaseByRow: readonly Phase3[], identify: SourceIdentifier): OverviewPhase[] {
 	const planNodes = teachingPlanNodes(rows, phaseByRow);

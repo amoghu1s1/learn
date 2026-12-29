@@ -4,7 +4,6 @@
  */
 import * as fs from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { NATIVE_SUBSCRIPTIONS } from "../core/contracts/subscriptions.ts";
 import path from "node:path";
 import { PATHS, type ModelRole } from "../../config.ts";
 import type { Api, AssistantMessage, Model, SimpleStreamOptions, StreamFunction, ToolResultMessage } from "@earendil-works/pi-ai";
@@ -144,7 +143,7 @@ export type BackgroundCapture = NonNullable<ReturnType<typeof createBackgroundCa
 // their association process-wide, like the app's extraction/event registries.
 const captureGlobal = globalThis as typeof globalThis & { __lhBackgroundCaptureContext?: AsyncLocalStorage<BackgroundCapture> };
 const activeCapture = captureGlobal.__lhBackgroundCaptureContext ??= new AsyncLocalStorage<BackgroundCapture>();
-const preparedPayloadProviders = new Set(["chatgpt", ...NATIVE_SUBSCRIPTIONS.map((provider) => provider.logicalId)]);
+const preparedPayloadProviders = new Set<string>();
 
 /** Observe an app adapter's FINAL prepared body, after caller replacement and
  * local restrictions. Async-local association keeps concurrent workers isolated

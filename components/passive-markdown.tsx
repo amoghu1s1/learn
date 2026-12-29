@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { defaultRehypePlugins, type Components, type StreamdownProps } from "streamdown";
-import { COMMUNITY_README_IMAGE_COUNT } from "@/src/core";
+const COMMUNITY_README_IMAGE_COUNT = 8;
 import { MessageResponse, streamdownPlugins } from "@/components/ai-elements/message";
 import { MarkdownCode, MarkdownDisplayOnlyContext, mdComponents } from "@/components/md-blocks";
 

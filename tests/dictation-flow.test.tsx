@@ -105,7 +105,6 @@ async function fixture(language: "pl" | "en" = "pl", delayedRead?: Promise<Respo
 		IS_REACT_ACT_ENVIRONMENT: true,
 		fetch: async (url: string, init?: RequestInit) => {
 			if (url === "/api/stt/token") return Response.json({ token: "test-token" });
-			if (url === "/api/stt/local") return Response.json({ model: { state: "ready" } });
 			if (url === "/api/keys") return Response.json({ keys: [{ id: "OPENAI_API_KEY", present: true }, { id: "GROQ_API_KEY", present: true }] });
 			if (url.startsWith("/api/stt/transcribe/")) {
 				state.uploads.push({ url, init: init! });
@@ -173,7 +172,7 @@ async function fixture(language: "pl" | "en" = "pl", delayedRead?: Promise<Respo
 
 afterEach(async () => { await dispose?.(); restore?.(); dispose = undefined; restore = undefined; });
 
-for (const engine of ["parakeet", "custom", "openai", "groq"] as const) {
+for (const engine of ["custom", "openai", "groq"] as const) {
 	test(`${engine}: one batch, drained tail, immutable engine and original destination`, async () => {
 		const f = await fixture();
 		f.state.record.dictation = { engine, language: "pl", customBaseUrl: "http://localhost:8000/v1", customModel: "speech" };
@@ -258,7 +257,7 @@ test("at exactly one second without an ACK, finish salvages Deepgram speech but 
 });
 
 test("failed flush post transcribes already-buffered batch audio once and reports incomplete capture", async () => {
-	const f = await fixture(); f.state.record.dictation = { engine: "parakeet" }; await f.mount();
+	const f = await fixture(); f.state.record.dictation = { engine: "openai" }; await f.mount();
 	await act(async () => { f.dictation.toggle(); });
 	Worklet.current.audio(new Int16Array([4, -5, 6]));
 	Worklet.current.port.postMessage = () => { throw new Error("fixture port unavailable"); };
@@ -268,7 +267,7 @@ test("failed flush post transcribes already-buffered batch audio once and report
 	assert.equal(AudioGraph.sourceDisconnects, 1);
 	assert.equal(Worklet.current.disconnects, 1);
 	assert.equal(f.state.uploads.length, 1);
-	assert.equal(f.state.uploads[0]!.url, "/api/stt/transcribe/parakeet");
+	assert.equal(f.state.uploads[0]!.url, "/api/stt/transcribe/openai");
 	assert.deepEqual([...new Int16Array((f.state.uploads[0]!.init.body as Uint8Array).buffer)], [4, -5, 6]);
 	await act(async () => { Worklet.current.acknowledgeFlush(); });
 	await act(async () => { f.state.batch.resolve(Response.json({ text: "salvaged speech" })); await finished; });
@@ -300,7 +299,7 @@ test("cancel during a pending flush discards buffered speech and cancels the ses
 });
 
 test("cancel during batch transcription aborts the upload and ignores late text", async () => {
-	const f = await fixture(); f.state.record.dictation = { engine: "parakeet" }; await f.mount();
+	const f = await fixture(); f.state.record.dictation = { engine: "openai" }; await f.mount();
 	await act(async () => { f.dictation.toggle(); });
 	Worklet.current.audio(new Int16Array([1]));
 	await act(async () => { f.dictation.stop(); });
@@ -313,7 +312,7 @@ test("cancel during batch transcription aborts the upload and ignores late text"
 });
 
 test("failed batch is visible, not a successful empty transcript", async () => {
-	const f = await fixture(); f.state.record.dictation = { engine: "parakeet" }; await f.mount();
+	const f = await fixture(); f.state.record.dictation = { engine: "openai" }; await f.mount();
 	await act(async () => { f.dictation.toggle(); });
 	Worklet.current.audio(new Int16Array([1]));
 	let finished!: Promise<void>;
@@ -342,7 +341,7 @@ test("recording rechecks routing without a window-local settings signal", async 
 	const f = await fixture(); await f.mount();
 	assert.equal(f.setting.selectedEngine, "deepgram");
 	const reads = f.state.reads;
-	f.state.record.dictation = { engine: "parakeet", language: "pl" };
+	f.state.record.dictation = { engine: "openai", language: "pl" };
 	await act(async () => { f.dictation.toggle(); });
 	assert.ok(f.state.reads > reads);
 	assert.equal(f.state.readCacheModes.at(-1), "no-store");
@@ -350,9 +349,9 @@ test("recording rechecks routing without a window-local settings signal", async 
 	assert.equal(f.dictation.phase, "recording");
 	Worklet.current.audio(new Int16Array([1]));
 	await act(async () => { f.dictation.stop(); });
-	assert.equal(f.state.uploads[0]?.url, "/api/stt/transcribe/parakeet");
-	await act(async () => { f.state.batch.resolve(Response.json({ text: "local speech" })); });
-	assert.deepEqual(f.state.appends, ["local speech"]);
+	assert.equal(f.state.uploads[0]?.url, "/api/stt/transcribe/openai");
+	await act(async () => { f.state.batch.resolve(Response.json({ text: "batch speech" })); });
+	assert.deepEqual(f.state.appends, ["batch speech"]);
 });
 
 test("removing a legacy Deepgram key in another window leaves no engine selected", async () => {

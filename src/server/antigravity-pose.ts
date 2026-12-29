@@ -3,7 +3,7 @@ import { closeLiveAcpSession, commitLiveAcpSession, verifyAcpResumePrefix } from
 import { sameAntigravityResume, type StoredChatRecord } from "../core/antigravity-resume.ts";
 import { ANTIGRAVITY_PROVIDER, ANTIGRAVITY_POSE_UNSYNCHRONIZED, antigravityPoseErrorId } from "../core/contracts/antigravity.ts";
 import { hasPendingAcpLearnerWriteFailure } from "../core/input-events.ts";
-import { nativePoseBlocked, nativePoseSources, pendingPluginQuestionOf, type LhMessage } from "../core/native-messages.ts";
+import { nativePoseBlocked, nativePoseSources, type LhMessage } from "../core/native-messages.ts";
 import type { ChatStore } from "../core/ports.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
 import { nativeTurnFailure, rememberTurnFailure, type NativeSettlementFailure } from "./turn-runs.ts";
@@ -50,12 +50,7 @@ export function projectNativePoseMessages(record: StoredChatRecord, busy = isTur
  * synthetic blocker, never a saved one or one blocking sibling calls. */
 export function projectChatClientMessages(record: StoredChatRecord, busy = isTurnRunning(record.id)): { messages: LhMessage[]; dismissOnly: boolean } {
 	const projected = projectNativePoseMessages(record, busy);
-	const target = hasPendingAcpLearnerWriteFailure(record.messages) ? pendingPluginQuestionOf(record.messages) : undefined;
-	const owner = target && record.messages.find(message => message.id === target.occurrence.messageId);
-	const messages = owner?.role === "assistant" && owner.content.filter(block => block.type === "toolCall").length === 1
-		? projected.filter((message, index) => index < record.messages.length || !nativePoseBlocked(owner, [message]))
-		: projected;
-	return { messages, dismissOnly: messages.length < projected.length };
+	return { messages: projected, dismissOnly: false };
 }
 
 export class NativePoseSettlementError extends Error {

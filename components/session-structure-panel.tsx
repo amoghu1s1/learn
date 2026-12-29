@@ -2,13 +2,13 @@
 
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useSyncExternalStore, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { CheckIcon, CircleHelpIcon, FilmIcon, MinusIcon, XIcon } from "lucide-react";
-import { derivedNodeStatus, derivePlanStatuses, type DerivedPlanStatuses, type Phase3, type PlanNodeStatus, type PlanTree, type PluginSurfaceTarget } from "@/src/core";
+import { derivedNodeStatus, derivePlanStatuses, type DerivedPlanStatuses, type Phase3, type PlanNodeStatus, type PlanTree } from "@/src/core";
 import { cn } from "@/lib/utils";
 import { OverlayScrollArea } from "./overlay-scroll";
 import { HostMarkdown } from "./host-markdown";
 import { transcriptLearnerSurfaceClass } from "./transcript-entry";
 import { QUESTION_TRANSCRIPT_CARD } from "./question-transcript-presentation";
-import { findSurfaceBoundary } from "./plugin-surface-targets";
+import { findSurfaceBoundary, type SurfaceTarget } from "./surface-targets";
 import { ARROW_HEAD } from "./plan-block";
 import type { PanelIntent } from "./right-panel-layout";
 import { DEFAULT_STRUCTURE_FILTERS, rememberStructureFilters, structureFiltersFor } from "./session-structure-filters";
@@ -22,7 +22,7 @@ const notShown = () => false;
 
 /** Use the session's remembered layout for the tab, not for its content
  * or filters. Returning to a session restores it without stealing focus. */
-export function useSessionStructurePanel(target: PluginSurfaceTarget | undefined) {
+export function useSessionStructurePanel(target: SurfaceTarget | undefined) {
 	const id = useId();
 	const boundary = findSurfaceBoundary(target);
 	const panel = boundary?.rightPanel;

@@ -28,7 +28,7 @@ import { DEFAULT_THINKING_ORDER } from "../src/core/settings.ts";
 const { piEngineForSpec, piModels } = await import("../src/agent/models.ts");
 import { BACKGROUND_MODEL_ROLES } from "../src/core/settings.ts";
 import { resolveSettings } from "../src/core/settings-resolution.ts";
-const { readSettings, writeSettings } = await import("../src/store/settings.ts");
+const { readSettings, writeSettings } = await import("../src/store/sqlite/index.ts");
 const { SETTINGS_FILE } = await import("../config.ts");
 const { effectiveSettings } = await import("../src/server/stores.ts");
 const { providerKeyPresent } = await import("../src/server/keys.ts");
@@ -390,55 +390,3 @@ function withClaudeInstalled(installed: boolean, fn: () => void, enabled = true)
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 }
-
-describe("the claude-code provider (native CLI authentication, no LearnHarness key)", () => {
-	it("modelCatalog() lists claude-code opus/sonnet/haiku/fable when the CLI is installed", () => {
-		withClaudeInstalled(true, () => {
-			const ids = modelCatalog()
-				.models.filter((m) => m.provider === "claude-code")
-				.map((m) => m.id);
-			assert.deepEqual(ids, ["fable", "haiku", "opus", "sonnet"]);
-		});
-	});
-
-	it("catalogProviders() marks claude-code present when the CLI is installed", () => {
-		withClaudeInstalled(true, () => {
-			const row = catalogProviders().find((p) => p.id === "claude-code");
-			assert.deepEqual(row, { id: "claude-code", envVar: "", keyPresent: true });
-		});
-	});
-
-	it("catalogProviders() marks claude-code absent and modelCatalog() hides it when the CLI is missing", () => {
-		withClaudeInstalled(false, () => {
-			const row = catalogProviders().find((p) => p.id === "claude-code");
-			assert.equal(row?.keyPresent, false);
-			assert.equal(
-				modelCatalog().models.some((m) => m.provider === "claude-code"),
-				false,
-			);
-		});
-	});
-
-	it("catalogContextLimits() never advertises placeholder CLI limits, even when installed", () => {
-		withClaudeInstalled(true, () => {
-			assert.equal(catalogContextLimits().has("claude-code:opus"), false);
-		});
-	});
-
-	it('piEngineForSpec({ provider: "claude-code", id: "sonnet" }) resolves', () => {
-		const engine = piEngineForSpec({ provider: "claude-code", id: "sonnet" });
-		assert.equal(engine.model.provider, "claude-code");
-		assert.equal(engine.model.id, "sonnet");
-	});
-
-	it('providerKeyPresent("claude-code") requires both explicit opt-in and executable presence', () => {
-		withClaudeInstalled(true, () => assert.equal(providerKeyPresent("claude-code"), true));
-		withClaudeInstalled(false, () => assert.equal(providerKeyPresent("claude-code"), false));
-		withClaudeInstalled(true, () => {
-			assert.equal(providerKeyPresent("claude-code"), false);
-			assert.equal(catalogProviders().find((p) => p.id === "claude-code")?.keyPresent, false);
-			assert(!modelCatalog().models.some((m) => m.provider === "claude-code"));
-			assert.equal(validateChatSettings({ model: { provider: "claude-code", id: "sonnet" } }).ok, false);
-		}, false);
-	});
-});

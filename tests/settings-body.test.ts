@@ -65,7 +65,7 @@ describe("parseAgentSettingsBody", () => {
 		});
 		const bad = parseAgentSettingsBody({ models: { teacher: {} } });
 		assert.equal(bad.ok, false);
-		if (!bad.ok) assert.match(bad.error, /unknown role "teacher" \(supported: researcher, demoBuilder, visualMaker, extractor, auditor, sideQuestion\)/);
+		if (!bad.ok) assert.match(bad.error, /unknown role "teacher" \(supported: researcher, demoBuilder, visualMaker, extractor, auditor\)/);
 		const malformed = parseAgentSettingsBody({ models: { researcher: { model: { provider: 1, id: "x" } } } });
 		assert.equal(malformed.ok, false);
 	});
@@ -307,7 +307,7 @@ describe("SETTINGS_SECTIONS (the route's section map)", () => {
 		// owner q54): plugin records' host-owned extraction switches.
 		assert.deepEqual(
 			Object.keys(SETTINGS_SECTIONS),
-			["general", "chat", "agent", "appearance", "graph", "records", "compaction", "models", "dictation", "claudeCode", "antigravity"],
+			["general", "chat", "agent", "appearance", "graph", "compaction", "models", "dictation", "antigravity"],
 		);
 	});
 });

@@ -61,7 +61,6 @@ async function fixture(failRead = false) {
 		cancelAnimationFrame: clearTimeout,
 		fetch: async (url: string, init?: RequestInit) => {
 			if (url === "/api/keys") return Response.json({ keys: state.keys, providers: [] });
-			if (url === "/api/stt/local") return Response.json({ model: { id: "parakeet", label: "Parakeet", state: "missing", totalBytes: 670_000_000 } });
 			if (url === "/api/settings") return state.failRead ? Response.json({}, { status: 500 }) : Response.json({ settings: state.record, dictationEngine: state.selectedOverride === undefined ? selectedDictationEngine(state.record.dictation?.engine, state.keys.some(key => key.id === "DEEPGRAM_API_KEY" && key.present)) : state.selectedOverride });
 			assert.equal(url, "/api/settings/dictation");
 			const body = JSON.parse(init!.body as string);
@@ -276,13 +275,13 @@ test("engine display follows live selection metadata instead of stale key invent
 	await act(async () => { notifySettingsSaved("keys"); });
 	assert.match(byTest("dictation-engine").textContent!, /Choose an engine/);
 	assert.equal(byTest("key-deepgram_api_key"), null);
-	f.state.selectedOverride = "parakeet";
+	f.state.selectedOverride = "openai";
 	await act(async () => { notifySettingsSaved("keys"); });
-	assert.match(byTest("dictation-engine").textContent!, /Parakeet/);
+	assert.match(byTest("dictation-engine").textContent!, /OpenAI/);
 	assert.equal(byTest("key-deepgram_api_key"), null);
 });
 
-test("choosing Parakeet saves one engine, offers an explicit download, and locks selection during recording", async () => {
+test("choosing OpenAI saves one engine, omits Parakeet, and locks selection during recording", async () => {
 	const f = await fixture();
 	const { KeysSection } = await import("../components/settings/keys-section.tsx");
 	await f.render(<KeysSection />);
@@ -295,29 +294,26 @@ test("choosing Parakeet saves one engine, offers an explicit download, and locks
 	let options = byTest("dictation-engine-menu");
 	assert(options.hasAttribute("data-lh-menu-options"));
 	assert.deepEqual([...options.querySelectorAll('button')].map(option => option.dataset.testid),
-		["deepgram", "parakeet", "custom", "openai", "groq"].map(id => `dictation-engine-${id}`));
+		["deepgram", "custom", "openai", "groq"].map(id => `dictation-engine-${id}`));
 	await key(options, "ArrowDown");
 	assert.equal(document.activeElement, byTest("dictation-engine-deepgram"));
 	await key(byTest("dictation-engine-deepgram"), "ArrowDown");
-	assert.equal(document.activeElement, byTest("dictation-engine-parakeet"));
-	await key(byTest("dictation-engine-parakeet"), "Escape");
+	assert.equal(document.activeElement, byTest("dictation-engine-custom"));
+	await key(byTest("dictation-engine-custom"), "Escape");
 	assert.equal(byTest("dictation-engine-menu"), null);
 	assert.equal(document.activeElement, select);
 	await click(select);
 	options = byTest("dictation-engine-menu");
 	assert(options);
-	await click(byTest("dictation-engine-parakeet"));
+	await click(byTest("dictation-engine-openai"));
 	assert.equal(byTest("dictation-engine-menu"), null);
-	assert.match(select.textContent!, /Parakeet/);
-	assert.equal(f.state.record.dictation?.engine, "parakeet");
+	assert.match(select.textContent!, /OpenAI/);
+	assert.equal(f.state.record.dictation?.engine, "openai");
 	const group = byTest("group-dictation");
-	assert.match(group.textContent!, /Download.*670 MB/);
-	assert.match(group.textContent!, /Automatic/);
 	assert.equal(group.querySelector('[data-testid="key-deepgram_api_key"]'), null);
+	assert.ok(group.querySelector('[data-testid="dictation-key-openai"]'));
 	await act(async () => { setDictationActive(true); });
 	assert.equal(select.disabled, true);
-	const download = [...group.querySelectorAll('button')].find(button => button.textContent === "Download")!;
-	assert.equal(download.disabled, true);
 });
 
 test("Groq model selection uses the same menu, and capture or an outside click dismisses it", async () => {

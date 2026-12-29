@@ -69,8 +69,7 @@ import {
 import { isJobLive, registerJobAbort, unregisterJobAbort } from "../src/agent/subagents/aborts.ts";
 import { beginTurn, endTurn, isTurnRunning } from "../src/server/turn-liveness.ts";
 import { persistTurn } from "../src/server/turn-service.ts";
-import { chatStore } from "../src/store/chats.ts";
-import { jobStore } from "../src/store/jobs.ts";
+import { chatStore, getDb, jobStore } from "../src/store/sqlite/index.ts";
 import { createJobRunner, pdfModelOverride, researchModelOverride } from "../src/agent/subagents/runner.ts";
 import { providerKeyMissing, type ModelSlotName } from "../src/core/settings.ts";
 import type { PiEngine } from "../src/agent/models.ts";
@@ -255,6 +254,8 @@ function waitFor(cond: () => boolean, timeoutMs = 30_000, what = "condition"): P
 
 describe("job store", () => {
 	it("create → get → update → list round-trips", () => {
+		getDb().prepare("DELETE FROM jobs WHERE chat_id = ?").run("chat_storetest");
+		getDb().prepare("INSERT OR IGNORE INTO chats (id, title, kind, created_at, updated_at, version) VALUES (?, ?, 'teach', ?, ?, 2)").run("chat_storetest", "storetest", new Date().toISOString(), new Date().toISOString());
 		const job = jobStore.createJob({ kind: "research", chatId: "chat_storetest", toolCallId: "call-store" });
 		trackJob(job.id);
 
@@ -285,15 +286,16 @@ describe("job store", () => {
 
 	it("seeds dispatch status for one chat without including worker payloads", () => {
 		const chatId = "chat_dispatch_seed";
+		getDb().prepare("DELETE FROM jobs WHERE chat_id = ?").run(chatId);
+		getDb().prepare("INSERT OR IGNORE INTO chats (id, title, kind, created_at, updated_at, version) VALUES (?, ?, 'teach', ?, ?, 2)").run(chatId, chatId, new Date().toISOString(), new Date().toISOString());
 		const job = jobStore.createJob({
-			kind: "plugin", chatId, toolCallId: "call-seed", input: { prompt: "worker input" },
-			plugin: { pluginId: "fixture", workerId: "worker", requestId: "request", toolName: "check", label: "Source checker", input: { prompt: "plugin input" } },
+			kind: "research", chatId, toolCallId: "call-seed", input: { question: "worker input" },
 		});
 		trackJob(job.id);
-		jobStore.updateJob(job.id, { status: "done", activity: "complete", result: { text: "worker result" }, delivery: { kind: "result", status: "pending" } });
+		jobStore.updateJob(job.id, { status: "done", activity: "complete", result: { brief: "worker result", sources: [] }, delivery: { kind: "result", status: "pending" } });
 		assert.deepEqual(readDispatchJobStatuses(chatId), [{
-			id: job.id, kind: "plugin", toolCallId: "call-seed", status: "done", activity: "complete", createdAt: job.createdAt,
-			error: undefined, plugin: { toolName: "check", label: "Source checker" },
+			id: job.id, kind: "research", toolCallId: "call-seed", status: "done", activity: "complete", createdAt: job.createdAt,
+			error: undefined,
 		}]);
 		assert.deepEqual(readDispatchJobStatuses("other_chat"), []);
 		assert.equal(jobStore.getJob(job.id)?.delivery?.status, "pending");
@@ -302,6 +304,8 @@ describe("job store", () => {
 	// ── push-architecture S4 (2026-10-02): every WRITE announces on the
 	// events channel (notify-after-write); reads stay silent ──
 	it("every mutation emits jobs-changed {chatId}; reads emit nothing", () => {
+		getDb().prepare("DELETE FROM jobs WHERE chat_id = ?").run("chat_storeemit");
+		getDb().prepare("INSERT OR IGNORE INTO chats (id, title, kind, created_at, updated_at, version) VALUES (?, ?, 'teach', ?, ?, 2)").run("chat_storeemit", "storeemit", new Date().toISOString(), new Date().toISOString());
 		const got: { chatId?: string }[] = [];
 		const off = subscribe((e) => {
 			if (e.type === "jobs-changed") got.push({ chatId: e.chatId });

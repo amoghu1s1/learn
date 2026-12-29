@@ -128,7 +128,7 @@ it("source and folder names are searchable without needing any extracted nodes",
 });
 for (const [kind, projection] of [
 	["practice", { chatKind: "practice" }],
-	["no-record", { chatKind: "fixture:unrecorded", hasRecord: false }],
+	["no-record", { chatKind: "practice", hasRecord: false }],
 ] as const) it(`both trees hide empty and graph-backed ${kind} sources without suppressing their shared premises in visible sources`, () => {
 	const sessions = { hidden: "Hidden source", "hidden-empty": "Hidden empty source" };
 	const withHidden: SourceDirectory = { ...directory, sources: [...directory.sources,

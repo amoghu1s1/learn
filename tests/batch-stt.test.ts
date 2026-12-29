@@ -14,7 +14,7 @@ process.env.LH_IGNORE_ENV_KEYS = "1";
 fs.writeFileSync(authFile, "{}");
 const { batchTranscriptionPost } = await import("../src/server/batch-stt.ts");
 const { customSttKeyGet, customSttKeyMutation } = await import("../src/server/custom-stt-key.ts");
-const { writeSettings } = await import("../src/store/settings.ts");
+const { writeSettings } = await import("../src/store/sqlite/index.ts");
 const { authStore, writeCustomSttAuth } = await import("../src/store/auth.ts");
 const { PUT: putSettings } = await import("../app/api/settings/[section]/route.ts");
 const { GET: getSettings } = await import("../app/api/settings/route.ts");
@@ -41,7 +41,7 @@ function recording(config: Required<DictationSettings> = defaults, options: Requ
 	});
 }
 const never = async () => { assert.fail("unexpected transcription"); };
-function deps(fetchFn: typeof fetch = never, local = never) { return { fetchFn, local }; }
+function deps(fetchFn: typeof fetch = never) { return { fetchFn }; }
 function mutation(method: string, body: object) {
 	return customSttKeyMutation(new Request("http://localhost/api/stt/custom-key", {
 		method, body: JSON.stringify(body), headers: { "content-type": "application/json" },
@@ -61,36 +61,31 @@ test("settings reports the live engine choice, without exposing credentials or p
 	assert.equal(legacy.dictationEngine, "deepgram");
 	assert.equal(legacy.settings.dictation.engine, undefined);
 	assert.ok(!JSON.stringify(legacy).includes("fake-deepgram"));
-	writeSettings({ version: 1, dictation: { engine: "parakeet" } });
-	assert.equal((await (await getSettings()).json()).dictationEngine, "parakeet");
+	writeSettings({ version: 1, dictation: { engine: "openai" } });
+	assert.equal((await (await getSettings()).json()).dictationEngine, "openai");
 });
 
 test("malformed persisted engine cannot fall back to a legacy Deepgram key", async () => {
 	fs.writeFileSync(authFile, JSON.stringify({ ...fakeKeys, DEEPGRAM_API_KEY: "fake-deepgram" }));
+	const { getDb } = await import("../src/store/sqlite/index.ts");
+	const setRaw = (raw: string) => getDb().prepare("INSERT INTO kv_documents (key, payload_json, updated_at) VALUES ('user_settings', ?, ?) ON CONFLICT(key) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at").run(raw, new Date().toISOString());
 	for (const raw of [
 		'{', 'null', '[]',
-		...([null, [], "parakeet", { engine: null }, { engine: "not-an-engine" }, { engine: 7 }].map(dictation => JSON.stringify({ version: 1, dictation }))),
+		...([null, [], "parakeet", { engine: null }, { engine: "parakeet" }, { engine: "not-an-engine" }, { engine: 7 }].map(dictation => JSON.stringify({ version: 1, dictation }))),
 	]) {
-		fs.writeFileSync(SETTINGS_FILE, raw);
+		setRaw(raw);
 		const body = await (await getSettings()).json();
 		assert.equal(body.dictationEngine, undefined, `invalid routing: ${raw}`);
 	}
-	fs.rmSync(SETTINGS_FILE);
-	assert.equal((await (await getSettings()).json()).dictationEngine, "deepgram", "genuinely absent settings are legacy eligible");
+	getDb().prepare("DELETE FROM kv_documents WHERE key = 'user_settings'").run();
+	assert.equal((await (await getSettings()).json()).dictationEngine, "deepgram", "genely absent settings are legacy eligible");
 });
 
 test("unreadable settings cannot fall back to a legacy Deepgram key", async (t) => {
 	fs.writeFileSync(authFile, JSON.stringify({ ...fakeKeys, DEEPGRAM_API_KEY: "fake-deepgram" }));
-	const read = fs.readFileSync;
-	// The independent file-access read succeeds. It must not serve as proof
-	// that the subsequent authoritative settings snapshot was readable.
-	let settingsReads = 0;
-	t.mock.method(fs, "readFileSync", (...args: unknown[]) => {
-		if (args[0] === SETTINGS_FILE && ++settingsReads > 1) throw Object.assign(new Error("synthetic unreadable settings"), { code: "EACCES" });
-		return Reflect.apply(read, fs, args);
-	});
+	const { getDb } = await import("../src/store/sqlite/index.ts");
+	getDb().prepare("INSERT INTO kv_documents (key, payload_json, updated_at) VALUES ('user_settings', ?, ?) ON CONFLICT(key) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at").run("{bad", new Date().toISOString());
 	const body = await (await getSettings()).json();
-	assert.equal(body.fileAccessError, undefined);
 	assert.equal(body.dictationEngine, undefined);
 	assert.equal(body.settings, null);
 });
@@ -156,23 +151,10 @@ test("a saved Chinese regional preference is sent only as the generic batch lang
 	assert.equal(res.status, 200);
 });
 
-test("Parakeet receives unchanged PCM and ignores unrelated language/model settings", async () => {
-	const config = { ...defaults, engine: "parakeet" } as const;
-	writeSettings({ version: 1, dictation: { ...config, language: "fr", groqModel: "whisper-large-v3" } });
-	const res = await batchTranscriptionPost(recording(config), "parakeet", {
-		fetchFn: never,
-		local: async (audio, signal) => {
-			assert.equal(signal.aborted, false);
-			assert.deepEqual(audio, pcm);
-			return "offline text";
-		},
-	});
-	assert.deepEqual(await res.json(), { text: "offline text" });
-});
-
 test("reject mismatched engine, malformed settings, changed relevant config, and unsupported engine before transport", async () => {
 	assert.equal((await batchTranscriptionPost(recording(), "groq", deps())).status, 400);
 	assert.equal((await batchTranscriptionPost(recording(), "deepgram", deps())).status, 404);
+	assert.equal((await batchTranscriptionPost(recording(), "parakeet", deps())).status, 404);
 	assert.equal((await batchTranscriptionPost(recording(defaults, { headers: { "x-dictation-config": "%" } }), "openai", deps())).status, 400);
 	assert.equal((await batchTranscriptionPost(recording({ ...defaults, language: "fr" }), "openai", deps())).status, 409);
 	assert.equal((await batchTranscriptionPost(recording(custom), "custom", deps())).status, 409);

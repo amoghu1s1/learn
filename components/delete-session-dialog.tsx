@@ -72,14 +72,6 @@ export function deletionChoice(record: ChatRecordView): DeletionChoice {
 			return { intro: `${removes} Everything it added to the graph stays unless you check below. This cannot be undone.`, traces: { title: TRACES_COPY.title, body: TRACES_COPY.body, disabled: false } };
 		case "none":
 			return { intro: "This permanently removes the session — its messages and background jobs. This cannot be undone.", traces: null };
-		case "plugin":
-			return record.record.purge
-				? { intro: `${removes} Everything it added to ${record.record.label} stays unless you check below. This cannot be undone.`,
-					traces: { title: `Also remove its ${record.record.label} traces`, body: `${record.record.pluginName} removes what this session added to ${record.record.label}.`, disabled: false } }
-				: { intro: `${removes} Everything it added to ${record.record.label} stays. This cannot be undone.`, traces: null };
-		case "unavailable":
-			return { intro: `${removes} Its record stays as it is. This cannot be undone.`,
-				traces: { title: "Also remove its traces", body: "Unavailable while the plugin that owns this session's record is disabled or not installed.", disabled: true } };
 	}
 }
 

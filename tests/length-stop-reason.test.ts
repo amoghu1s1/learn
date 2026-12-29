@@ -34,8 +34,8 @@ const { SessionModel } = await import("../components/session-core.ts");
 const { createPracticeAgent, createProberAgent, createTeacherAgent } = await import("../src/agent/teacher-agent.ts");
 const { handleChatRequest } = await import("../src/server/chat-handler.ts");
 const { runningTurn } = await import("../src/server/turn-runs.ts");
-const { chatStore } = await import("../src/store/chats.ts");
-const { jobStore } = await import("../src/store/jobs.ts");
+const { chatStore } = await import("../src/store/sqlite/index.ts");
+const { jobStore } = await import("../src/store/sqlite/index.ts");
 const { endsInFailedTurn, failedResponseAtEnd } = await import("../src/core/input-events.ts");
 
 after(() => {

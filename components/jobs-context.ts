@@ -62,7 +62,7 @@ export function savedDispatchReturns(messages: readonly LhMessage[]): SavedDispa
 		// Delivery can outlive a dispatch turn that never saved. An orphan
 		// notice can't settle a later call, or a call that names a different job.
 		const match = notices.findLast(notice => notice.index > call.index &&
-			(notice.kind === "plugin" || notice.kind === call.toolName) &&
+			notice.kind === call.toolName &&
 			(call.jobId === undefined || call.jobId === notice.jobId));
 		if (match) returns.set(id, { kind: match.kind, outcome: match.outcome });
 	}
@@ -88,24 +88,6 @@ function isResultFor(kind: JobKind, result: unknown): result is JobResult {
 		case "pdf": return "brief" in result && typeof result.brief === "string";
 		case "demo": return "html" in result && typeof result.html === "string";
 		case "visual": return "svg" in result && typeof result.svg === "string";
-		case "plugin": {
-			const outcome = "outcome" in result ? result.outcome : undefined;
-			const status = outcome && typeof outcome === "object" && "status" in outcome ? outcome.status : undefined;
-			return status === "succeeded" || status === "failed" || status === "cancelled" || status === "interrupted";
-		}
 	}
 	return false;
-}
-
-const pluginCallsBySnapshot = new WeakMap<readonly DispatchJobStatus[], ReadonlySet<string>>();
-
-/** Chat and its tool renderers read the same immutable jobs snapshot. Index
- * it lazily once, so an ACK never has to scan the feed to draw its card. */
-export function pluginJobCallIds(jobs: readonly DispatchJobStatus[]): ReadonlySet<string> {
-	const cached = pluginCallsBySnapshot.get(jobs);
-	if (cached) return cached;
-	const callIds = new Set<string>();
-	for (const job of jobs) if (job.kind === "plugin") callIds.add(job.toolCallId);
-	pluginCallsBySnapshot.set(jobs, callIds);
-	return callIds;
 }

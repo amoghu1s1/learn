@@ -2,16 +2,14 @@
 
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
-import type { PluginSurfaceTarget } from "@/src/core";
 import { Button } from "@/components/ui/button";
 import { TopBar } from "./top-bar";
 import { RightPanelTabs } from "./right-panel-tabs";
 import { FloatingPinButton } from "./floating-window";
 import { useInteractionLayers } from "./interaction-layers";
-import { findCurrentSurfaceBoundary, findSurfaceBoundary } from "./plugin-surface-targets";
+import { findCurrentSurfaceBoundary, findSurfaceBoundary, type SurfaceTarget } from "./surface-targets";
 import { rootRem } from "./question-layout";
-import { SIDEBAR_AUTOCLOSE, useSidebar } from "./sidebar";
-import { NATIVE_SIDE_PANEL, NATIVE_SIDE_PANEL_IDENTITY, panelChromeMinimum, panelExpansionTarget, panelMinimumFrame, panelWidth, rightPanelState, type RightPanelState } from "./right-panel-state";
+import { NATIVE_SIDE_PANEL, NATIVE_SIDE_PANEL_IDENTITY, panelChromeMinimum, panelWidth, rightPanelState, type RightPanelState } from "./right-panel-state";
 import { rightPanelLayouts, type PanelIntent } from "./right-panel-layout";
 const INITIAL = { entries: [], active: null, visible: false } as const;
 const NativePanelChrome = createContext(false);
@@ -22,7 +20,7 @@ export function RightPanelHideButton({ onHide }: { onHide(): void }) {
 }
 
 /** One main-chrome reveal button, present only while entries are hidden. */
-export function RightPanelRevealButton({ target, floating = false }: { target: PluginSurfaceTarget | undefined; floating?: boolean }) {
+export function RightPanelRevealButton({ target, floating = false }: { target: SurfaceTarget | undefined; floating?: boolean }) {
 	const state = findSurfaceBoundary(target)?.rightPanel;
 	const button = useRef<HTMLButtonElement>(null);
 	useLayoutEffect(() => { if (state && button.current) return state.bindRevealButton(button.current); }, [state]);
@@ -41,11 +39,10 @@ function desiredWidth(element: HTMLElement, state: RightPanelState | undefined) 
  * mounts share geometry; hidden/inactive entries retain actual mounted DOM. */
 export function RightPanelRegion({ regionRef: region, native, nativeThread, nativeRestored, nativeTarget, onNativeClose, onNativeFloat }: {
 	regionRef: RefObject<HTMLElement | null>; native?: ReactNode;
-	nativeThread?: { threadId: string; segmentId: string }; nativeRestored?: boolean; nativeTarget?: PluginSurfaceTarget;
+	nativeThread?: { threadId: string; segmentId: string }; nativeRestored?: boolean; nativeTarget?: SurfaceTarget;
 	onNativeClose?: () => void; onNativeFloat?: () => void;
 }) {
 	const interaction = useInteractionLayers();
-	const { requestedOpen: sidebarRequested } = useSidebar();
 	const id = useId();
 	const nativeRoot = useRef<HTMLDivElement>(null);
 	const overlayProbe = useRef<HTMLDivElement>(null);
@@ -66,7 +63,6 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 		const element = region.current;
 		const body = element?.parentElement;
 		if (!element || !body || !state) return;
-		const desktop = navigator.userAgent.includes("Electron");
 		let previousTotal = 0, previousChrome = 0;
 		const measure = () => {
 			const total = body.clientWidth;
@@ -76,11 +72,7 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 			if (previousTotal && (previousTotal !== total || previousChrome !== chromeMinimum)) state.finishMotion();
 			previousTotal = total; previousChrome = chromeMinimum;
 			const width = panelWidth(desiredWidth(element, state), total, chromeMinimum);
-			const minimumFrame = panelMinimumFrame(chromeMinimum);
-			state.setNarrow(desktop && total < minimumFrame, () => {
-				const outside = Math.max(0, window.innerWidth - body.clientWidth);
-				window.lh?.expandWindow(panelExpansionTarget(minimumFrame, outside, sidebarRequested, 18 * rem, SIDEBAR_AUTOCLOSE));
-			});
+			state.setNarrow(false, () => {});
 			setGeometry(old => old.total === total && old.width === width && old.chromeMinimum === chromeMinimum ? old : { total, width, chromeMinimum });
 		};
 		measure();
@@ -90,9 +82,8 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 		// The probe tracks the renderer's env(titlebar-area-*) value even
 		// when only the native overlay rectangle (not the frame) changes.
 		window.addEventListener("resize", measure);
-		const offZoom = window.lh?.onZoom?.(measure);
-		return () => { observer?.disconnect(); offZoom?.(); window.removeEventListener("resize", measure); };
-	}, [state, sidebarRequested, snapshot.preferredWidth]);
+		return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+	}, [state, snapshot.preferredWidth]);
 	useLayoutEffect(() => {
 		if (!state || !hasNative || !nativeRoot.current) return;
 		const { nativeThread, nativeRestored } = nativeLayout.current;

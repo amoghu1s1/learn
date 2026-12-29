@@ -6,10 +6,10 @@
  * Next chip both key on it.
  */
 
-import { practiceProblemForCall, type LhMessage, type PluginSessionShape } from "@/src/core";
+import { practiceProblemForCall, type LhMessage } from "@/src/core";
 
 export function nextProblemReady({ shape, idle, messages }: {
-	shape: PluginSessionShape;
+	shape: "teaching" | "practice" | "free";
 	/** No pending question, no dock owner, no active problem, not compacting, not busy. */
 	idle: boolean;
 	messages: readonly LhMessage[];

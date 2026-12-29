@@ -22,7 +22,8 @@ const initial = {
 	general: { autoUpdate: false },
 	futureSection: { preserved: true },
 };
-fs.writeFileSync(settingsFile, JSON.stringify(initial));
+const { readSettings, writeSettings, settingsStore } = await import("../src/store/sqlite/index.ts");
+writeSettings(initial);
 const { PUT } = await import("../app/api/settings/[section]/route.ts");
 const { effectiveSettings } = await import("../src/server/stores.ts");
 const { configureWorkerRequestAdmission, workerRequestStream } = await import("../src/agent/worker-request-admission.ts");
@@ -64,7 +65,7 @@ test("durable agent PUT refreshes live admission; increases drain, decreases wai
 	assert.equal(effectiveSettings().agent.workerRequestConcurrency, 1);
 	for (const workerRequestConcurrency of [0, -1, 1.5, "2", null, Number.MAX_SAFE_INTEGER + 1]) {
 		assert.equal((await put({ ...initial.agent, workerRequestConcurrency })).status, 400);
-		assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, "utf-8")), initial);
+		assert.deepEqual(readSettings(), initial);
 	}
 	assert.equal(sources.length, 1, "rejected writes never admit queued work");
 
@@ -72,25 +73,23 @@ test("durable agent PUT refreshes live admission; increases drain, decreases wai
 	let limitReads = 0;
 	configureWorkerRequestAdmission(() => { limitReads++; return effectiveSettings().agent.workerRequestConcurrency; });
 	const readsBeforeFailure = limitReads;
-	const originalRename = fs.renameSync;
-	fs.renameSync = (from, to) => {
-		if (to === settingsFile) throw new Error("fixture settings write failure");
-		return originalRename(from, to);
-	};
+	const db = (await import("../src/store/sqlite/index.ts")).getDb();
+	db.exec("CREATE TEMP TRIGGER fail_kv_i BEFORE INSERT ON kv_documents BEGIN SELECT RAISE(ABORT, 'fixture settings write failure'); END;");
+	db.exec("CREATE TEMP TRIGGER fail_kv_u BEFORE UPDATE ON kv_documents BEGIN SELECT RAISE(ABORT, 'fixture settings write failure'); END;");
 	try {
 		await assert.rejects(put({ ...initial.agent, workerRequestConcurrency: 3 }), /fixture settings write failure/);
 		assert.equal(limitReads, readsBeforeFailure, "failed durable write never refreshes the policy");
-		assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, "utf-8")), initial);
+		assert.deepEqual(readSettings(), initial);
 		assert.equal(sources.length, 1);
 	} finally {
-		fs.renameSync = originalRename;
+		db.exec("DROP TRIGGER IF EXISTS fail_kv_i; DROP TRIGGER IF EXISTS fail_kv_u;");
 		configureWorkerRequestAdmission(() => effectiveSettings().agent.workerRequestConcurrency);
 	}
 
 	assert.equal((await put({ ...initial.agent, workerRequestConcurrency: 2 })).status, 200);
 	await turn();
 	assert.equal(sources.length, 2, "increase drains immediately without waiting for active completion");
-	const stored = JSON.parse(fs.readFileSync(settingsFile, "utf-8"));
+	const stored = readSettings();
 	assert.deepEqual(stored, { ...initial, agent: { ...initial.agent, workerRequestConcurrency: 2 } });
 
 	assert.equal((await put(initial.agent)).status, 200);
@@ -108,7 +107,7 @@ test("durable agent PUT refreshes live admission; increases drain, decreases wai
 	const { workerRequestConcurrency: _drop, ...siblings } = initial.agent;
 	assert.equal((await put(siblings)).status, 200);
 	assert.equal(effectiveSettings().agent.workerRequestConcurrency, 8);
-	assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, "utf-8")).agent, siblings);
+	assert.deepEqual(readSettings()?.agent, siblings);
 	const resetRequests = Array.from({ length: 9 }, () => stream(model, normalizeContext({ messages: [] })));
 	await turn();
 	assert.equal(sources.length, 11, "unset restores eight simultaneous requests, leaving the ninth queued");
