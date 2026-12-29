@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "@/components/navigation";
 import { useChatSession } from "@/components/session";
 import { SessionKindTag } from "./session-kind-icon";
 import { assertClipboardSubmissionFits, encodeClipboardImages, restoreSubmittedText, type BuiltinSubmissionCapture, type CaptureClipboardSubmission, type PrepareBuiltinSubmission, type PrepareThinkingSubmission, type RestoreClearedThinking } from "./submission-adapters";
@@ -95,7 +95,6 @@ import { createCiteAction, type CitationEditTarget } from "@/components/citation
 import { CitationActionsContext, type CitationActions } from "@/components/citation-chip";
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
-import { useRouter } from "next/navigation";
 import { PracticeDock } from "@/components/practice-dock";
 import { nextProblemReady } from "@/components/practice-pause";
 import { ThinkingCard, ProblemCard, type PracticeThinkingData } from "@/components/practice-cards";

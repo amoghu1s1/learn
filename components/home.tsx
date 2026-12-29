@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter } from "@/components/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./page-surfaces";
 import { RightPanelRegion, RightPanelRevealButton } from "./right-panel";
 import { ChevronDownIcon, DumbbellIcon } from "lucide-react";

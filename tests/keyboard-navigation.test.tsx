@@ -8,7 +8,6 @@ import { parseHTML } from "linkedom";
 import { afterEach, describe, it } from "node:test";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { useEnterSubmits } from "../components/enter-submits.ts";
 import { InteractionLayersProvider, useInteractionLayers, type InteractionLayersController } from "../components/interaction-layers.tsx";
 import { KeyboardShortcuts } from "../components/keyboard-shortcuts.tsx";
@@ -150,13 +149,12 @@ async function page(overrides: Record<string, string> = {}) {
 	let controller!: InteractionLayersController;
 	const fields = () => ["composer", "side-input"].map(id => document.getElementById(id) as HTMLElement);
 	function Action() { controller = useInteractionLayers(); useEnterSubmits(() => { runs.push("main"); }); useFieldCycle(fields); return null; }
-	const router = { bfcacheId: "navigation-fixture", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} };
 	let root!: Root;
 	await act(async () => {
 		root = createRoot(document.getElementById("root")!);
-		root.render(<InteractionLayersProvider><AppRouterContext.Provider value={router}>
+		root.render(<InteractionLayersProvider>
 			<KeyboardShortcuts /><Action />
-		</AppRouterContext.Provider></InteractionLayersProvider>);
+		</InteractionLayersProvider>);
 	});
 	cleanup = async () => {
 		await act(async () => root.unmount());

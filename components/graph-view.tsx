@@ -69,7 +69,7 @@ import { GraphFolderFilterControl, useGraphFolderSelection } from "@/components/
 import { useSourceDirectory } from "@/components/source-directory";
 import { NotesImportControl, NotesImportErrors, NotesImportNotices, useNotesImport } from "@/components/notes-import.tsx";
 import { SettingsSlider as SettingSlider, ThinSelect } from "@/components/settings/controls";
-import Link from "next/link";
+import { Link } from "@/components/navigation";
 import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
 import { graphFolderIds, graphFolderVisibleIds, incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { planCostLabel } from "@/components/usage-format";

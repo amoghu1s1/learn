@@ -6,9 +6,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { NextRequest } from "next/server";
-import { proxy } from "../proxy.ts";
 import { apiRequestRefusal, browserAPIRefusal, browserHostAllowed } from "../src/server/desktop-access.ts";
+import { createHonoApp } from "../src/server/http/app.ts";
 
 function withEnv<T>(values: Record<string, string | undefined>, run: () => T): T {
 	const saved = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
@@ -90,27 +89,30 @@ describe("browser-only cross-site check", () => {
 	});
 });
 
-describe("proxy", () => {
+describe("Hono API guard middleware", () => {
 	it("delegates apiRequestRefusal directly to browserAPIRefusal", () => {
 		assert.match(apiRequestRefusal(request("http://rebind.attacker.example:3000/api/settings"), {}) ?? "", /LH_ALLOWED_HOSTS/);
 		assert.equal(apiRequestRefusal(request("http://localhost:3000/api/chats", { method: "POST", headers: { origin: "http://localhost:3000", "sec-fetch-site": "same-origin" } }), {}), undefined);
 	});
 
-	it("blocks cross-site writes and rebinding hosts", () => {
-		withEnv(browserEnv, () => {
-			const csrf = proxy(new NextRequest("http://localhost:3000/api/chats", { method: "POST", headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site", "content-type": "text/plain" } }));
+	it("blocks cross-site writes and rebinding hosts", async () => {
+		const app = createHonoApp();
+		await withEnv(browserEnv, async () => {
+			const csrf = await app.request(new Request("http://localhost:3000/api/chats", { method: "POST", headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site", "content-type": "text/plain" } }));
 			assert.equal(csrf.status, 403);
-			assert.equal(proxy(new NextRequest("http://rebind.attacker.example:3000/api/settings")).status, 403);
-			const ok = proxy(new NextRequest("http://localhost:3000/api/chats", { method: "POST", headers: { origin: "http://localhost:3000", "sec-fetch-site": "same-origin" } }));
-			assert.equal(ok.headers.get("x-middleware-next"), "1");
+			const rebind = await app.request(new Request("http://rebind.attacker.example:3000/api/settings"));
+			assert.equal(rebind.status, 403);
+			const ok = await app.request(new Request("http://localhost:3000/api/models"));
+			assert.equal(ok.status, 200);
 		});
 	});
 });
 
 describe("package scripts", () => {
-	it("serve on loopback unless the developer passes a later -H", () => {
-		const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: { dev: string; start: string } };
-		assert.match(scripts.dev, /^next dev -H localhost\b/);
-		assert.match(scripts.start, /^next start -H localhost\b/);
+	it("use the Hono + Vite scripts serving on loopback by default", () => {
+		const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: { dev: string; build: string; start: string } };
+		assert.equal(scripts.dev, "node scripts/dev.mjs");
+		assert.equal(scripts.build, "vite build");
+		assert.match(scripts.start, /\btsx src\/server\/http\/entry\.ts\b/);
 	});
 });

@@ -24,7 +24,7 @@ const initial = {
 };
 const { readSettings, writeSettings, settingsStore } = await import("../src/store/sqlite/index.ts");
 writeSettings(initial);
-const { PUT } = await import("../app/api/settings/[section]/route.ts");
+const { PUT } = await import("../src/server/routes/settings/[section]/route.ts");
 const { effectiveSettings } = await import("../src/server/stores.ts");
 const { configureWorkerRequestAdmission, workerRequestStream } = await import("../src/agent/worker-request-admission.ts");
 const { AssistantMessageEventStream } = await import("@earendil-works/pi-ai/utils/event-stream");

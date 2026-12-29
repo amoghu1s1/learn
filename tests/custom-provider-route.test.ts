@@ -26,10 +26,10 @@ after(() => {
 	delete process.env.LH_AUTH_FILE;
 });
 
-type Route = typeof import("../app/api/custom-provider/route.ts");
+type Route = typeof import("../src/server/routes/custom-provider/route.ts");
 let route: Route;
 before(async () => {
-	route = await import("../app/api/custom-provider/route.ts");
+	route = await import("../src/server/routes/custom-provider/route.ts");
 });
 
 const BASE = "http://h/v1";

@@ -18,7 +18,7 @@ await fs.writeFile(auth, "{}\n");
 await fs.writeFile(path.join(other, "secret.txt"), "outside");
 
 const { SETTINGS_FILE } = await import("../config.ts");
-const { POST } = await import("../app/api/attachments/route.ts");
+const { POST } = await import("../src/server/routes/attachments/route.ts");
 const { attachmentsDirectory, fileAccessPolicy } = await import("../src/server/file-access.ts");
 const { setFileAccessPolicy } = await import("../src/agent/tools/file-access.ts");
 const { resolveSourcePath } = await import("../src/agent/tools/fs-shared.ts");

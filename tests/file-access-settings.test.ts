@@ -24,8 +24,8 @@ const { getDb, readFileAccessSettings, readSettings, writeSettings } = await imp
 const { fileAccessPolicy, fileAccessConfigurationError } = await import("../src/server/file-access.ts");
 const { setFileAccessPolicy } = await import("../src/agent/tools/file-access.ts");
 const { resolveSourcePath } = await import("../src/agent/tools/fs-shared.ts");
-const { GET } = await import("../app/api/settings/route.ts");
-const { PUT } = await import("../app/api/settings/[section]/route.ts");
+const { GET } = await import("../src/server/routes/settings/route.ts");
+const { PUT } = await import("../src/server/routes/settings/[section]/route.ts");
 const writeRaw = async (raw: string) => { getDb().prepare("INSERT INTO kv_documents (key, payload_json, updated_at) VALUES ('user_settings', ?, ?) ON CONFLICT(key) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at").run(raw, new Date().toISOString()); };
 const readRaw = async () => (getDb().prepare("SELECT payload_json FROM kv_documents WHERE key = 'user_settings'").get() as { payload_json: string } | undefined)?.payload_json ?? null;
 const stored = async (value: unknown) => writeRaw(JSON.stringify(value));

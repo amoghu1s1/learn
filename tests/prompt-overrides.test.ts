@@ -42,9 +42,9 @@ const { isValidSegmentPath } = await import("../src/core/prompt-segments.ts");
 const { promptOverrides } = await import("../src/store/sqlite/index.ts");
 // Route-level pins drive the actual app/api handlers (framework-free
 // Request/Response), isolated under the same temp LH_DATA_DIR.
-const { PUT: putSettingsSection } = await import("../app/api/settings/[section]/route.ts");
-const { PUT: putPromptText, DELETE: deletePromptText } = await import("../app/api/settings/prompts/[...segment]/route.ts");
-const { GET: getPromptSegments } = await import("../app/api/settings/prompts/route.ts");
+const { PUT: putSettingsSection } = await import("../src/server/routes/settings/[section]/route.ts");
+const { PUT: putPromptText, DELETE: deletePromptText } = await import("../src/server/routes/settings/prompts/[...segment]/route.ts");
+const { GET: getPromptSegments } = await import("../src/server/routes/settings/prompts/route.ts");
 const { readSettingsRecord } = await import("../src/server/index.ts");
 
 /** The REAL repo prompts dir this suite must never touch (read-only). */
@@ -187,7 +187,6 @@ describe("the source-derived segment list", () => {
 				"shared/20-question-tools.md",
 				"shared/25-confidence.md",
 				"shared/30-learner-files.md",
-				"shared/35-side-conversations.md",
 				"shared/40-formatting.md",
 			],
 		);
@@ -440,7 +439,7 @@ describe("Practice settings API and effective prompt loading", () => {
 		assert.deepEqual(view.practice.map((s: { path: string }) => s.path), [
 			"practice/00-base.md", "practice/10-doctrine.md",
 			"shared/10-voice.md", "shared/15-accuracy.md", "shared/16-mental-model.md", "shared/17-learning-evidence.md",
-			"shared/18-saved-session-evidence.md", "shared/35-side-conversations.md", "shared/40-formatting.md",
+			"shared/18-saved-session-evidence.md", "shared/40-formatting.md",
 		]);
 		assert.ok(!view.practice.some((s: { path: string }) => s.path === "system-prompt.md"));
 	});

@@ -8,7 +8,7 @@ process.env.LH_DATA_DIR = scratch;
 process.env.LH_AUTH_FILE = path.join(scratch, "empty-auth.json");
 fs.writeFileSync(process.env.LH_AUTH_FILE, "{}", { mode: 0o600 });
 const { chatStore } = await import("../src/store/sqlite/index.ts");
-const { GET } = await import("../app/api/chats/[id]/route.ts");
+const { GET } = await import("../src/server/routes/chats/[id]/route.ts");
 const { sessionCost } = await import("../src/server/pricing.ts");
 after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
