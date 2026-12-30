@@ -1,11 +1,13 @@
 import { clearOpeningPrompt, OPENING_PROMPT_FAILURE, stashOpeningPrompt } from "./opening-prompt";
 import { ClipboardImageDraft } from "./clipboard-images";
+import type { PracticeSessionMeta } from "@/src/core";
 
 interface SessionCreation {
 	title: string;
 	/** practice, or a plugin session kind's full id (stage C). */
 	kind?: "practice" | "architect" | `${string}:${string}`;
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
+	practice?: Partial<PracticeSessionMeta>;
 }
 
 /** Per source-composer instance. Retain a successful creation if storage

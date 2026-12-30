@@ -1,5 +1,5 @@
 import type { ClientFeature } from "../../client-types.ts";
-import { MapIcon } from "@/components/icons";
+import { WaypointsIcon } from "@/components/icons";
 import { PathsLibraryPage } from "./PathsLibraryPage.tsx";
 import { PathStudioPage } from "./PathStudioPage.tsx";
 
@@ -19,16 +19,19 @@ export const learningPathClient: ClientFeature = {
 	sidebarNavItems: [
 		{
 			id: "learning-paths",
-			label: "Paths",
+			label: "Learning Paths",
 			href: "/paths",
-			icon: MapIcon,
+			icon: WaypointsIcon,
 		},
 	],
 };
 
 export { PathsLibraryPage } from "./PathsLibraryPage.tsx";
 export { PathStudioPage } from "./PathStudioPage.tsx";
+export { TopologyMap } from "./TopologyMap.tsx";
 export { NodeCommandCenter } from "./NodeCommandCenter.tsx";
+export { WorkspacePane } from "./WorkspacePane.tsx";
+export { ArchitectPane } from "./ArchitectPane.tsx";
 export { NodeContextBanner } from "./NodeContextBanner.tsx";
 export {
 	LEARNING_PATHS_CHANGED_EVENT,

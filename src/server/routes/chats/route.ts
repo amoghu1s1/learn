@@ -1,4 +1,14 @@
-import { chainsForSelection, formatChainLine, newGraphContextMessage, type ChatListItem, type GraphContextPick } from "../../../core/index.ts";
+import {
+	chainsForSelection,
+	formatChainLine,
+	isPracticeCoachingLevel,
+	isPracticeDepth,
+	isPracticePresentation,
+	newGraphContextMessage,
+	normalizePracticeMeta,
+	type ChatListItem,
+	type GraphContextPick,
+} from "../../../core/index.ts";
 import { compactionInFlight, createChat, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "../../index.ts";
 
 export async function GET() {
@@ -11,20 +21,40 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown } | null;
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown; practice?: unknown } | null;
 	if (body === null) return Response.json({ error: "Invalid JSON body" }, { status: 400 });
 	const title = typeof body.title === "string" ? body.title : "";
 	const chatTitle = titleFromPrompt(title || "Untitled session");
-	if (body.kind !== undefined && body.kind !== "teach" && body.kind !== "practice") {
+	if (body.kind !== undefined && body.kind !== "teach" && body.kind !== "practice" && body.kind !== "architect") {
 		return Response.json({ error: "Unknown or unavailable session kind", code: "session-kind-unavailable" }, { status: 400 });
 	}
-	const chat = createChat(chatTitle, body.kind === "practice" ? "practice" : undefined);
-	const strong = readSettingsRecord()?.models?.strong;
+	const chat = createChat(chatTitle, body.kind === "practice" || body.kind === "architect" ? body.kind : undefined);
+	const settingsRecord = readSettingsRecord();
+	const strong = settingsRecord?.models?.strong;
 	if (strong?.model) {
 		stores.chatStore.saveSettings(chat.id, {
 			model: { provider: strong.model.provider, id: strong.model.id },
 			thinkingLevel: strong.thinkingLevel,
 		});
+	}
+	if (body.kind === "practice" && body.practice && typeof body.practice === "object") {
+		const rawPractice = body.practice as Record<string, unknown>;
+		const defaults = settingsRecord?.practice;
+		const next = normalizePracticeMeta(
+			{
+				...(isPracticeCoachingLevel(rawPractice.coaching) ? { coaching: rawPractice.coaching } : {}),
+				...(isPracticeDepth(rawPractice.depth) ? { depth: rawPractice.depth } : {}),
+				...(isPracticePresentation(rawPractice.presentation) ? { presentation: rawPractice.presentation } : {}),
+				...(typeof rawPractice.verifySolutions === "boolean" ? { verifySolutions: rawPractice.verifySolutions } : {}),
+			},
+			{
+				coaching: defaults?.defaultCoaching,
+				depth: defaults?.defaultDepth,
+				presentation: defaults?.defaultPresentation,
+				verifySolutions: defaults?.defaultVerifySolutions,
+			},
+		);
+		stores.chatStore.savePracticeMeta?.(chat.id, next);
 	}
 	const rawPicks = (body.graphContext as { propositions?: unknown } | undefined)?.propositions;
 	const picks: GraphContextPick[] = Array.isArray(rawPicks)

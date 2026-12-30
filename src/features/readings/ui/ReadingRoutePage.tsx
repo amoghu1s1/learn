@@ -2,7 +2,7 @@
 
 import { TopBar } from "@/components/top-bar";
 import { Link, useRouter } from "@/components/navigation";
-import { ArrowLeftIcon, BookOpenIcon } from "@/components/icons";
+import { BookOpenIcon } from "@/components/icons";
 import { ReadingDetailView } from "./ReadingDetailView.tsx";
 
 export function ReadingRoutePage({ id }: { id: string }) {
@@ -14,14 +14,13 @@ export function ReadingRoutePage({ id }: { id: string }) {
 				<div className="flex min-w-0 flex-1 items-center gap-2">
 					<Link
 						href="/readings"
-						className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+						className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 font-ui text-sm font-medium text-foreground transition-colors hover:bg-accent"
 					>
-						<ArrowLeftIcon className="size-3.5" />
+						<BookOpenIcon className="size-4 shrink-0 text-primary" />
 						Readings
 					</Link>
 					<span className="text-muted-foreground">/</span>
-					<BookOpenIcon className="size-4 shrink-0 text-muted-foreground" />
-					<h1 className="truncate font-serif text-base font-medium text-foreground">Reading</h1>
+					<span className="truncate font-ui text-sm text-muted-foreground">Reading</span>
 				</div>
 			</TopBar>
 

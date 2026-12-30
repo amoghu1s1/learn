@@ -19,7 +19,16 @@ import { ComposerActions, NodePickerControl } from "@/components/composer-action
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { SessionStarter } from "@/components/start-session";
 import type { CaptureClipboardSubmission } from "./submission-adapters";
-import type { ChatKind, ChatSettings, GraphSnapshot } from "@/src/core";
+import { PracticeDraftDials } from "@/components/practice-toolbar";
+import {
+	DEFAULT_PRACTICE_META,
+	normalizePracticeMeta,
+	type ChatKind,
+	type ChatSettings,
+	type GraphSnapshot,
+	type PracticeSessionMeta,
+	type PracticeSettings,
+} from "@/src/core";
 import { graphPicksFor } from "@/components/session-kind-catalog";
 
 /** The draft's pick set (owner round 10): the SAME shape the home pick
@@ -58,6 +67,7 @@ export async function startDraftSession(
 	/** Whether the picks ride the create: native practice always; a plugin
 	 *  kind only when it offers graph picks (graphPicksFor). */
 	graphPicks = mode === "practice",
+	practice?: Partial<PracticeSessionMeta>,
 ): Promise<string | null> {
 	const t = text.trim();
 	if (!t && !files.length) return null;
@@ -67,7 +77,14 @@ export async function startDraftSession(
 	// [id] name: statement lines, target validation's truth set).
 	// A practice-shaped plugin kind that records to the graph takes the same picks.
 	return starter.start(
-		mode ? { title: t, kind: mode, ...(graphPicks && picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) } : { title: t },
+		mode
+			? {
+					title: t,
+					kind: mode,
+					...(graphPicks && picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}),
+					...(mode === "practice" && practice ? { practice } : {}),
+				}
+			: { title: t },
 		fetchLike,
 		settingsIdentity,
 		files,
@@ -91,6 +108,8 @@ export function DraftShell({
 	picks = [],
 	onOpenPicker,
 	onClearPicks,
+	practiceMeta,
+	onPracticeMetaChange,
 	overlay,
 	pluginKind,
 	graphPicks = mode === "practice" && !pluginKind,
@@ -121,6 +140,8 @@ export function DraftShell({
 	picks?: DraftPick[];
 	onOpenPicker?: () => void;
 	onClearPicks?: () => void;
+	practiceMeta?: PracticeSessionMeta;
+	onPracticeMetaChange?: (next: PracticeSessionMeta) => void;
 	/** THE PICKER SLOT (owner round 10b): the chain-table overlay hosts
 	 *  INSIDE the content column's relative container — the same law as
 	 *  the graph view (the overlay fills its column, never the sidebar).
@@ -212,6 +233,13 @@ export function DraftShell({
 						<div className="h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
 						<div className="bg-background pb-4">
 							<div className={DOCK}>
+								{mode === "practice" && practiceMeta && onPracticeMetaChange && (
+									<PracticeDraftDials
+										meta={practiceMeta}
+										onChange={onPracticeMetaChange}
+										disabled={busy}
+									/>
+								)}
 								<ComposerActions
 									picker={(picks.length > 0 || graphPicks) && (
 										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
@@ -325,6 +353,34 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 		picksRef.current = next;
 		setPicks(next);
 	};
+	const [practiceMeta, setPracticeMeta] = useState<PracticeSessionMeta>(DEFAULT_PRACTICE_META);
+	const practiceMetaRef = useRef<PracticeSessionMeta>(DEFAULT_PRACTICE_META);
+	const applyPracticeMeta = (next: PracticeSessionMeta) => {
+		practiceMetaRef.current = next;
+		setPracticeMeta(next);
+	};
+	useEffect(() => {
+		if (mode !== "practice") return;
+		let cancelled = false;
+		void fetch("/api/settings")
+			.then((r) => (r.ok ? (r.json() as Promise<{ practice?: PracticeSettings }>) : null))
+			.then((data) => {
+				if (cancelled || !data?.practice) return;
+				const p = data.practice;
+				applyPracticeMeta(
+					normalizePracticeMeta({
+						coaching: p.defaultCoaching,
+						depth: p.defaultDepth,
+						presentation: p.defaultPresentation,
+						verifySolutions: p.defaultVerifySolutions,
+					}),
+				);
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, [mode]);
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
 	const openPicker = () => {
@@ -381,7 +437,8 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 		setBusy(true);
 		setStartError(false);
 		void startDraftSession(draft, fetch, mode === "practice" || pluginKindId ? (pluginKindId ?? "practice") : undefined, graphPicks ? picksRef.current : undefined,
-			starterRef.current, JSON.stringify(catalog?.slots.strong), files, start.signal, graphPicks)
+			starterRef.current, JSON.stringify(catalog?.slots.strong), files, start.signal, graphPicks,
+			mode === "practice" ? practiceMetaRef.current : undefined)
 			.then((target) => {
 				start.signal.throwIfAborted();
 				if (target) router.push(target);
@@ -408,6 +465,8 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 				picks={picks}
 				onOpenPicker={openPicker}
 				onClearPicks={() => applyPicks([])}
+				practiceMeta={practiceMeta}
+				onPracticeMetaChange={applyPracticeMeta}
 				overlay={
 					// THE PICKER (owner round 10b): hosted INSIDE the content
 					// column — absolute inset-0 resolves to the column's relative

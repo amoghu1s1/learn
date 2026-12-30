@@ -5,6 +5,7 @@ import { apiFetch } from "@/client/api";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Link } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
+import { ChipButton } from "@/components/ui/chip-button";
 import {
 	ArrowLeftIcon,
 	BookOpenIcon,
@@ -246,16 +247,16 @@ export function ReadingDetailView({
 					)}
 				</div>
 
-				<div className="flex items-center gap-1">
-					<Button
-						type="button"
-						variant={discussOpen ? "default" : "outline"}
-						size="xs"
+				<div className="flex items-center gap-1.5">
+					<ChipButton
+						variant="outline"
+						size="sm"
+						aria-pressed={discussOpen}
 						onClick={() => setDiscussOpen((v) => !v)}
 					>
 						<MessageSquareIcon className="size-3" />
 						Discuss{discussions.length > 0 ? ` (${discussions.length})` : ""}
-					</Button>
+					</ChipButton>
 					{compact && (
 						<Link
 							href={`/readings/${encodeURIComponent(reading.id)}`}
@@ -290,11 +291,11 @@ export function ReadingDetailView({
 					onMouseUp={captureSelection}
 					className={cn(
 						"min-h-0 flex-1 overflow-y-auto",
-						compact ? "px-3.5 py-3" : "px-5 py-6 sm:px-8",
+						compact ? "px-3.5 py-4" : "px-5 py-8 sm:px-8",
 					)}
 				>
-					<div className={cn("mx-auto w-full space-y-4", compact ? "max-w-none" : "max-w-3xl")}>
-						<div className="space-y-1">
+					<div className={cn("mx-auto w-full space-y-5", compact ? "max-w-none" : "max-w-2xl")}>
+						<div className="space-y-1.5 border-b border-(--lh-border-subtle) pb-4">
 							<h1
 								className={cn(
 									"font-serif font-medium text-foreground",
@@ -335,8 +336,8 @@ export function ReadingDetailView({
 								<MessageResponse>{reading.contentMd}</MessageResponse>
 							</div>
 						) : (
-							<div className="rounded-lg border border-(--lh-border-subtle) lh-surface-sunken px-4 py-6 text-center font-ui text-xs text-muted-foreground">
-								<BookOpenIcon className="mx-auto mb-2 size-4 text-muted-foreground" />
+							<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card/50 px-6 py-10 text-center font-ui text-xs text-muted-foreground">
+								<BookOpenIcon className="size-5 text-muted-foreground" />
 								This reading has no content yet.
 							</div>
 						)}

@@ -1,4 +1,4 @@
-import type { NodeStatus, NodeType } from "../contract.ts";
+import type { NodeStatus, NodeType, SourceSpineEntry } from "../contract.ts";
 
 export const LEARNING_PATHS_CHANGED_EVENT = "lh:learning-paths-changed";
 
@@ -31,18 +31,24 @@ export const ARTIFACT_KIND_OPTIONS = [
 	{ value: "note", label: "Note" },
 ] as const;
 
+export const SOURCE_KIND_OPTIONS = [
+	{ value: "file", label: "File" },
+	{ value: "textbook", label: "Textbook" },
+	{ value: "url", label: "URL" },
+] as const;
+
 export function nodeTypeBadgeClass(type: NodeType): string {
 	switch (type) {
 		case "holistic":
-			return "border-primary/40 bg-primary/10 text-primary";
-		case "concept":
-			return "border-border bg-secondary text-secondary-foreground";
-		case "contrast":
-			return "border-primary/30 bg-accent text-accent-foreground";
-		case "skill":
 			return "border-border bg-muted text-foreground";
+		case "concept":
+			return "border-border bg-card text-foreground";
+		case "contrast":
+			return "border-warning/40 bg-warning/10 text-warning";
+		case "skill":
+			return "border-border bg-accent text-accent-foreground";
 		case "checkpoint":
-			return "border-foreground/30 bg-foreground/10 text-foreground";
+			return "border-success/40 bg-success/10 text-success";
 		case "bridge":
 			return "border-destructive/40 bg-destructive/10 text-destructive";
 	}
@@ -51,12 +57,32 @@ export function nodeTypeBadgeClass(type: NodeType): string {
 export function nodeStatusBadgeClass(status: NodeStatus): string {
 	switch (status) {
 		case "consolidated":
-			return "border-primary/40 bg-primary/10 text-primary";
+			return "border-success/40 bg-success/10 text-success";
 		case "in_progress":
-			return "border-border bg-accent text-accent-foreground";
+			return "border-warning/40 bg-warning/10 text-warning";
 		case "unstarted":
 			return "border-border bg-muted text-muted-foreground";
 	}
+}
+
+export function sourceSpineKindLabel(entry: SourceSpineEntry): string {
+	if (entry.kind === "file") return "File";
+	if (entry.kind === "url") return "URL";
+	if (entry.kind === "textbook" || entry.kind === "course" || entry.kind === "specification") {
+		return entry.kind.charAt(0).toUpperCase() + entry.kind.slice(1);
+	}
+	return "Canon";
+}
+
+export function formatSpinePill(entry: SourceSpineEntry): string {
+	const prefix = sourceSpineKindLabel(entry);
+	return `${prefix} · ${entry.title}`;
+}
+
+export function basenameOfPath(rawPath: string): string {
+	const normalized = rawPath.replace(/\\/g, "/").replace(/\/+$/, "");
+	const parts = normalized.split("/");
+	return parts[parts.length - 1] || rawPath;
 }
 
 export function formatRelativeDate(iso: string): string {

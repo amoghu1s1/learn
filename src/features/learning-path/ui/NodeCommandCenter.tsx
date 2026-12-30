@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/client/api";
 import { Link, useRouter } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
 	AlertTriangleIcon,
 	BookOpenIcon,
@@ -22,6 +23,7 @@ import {
 	NODE_STATUSES,
 	type LearningPathArtifactRecord,
 	type LearningPathNodeRecord,
+	type LearningPathPivotRecord,
 	type NodeCommandCenter as NodeCommandCenterData,
 	type NodeStatus,
 } from "../contract.ts";
@@ -30,37 +32,45 @@ import {
 	NODE_STATUS_LABEL,
 	NODE_TYPE_LABEL,
 	formatRelativeDate,
-	nodeStatusBadgeClass,
 	nodeTypeBadgeClass,
 	summarizeRungs,
 } from "./path-ui-helpers.ts";
 
 export interface NodeCommandCenterProps {
 	readonly pathId: string;
-	readonly nodeId: string;
-	readonly onClose: () => void;
+	readonly nodeId: string | null;
+	readonly allNodes?: readonly LearningPathNodeRecord[];
+	readonly onSelectNode?: (nodeId: string) => void;
+	readonly onDiscussPivot?: (pivot: LearningPathPivotRecord, node: LearningPathNodeRecord) => void;
 	readonly onPathMutated: () => void;
 }
 
 export function NodeCommandCenter({
 	pathId,
 	nodeId,
-	onClose,
+	allNodes = [],
+	onSelectNode,
+	onDiscussPivot,
 	onPathMutated,
 }: NodeCommandCenterProps) {
 	const router = useRouter();
 	const [data, setData] = useState<NodeCommandCenterData | null>(null);
-	const [loading, setLoading] = useState(true);
+	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [busyAction, setBusyAction] = useState<string | null>(null);
 
-	// "+ Add Artifact" form
+	// Inline "Add artifact" form
 	const [artifactOpen, setArtifactOpen] = useState(false);
 	const [artifactKind, setArtifactKind] = useState("retrieval_cue");
 	const [artifactTitle, setArtifactTitle] = useState("");
 	const [artifactContent, setArtifactContent] = useState("");
 
 	const loadCommandCenter = useCallback(async () => {
+		if (!nodeId) {
+			setData(null);
+			setLoading(false);
+			return;
+		}
 		setLoading(true);
 		setError(null);
 		try {
@@ -80,7 +90,7 @@ export function NodeCommandCenter({
 	}, [loadCommandCenter]);
 
 	const handleStatusChange = async (status: NodeStatus) => {
-		if (!data || data.node.status === status) return;
+		if (!data || !nodeId || data.node.status === status) return;
 		setBusyAction(`status:${status}`);
 		setError(null);
 		try {
@@ -102,6 +112,7 @@ export function NodeCommandCenter({
 	};
 
 	const handleStartChat = async (kind: "teach" | "practice") => {
+		if (!nodeId) return;
 		setBusyAction(`chat:${kind}`);
 		setError(null);
 		try {
@@ -169,7 +180,7 @@ export function NodeCommandCenter({
 
 	const handleAddArtifact = async (e: React.FormEvent) => {
 		e.preventDefault();
-		if (!artifactTitle.trim()) {
+		if (!nodeId || !artifactTitle.trim()) {
 			setError("Artifact title is required.");
 			return;
 		}
@@ -202,494 +213,516 @@ export function NodeCommandCenter({
 		}
 	};
 
+	if (!nodeId) {
+		return (
+			<div className="flex flex-col gap-2 rounded-lg border border-dashed border-border bg-background p-4">
+				<h3 className="font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+					Select a node
+				</h3>
+				<p className="font-ui text-xs leading-relaxed text-muted-foreground">
+					Choose any node in the map to inspect its canonical anchor, launch Teaching or Practice
+					sessions, check R0–R5 mastery, view Mistakes watchpoints, and attach Readings.
+				</p>
+			</div>
+		);
+	}
+
+	if (error && !data) {
+		return (
+			<div
+				role="alert"
+				className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 font-ui text-xs text-destructive"
+			>
+				{error}
+			</div>
+		);
+	}
+
+	if (loading && !data) {
+		return (
+			<div className="flex items-center justify-center gap-2 py-10 font-ui text-xs text-muted-foreground">
+				<Loader2Icon className="size-4 animate-spin" />
+				Loading node details…
+			</div>
+		);
+	}
+
+	if (!data) {
+		return (
+			<p className="py-8 text-center font-ui text-xs text-muted-foreground">
+				Node data unavailable.
+			</p>
+		);
+	}
+
+	const nodeById = new Map(allNodes.map((n) => [n.id, n]));
+
 	return (
-		<aside
-			aria-label="Node Command Center"
-			data-testid="node-command-center"
-			className="flex h-full w-full max-w-md shrink-0 flex-col border-l border-border bg-card"
-		>
-			{/* Header */}
-			<div className="flex items-start justify-between gap-2 border-b border-border px-4 py-3">
-				<div className="min-w-0 flex-1">
-					{data ? (
-						<div className="flex flex-col gap-1">
-							<div className="flex flex-wrap items-center gap-1.5">
-								<span
-									className={cn(
-										"rounded-full border px-2 py-0.5 font-ui text-xs font-medium uppercase tracking-wide",
-										nodeTypeBadgeClass(data.node.type),
-									)}
-								>
-									{NODE_TYPE_LABEL[data.node.type]}
-								</span>
-								<span className="font-ui text-xs text-muted-foreground">
-									Module {data.node.moduleIdx + 1} · Node {data.node.nodeIdx + 1}
-								</span>
-							</div>
-							<h2 className="font-serif text-lg font-medium leading-snug text-foreground">
-								{data.node.title}
-							</h2>
-						</div>
-					) : (
-						<span className="font-ui text-xs text-muted-foreground">Node Command Center</span>
+		<div data-testid="node-command-center" className="flex flex-col gap-4">
+			{error && (
+				<div
+					role="alert"
+					className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 font-ui text-xs text-destructive"
+				>
+					{error}
+				</div>
+			)}
+
+			{/* 1. Header & Ungated Progression */}
+			<header className="flex flex-col gap-2.5">
+				<div className="flex flex-wrap items-center gap-1.5">
+					<span
+						className={cn(
+							"rounded-full border px-2 py-0.5 font-mono text-xs font-semibold",
+							nodeTypeBadgeClass(data.node.type),
+						)}
+					>
+						{NODE_TYPE_LABEL[data.node.type]}
+					</span>
+					<span className="font-mono text-xs text-muted-foreground">
+						M{data.node.moduleIdx + 1} · N{data.node.nodeIdx + 1}
+					</span>
+					{data.unresolvedMistakes.length > 0 && (
+						<span className="rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 font-mono text-xs font-semibold text-destructive">
+							{data.unresolvedMistakes.length} unresolved
+						</span>
 					)}
 				</div>
-				<Button
-					type="button"
-					variant="ghost"
-					size="icon-xs"
-					aria-label="Close command center"
-					onClick={onClose}
-				>
-					<XIcon className="size-4" />
-				</Button>
-			</div>
 
-			{/* Body */}
-			<div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
-				{error && (
-					<div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 font-ui text-xs text-destructive">
-						{error}
-					</div>
+				<h2 className="font-serif text-xl font-medium leading-snug text-foreground">
+					{data.node.title}
+				</h2>
+
+				{data.node.goal && (
+					<p className="font-ui text-xs leading-relaxed text-muted-foreground">
+						{data.node.goal}
+					</p>
 				)}
 
-				{loading ? (
-					<div className="flex items-center justify-center gap-2 py-12 font-ui text-xs text-muted-foreground">
-						<Loader2Icon className="size-4 animate-spin" />
-						Loading node details…
-					</div>
-				) : !data ? (
-					<p className="py-8 text-center font-ui text-xs text-muted-foreground">
-						Node data unavailable.
-					</p>
-				) : (
-					<>
-						{/* Status Selector (ungated) */}
-						<section className="flex flex-col gap-2">
-							<h3 className="font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
-								Status (ungated)
-							</h3>
-							<div className="flex flex-wrap gap-1.5">
-								{NODE_STATUSES.map((status) => {
-									const active = data.node.status === status;
-									return (
-										<button
-											key={status}
-											type="button"
-											disabled={busyAction !== null}
-											onClick={() => void handleStatusChange(status)}
-											className={cn(
-												"cursor-pointer rounded-full border px-2.5 py-1 font-ui text-xs font-medium transition-colors disabled:cursor-default",
-												active
-													? nodeStatusBadgeClass(status)
-													: "border-border bg-background text-muted-foreground hover:text-foreground",
-											)}
-										>
-											{NODE_STATUS_LABEL[status]}
-										</button>
-									);
-								})}
-							</div>
-						</section>
+				<SegmentedControl<NodeStatus>
+					ariaLabel="Node progression"
+					size="sm"
+					fullWidth
+					disabled={busyAction !== null}
+					value={data.node.status}
+					onChange={(next) => void handleStatusChange(next)}
+					options={NODE_STATUSES.map((s) => ({
+						value: s,
+						label: NODE_STATUS_LABEL[s],
+					}))}
+				/>
+			</header>
 
-						{/* Goal / Anchor / Pre-Read */}
-						{(data.node.goal || data.node.anchor || data.node.preRead) && (
-							<section className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
-								{data.node.goal && (
-									<div>
-										<div className="font-ui text-xs font-medium text-muted-foreground">Goal</div>
-										<p className="mt-0.5 font-ui text-xs leading-relaxed text-foreground">
-											{data.node.goal}
-										</p>
-									</div>
-								)}
-								{data.node.anchor && (
-									<div>
-										<div className="font-ui text-xs font-medium text-muted-foreground">
-											Source anchor
-										</div>
-										<p className="mt-0.5 font-ui text-xs text-foreground">{data.node.anchor}</p>
-									</div>
-								)}
-								{data.node.preRead && (
-									<div>
-										<div className="font-ui text-xs font-medium text-muted-foreground">
-											Pre-read
-										</div>
-										<p className="mt-0.5 font-ui text-xs text-foreground">{data.node.preRead}</p>
-									</div>
-								)}
-							</section>
-						)}
-
-						{/* Quick Launchers */}
-						<section className="flex flex-col gap-2">
-							<h3 className="font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
-								Launch
-							</h3>
-							<div className="grid grid-cols-3 gap-2">
-								<Button
-									type="button"
-									variant="default"
-									size="sm"
-									disabled={busyAction !== null}
-									onClick={() => void handleStartChat("teach")}
-									className="w-full"
-								>
-									{busyAction === "chat:teach" ? (
-										<Loader2Icon className="size-3.5 animate-spin" />
-									) : (
-										<MessageSquareIcon className="size-3.5" />
-									)}
-									Start Teach
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									disabled={busyAction !== null}
-									onClick={() => void handleStartChat("practice")}
-									className="w-full"
-								>
-									{busyAction === "chat:practice" ? (
-										<Loader2Icon className="size-3.5 animate-spin" />
-									) : (
-										<DumbbellIcon className="size-3.5" />
-									)}
-									Start Practice
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									disabled={busyAction !== null}
-									onClick={() => void handleGeneratePrimer()}
-									className="w-full"
-								>
-									{busyAction === "primer" ? (
-										<Loader2Icon className="size-3.5 animate-spin" />
-									) : (
-										<BookOpenIcon className="size-3.5" />
-									)}
-									Primer
-								</Button>
-							</div>
-						</section>
-
-						{/* Advisory Pending Pivots */}
-						{data.pendingPivots.length > 0 && (
-							<section className="flex flex-col gap-2">
-								<h3 className="flex items-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-primary">
-									<SparklesIcon className="size-3.5" />
-									Advisory Pivots ({data.pendingPivots.length})
-								</h3>
-								<div className="flex flex-col gap-2">
-									{data.pendingPivots.map((pivot) => (
-										<div
-											key={pivot.id}
-											className="flex flex-col gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3"
-										>
-											<div className="flex items-center justify-between gap-2">
-												<span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-ui text-xs font-medium uppercase tracking-wide text-primary">
-													{pivot.pivotType}
-												</span>
-												<span className="font-ui text-xs text-muted-foreground">
-													{formatRelativeDate(pivot.createdAt)}
-												</span>
-											</div>
-											<p className="font-ui text-xs leading-relaxed text-foreground">
-												{pivot.diagnosis}
-											</p>
-											{pivot.proposedNode && (
-												<p className="font-ui text-xs text-muted-foreground">
-													Proposed node:{" "}
-													<span className="font-medium text-foreground">
-														{pivot.proposedNode.title}
-													</span>{" "}
-													({pivot.proposedNode.type})
-												</p>
-											)}
-											<div className="flex items-center gap-2 pt-1">
-												<Button
-													type="button"
-													size="sm"
-													disabled={busyAction !== null}
-													onClick={() => void handleResolvePivot(pivot.id, "accepted")}
-												>
-													<CheckIcon className="size-3.5" />
-													Accept
-												</Button>
-												<Button
-													type="button"
-													variant="ghost"
-													size="sm"
-													disabled={busyAction !== null}
-													onClick={() => void handleResolvePivot(pivot.id, "dismissed")}
-												>
-													Dismiss
-												</Button>
-											</div>
-										</div>
-									))}
-								</div>
-							</section>
-						)}
-
-						{/* Practice v2 Mastery Summary */}
-						<section className="flex flex-col gap-2">
-							<h3 className="flex items-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
-								<DumbbellIcon className="size-3.5" />
-								Practice Mastery (R0–R5)
-							</h3>
-							{data.practiceSummaries.length === 0 ? (
-								<p className="font-ui text-xs text-muted-foreground">
-									No Practice v2 sessions linked yet.
-								</p>
-							) : (
-								<div className="flex flex-col gap-2">
-									{data.practiceSummaries.map((ps) => {
-										const summary = summarizeRungs(ps.rungDistribution);
-										return (
-											<div
-												key={ps.chatId}
-												className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3"
-											>
-												<div className="flex items-center justify-between gap-2">
-													<Link
-														href={`/chat/${encodeURIComponent(ps.chatId)}`}
-														className="truncate font-ui text-xs font-medium text-foreground hover:text-primary"
-													>
-														{ps.title}
-													</Link>
-													<span className="shrink-0 font-ui text-xs text-muted-foreground">
-														{ps.retestQueueCount} open retest
-														{ps.retestQueueCount === 1 ? "" : "s"}
-													</span>
-												</div>
-												<div className="flex flex-wrap gap-1.5 font-ui text-xs">
-													<span className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-primary">
-														{summary.solid} solid
-													</span>
-													<span className="rounded-md border border-border bg-accent px-1.5 py-0.5 text-accent-foreground">
-														{summary.shaky} shaky
-													</span>
-													<span className="rounded-md border border-destructive/40 bg-destructive/10 px-1.5 py-0.5 text-destructive">
-														{summary.missed} missed
-													</span>
-												</div>
-												<div className="grid grid-cols-6 gap-1 text-center font-ui text-xs">
-													{summary.rungs.map((r) => (
-														<div
-															key={r.rung}
-															className={cn(
-																"rounded-sm border px-1 py-0.5",
-																r.count > 0
-																	? "border-foreground/30 bg-muted text-foreground"
-																	: "border-border bg-background text-muted-foreground",
-															)}
-														>
-															<div>{r.rung}</div>
-															<div className="font-medium">{r.count}</div>
-														</div>
-													))}
-												</div>
-											</div>
-										);
-									})}
-								</div>
-							)}
-						</section>
-
-						{/* Unresolved Mistakes Watchpoints */}
-						<section className="flex flex-col gap-2">
+			{/* 2. Pending Advisory Pivots (never silently restructure) */}
+			{data.pendingPivots.length > 0 && (
+				<section className="flex flex-col gap-2">
+					{data.pendingPivots.map((pivot) => (
+						<div
+							key={pivot.id}
+							className="flex flex-col gap-2 rounded-lg border border-warning/50 bg-warning/10 p-3"
+						>
 							<div className="flex items-center justify-between gap-2">
-								<h3 className="flex items-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
-									<AlertTriangleIcon className="size-3.5" />
-									Mistakes Watchpoints ({data.unresolvedMistakes.length})
-								</h3>
-								<Link
-									href="/mistakes"
-									className="font-ui text-xs text-primary hover:underline"
-								>
-									Open Mistakes
-								</Link>
+								<span className="font-ui text-xs font-semibold text-foreground">
+									Advisory {pivot.pivotType} pivot
+								</span>
+								<span className="font-mono text-xs text-muted-foreground">
+									{formatRelativeDate(pivot.createdAt)}
+								</span>
 							</div>
-							{data.unresolvedMistakes.length === 0 ? (
+							<p className="font-ui text-xs leading-relaxed text-muted-foreground">
+								{pivot.diagnosis}
+							</p>
+							{pivot.proposedNode && (
 								<p className="font-ui text-xs text-muted-foreground">
-									No unresolved mistakes linked to this node.
+									Proposed node:{" "}
+									<span className="font-medium text-foreground">
+										{pivot.proposedNode.title}
+									</span>{" "}
+									({pivot.proposedNode.type})
 								</p>
-							) : (
-								<div className="flex flex-col gap-1.5">
-									{data.unresolvedMistakes.map((m) => (
-										<Link
-											key={m.id}
-											href="/mistakes"
-											className="flex flex-col gap-1 rounded-lg border border-border bg-background p-2.5 transition-colors hover:border-foreground/30"
-										>
-											<div className="flex items-center justify-between gap-2">
-												<span className="truncate font-ui text-xs font-medium text-foreground">
-													{m.concept}
-												</span>
-												<span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0 font-ui text-xs text-muted-foreground">
-													{m.cause}
-												</span>
-											</div>
-											<p className="line-clamp-2 font-ui text-xs text-muted-foreground">
-												{m.howToAvoid || m.whyHappened}
-											</p>
-										</Link>
-									))}
-								</div>
 							)}
-						</section>
-
-						{/* Attached Readings */}
-						<section className="flex flex-col gap-2">
-							<h3 className="flex items-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
-								<BookOpenIcon className="size-3.5" />
-								Readings ({data.readings.length})
-							</h3>
-							{data.readings.length === 0 ? (
-								<p className="font-ui text-xs text-muted-foreground">
-									No readings attached yet. Click Primer above to generate one.
-								</p>
-							) : (
-								<div className="flex flex-col gap-1.5">
-									{data.readings.map((r) => (
-										<Link
-											key={r.id}
-											href={`/readings/${encodeURIComponent(r.id)}`}
-											className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 font-ui text-xs transition-colors hover:border-foreground/30"
-										>
-											<span className="truncate font-medium text-foreground">{r.title}</span>
-											<span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0 text-muted-foreground">
-												{r.kind}
-											</span>
-										</Link>
-									))}
-								</div>
-							)}
-						</section>
-
-						{/* Linked Chats */}
-						<section className="flex flex-col gap-2">
-							<h3 className="flex items-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
-								<MessageSquareIcon className="size-3.5" />
-								Linked Chats ({data.linkedChats.length})
-							</h3>
-							{data.linkedChats.length === 0 ? (
-								<p className="font-ui text-xs text-muted-foreground">
-									No chats linked to this node yet.
-								</p>
-							) : (
-								<div className="flex flex-col gap-1.5">
-									{data.linkedChats.map((c) => (
-										<Link
-											key={c.chatId}
-											href={`/chat/${encodeURIComponent(c.chatId)}`}
-											className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 font-ui text-xs transition-colors hover:border-foreground/30"
-										>
-											<span className="truncate font-medium text-foreground">{c.title}</span>
-											<span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0 uppercase text-muted-foreground">
-												{c.kind}
-											</span>
-										</Link>
-									))}
-								</div>
-							)}
-						</section>
-
-						{/* Artifacts */}
-						<section className="flex flex-col gap-2">
-							<div className="flex items-center justify-between gap-2">
-								<h3 className="flex items-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
-									<FileTextIcon className="size-3.5" />
-									Artifacts ({data.artifacts.length})
-								</h3>
+							<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+								<Button
+									type="button"
+									size="sm"
+									disabled={busyAction !== null}
+									onClick={() => void handleResolvePivot(pivot.id, "accepted")}
+								>
+									<CheckIcon className="size-3.5" />
+									Accept
+								</Button>
+								{onDiscussPivot && (
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={() => onDiscussPivot(pivot, data.node)}
+									>
+										Discuss
+									</Button>
+								)}
 								<Button
 									type="button"
 									variant="ghost"
 									size="sm"
-									onClick={() => setArtifactOpen((o) => !o)}
+									disabled={busyAction !== null}
+									onClick={() => void handleResolvePivot(pivot.id, "dismissed")}
 								>
-									{artifactOpen ? <XIcon className="size-3.5" /> : <PlusIcon className="size-3.5" />}
-									{artifactOpen ? "Cancel" : "+ Add Artifact"}
+									Dismiss
 								</Button>
 							</div>
+						</div>
+					))}
+				</section>
+			)}
 
-							{artifactOpen && (
-								<form
-									onSubmit={(e) => void handleAddArtifact(e)}
+			{/* 3. Study Sessions */}
+			<section className="flex flex-col gap-2 border-t border-border pt-3">
+				<h3 className="font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+					Study sessions
+				</h3>
+				<div className="grid grid-cols-3 gap-1.5">
+					<Button
+						type="button"
+						size="sm"
+						disabled={busyAction !== null}
+						onClick={() => void handleStartChat("teach")}
+						className="w-full"
+					>
+						{busyAction === "chat:teach" ? (
+							<Loader2Icon className="size-3.5 animate-spin" />
+						) : (
+							<MessageSquareIcon className="size-3.5" />
+						)}
+						Start Teach
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={busyAction !== null}
+						onClick={() => void handleStartChat("practice")}
+						className="w-full"
+					>
+						{busyAction === "chat:practice" ? (
+							<Loader2Icon className="size-3.5 animate-spin" />
+						) : (
+							<DumbbellIcon className="size-3.5" />
+						)}
+						Start Practice
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={busyAction !== null}
+						onClick={() => void handleGeneratePrimer()}
+						className="w-full"
+					>
+						{busyAction === "primer" ? (
+							<Loader2Icon className="size-3.5 animate-spin" />
+						) : (
+							<BookOpenIcon className="size-3.5" />
+						)}
+						Primer
+					</Button>
+				</div>
+
+				{data.linkedChats.length > 0 && (
+					<div className="flex flex-col gap-1.5 pt-1">
+						{data.linkedChats.map((c) => (
+							<Link
+								key={c.chatId}
+								href={`/chat/${encodeURIComponent(c.chatId)}`}
+								className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 font-ui text-xs transition-colors hover:border-foreground/30"
+							>
+								<span className="truncate font-medium text-foreground">{c.title}</span>
+								<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs uppercase text-muted-foreground">
+									{c.kind}
+								</span>
+							</Link>
+						))}
+					</div>
+				)}
+			</section>
+
+			{/* 4. Canonical Anchor & Pre-Read */}
+			{(data.node.anchor || data.node.preRead) && (
+				<section className="flex flex-col gap-2 border-t border-border pt-3">
+					<h3 className="font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						Canonical anchor
+					</h3>
+					{data.node.anchor && (
+						<p className="rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground">
+							{data.node.anchor}
+						</p>
+					)}
+					{data.node.preRead && (
+						<aside className="rounded-lg border border-border bg-background px-3 py-2">
+							<div className="font-ui text-xs font-semibold text-foreground">
+								Optional light pre-reading
+							</div>
+							<p className="mt-0.5 font-ui text-xs text-muted-foreground">{data.node.preRead}</p>
+						</aside>
+					)}
+				</section>
+			)}
+
+			{/* 5. Interleaved Prior Nodes */}
+			{data.node.interleaveIds.length > 0 && (
+				<section className="flex flex-col gap-2 border-t border-border pt-3">
+					<h3 className="font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						Interleaved prior nodes
+					</h3>
+					<div className="flex flex-wrap gap-1.5">
+						{data.node.interleaveIds.map((priorId) => {
+							const prior = nodeById.get(priorId);
+							if (!prior) return null;
+							return (
+								<Button
+									key={priorId}
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => onSelectNode?.(prior.id)}
+								>
+									{prior.title}
+								</Button>
+							);
+						})}
+					</div>
+				</section>
+			)}
+
+			{/* 6. Practice v2 Mastery Summary (R0–R5) */}
+			<section className="flex flex-col gap-2 border-t border-border pt-3">
+				<h3 className="flex items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+					<DumbbellIcon className="size-3.5" />
+					Practice mastery (R0–R5)
+				</h3>
+				{data.practiceSummaries.length === 0 ? (
+					<p className="font-ui text-xs text-muted-foreground">
+						No Practice v2 sessions linked yet.
+					</p>
+				) : (
+					<div className="flex flex-col gap-2">
+						{data.practiceSummaries.map((ps) => {
+							const summary = summarizeRungs(ps.rungDistribution);
+							return (
+								<div
+									key={ps.chatId}
 									className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3"
 								>
-									<select
-										value={artifactKind}
-										onChange={(e) => setArtifactKind(e.target.value)}
-										className="h-8 rounded-md border border-border bg-card px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
-									>
-										{ARTIFACT_KIND_OPTIONS.map((opt) => (
-											<option key={opt.value} value={opt.value}>
-												{opt.label}
-											</option>
-										))}
-									</select>
-									<input
-										type="text"
-										value={artifactTitle}
-										onChange={(e) => setArtifactTitle(e.target.value)}
-										placeholder="Artifact title"
-										className="h-8 rounded-md border border-border bg-card px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
-									/>
-									<textarea
-										value={artifactContent}
-										onChange={(e) => setArtifactContent(e.target.value)}
-										placeholder="Markdown content, retrieval cue, or code snippet…"
-										rows={3}
-										className="rounded-md border border-border bg-card px-2 py-1.5 font-ui text-xs text-foreground outline-none focus:border-primary"
-									/>
-									<div className="flex justify-end">
-										<Button type="submit" size="sm" disabled={busyAction !== null}>
-											{busyAction === "artifact" ? (
-												<Loader2Icon className="size-3.5 animate-spin" />
-											) : (
-												<FilePlus2Icon className="size-3.5" />
-											)}
-											Save Artifact
-										</Button>
-									</div>
-								</form>
-							)}
-
-							{data.artifacts.length === 0 ? (
-								<p className="font-ui text-xs text-muted-foreground">No saved artifacts yet.</p>
-							) : (
-								<div className="flex flex-col gap-1.5">
-									{data.artifacts.map((a) => (
-										<div
-											key={a.id}
-											className="flex flex-col gap-1 rounded-lg border border-border bg-background p-2.5"
+									<div className="flex items-center justify-between gap-2">
+										<Link
+											href={`/chat/${encodeURIComponent(ps.chatId)}`}
+											className="truncate font-ui text-xs font-medium text-foreground hover:text-primary"
 										>
-											<div className="flex items-center justify-between gap-2">
-												<span className="truncate font-ui text-xs font-medium text-foreground">
-													{a.title}
-												</span>
-												<span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0 font-ui text-xs text-muted-foreground">
-													{a.kind}
-												</span>
+											{ps.title}
+										</Link>
+										<span className="shrink-0 font-mono text-xs text-muted-foreground">
+											{ps.retestQueueCount} open retest
+											{ps.retestQueueCount === 1 ? "" : "s"}
+										</span>
+									</div>
+									<div className="flex flex-wrap gap-1.5 font-mono text-xs">
+										<span className="rounded-md border border-success/40 bg-success/10 px-1.5 py-0.5 text-success">
+											{summary.solid} solid
+										</span>
+										<span className="rounded-md border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-warning">
+											{summary.shaky} shaky
+										</span>
+										<span className="rounded-md border border-destructive/40 bg-destructive/10 px-1.5 py-0.5 text-destructive">
+											{summary.missed} missed
+										</span>
+									</div>
+									<div className="grid grid-cols-6 gap-1 text-center font-mono text-xs">
+										{summary.rungs.map((r) => (
+											<div
+												key={r.rung}
+												className={cn(
+													"rounded-sm border px-1 py-0.5",
+													r.count > 0
+														? "border-foreground/30 bg-muted text-foreground"
+														: "border-border bg-card text-muted-foreground",
+												)}
+											>
+												<div>{r.rung}</div>
+												<div className="font-semibold">{r.count}</div>
 											</div>
-											{a.contentMd && (
-												<p className="line-clamp-3 whitespace-pre-wrap font-ui text-xs text-muted-foreground">
-													{a.contentMd}
-												</p>
-											)}
-										</div>
-									))}
+										))}
+									</div>
 								</div>
-							)}
-						</section>
-					</>
+							);
+						})}
+					</div>
 				)}
-			</div>
-		</aside>
+			</section>
+
+			{/* 7. Unresolved Mistakes Watchpoints */}
+			<section className="flex flex-col gap-2 border-t border-border pt-3">
+				<div className="flex items-center justify-between gap-2">
+					<h3 className="flex items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						<AlertTriangleIcon className="size-3.5" />
+						Mistakes watchpoints ({data.unresolvedMistakes.length})
+					</h3>
+					<Link href="/mistakes" className="font-ui text-xs text-primary hover:underline">
+						Open Mistakes
+					</Link>
+				</div>
+				{data.unresolvedMistakes.length === 0 ? (
+					<p className="font-ui text-xs text-muted-foreground">
+						No unresolved mistakes linked to this node.
+					</p>
+				) : (
+					<div className="flex flex-col gap-1.5">
+						{data.unresolvedMistakes.map((m) => (
+							<Link
+								key={m.id}
+								href="/mistakes"
+								className="flex flex-col gap-1 rounded-lg border border-border bg-background p-2.5 transition-colors hover:border-foreground/30"
+							>
+								<div className="flex items-center justify-between gap-2">
+									<span className="truncate font-ui text-xs font-medium text-foreground">
+										{m.concept}
+									</span>
+									<span className="shrink-0 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0 font-mono text-xs text-destructive">
+										{m.cause}
+									</span>
+								</div>
+								<p className="line-clamp-2 font-ui text-xs text-muted-foreground">
+									{m.howToAvoid || m.whyHappened}
+								</p>
+							</Link>
+						))}
+					</div>
+				)}
+			</section>
+
+			{/* 8. Attached Readings */}
+			<section className="flex flex-col gap-2 border-t border-border pt-3">
+				<h3 className="flex items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+					<BookOpenIcon className="size-3.5" />
+					Attached readings ({data.readings.length})
+				</h3>
+				{data.readings.length === 0 ? (
+					<p className="font-ui text-xs text-muted-foreground">
+						No readings attached yet. Click Primer above to generate one.
+					</p>
+				) : (
+					<div className="flex flex-col gap-1.5">
+						{data.readings.map((r) => (
+							<Link
+								key={r.id}
+								href={`/readings/${encodeURIComponent(r.id)}`}
+								className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 font-ui text-xs transition-colors hover:border-foreground/30"
+							>
+								<span className="truncate font-medium text-foreground">{r.title}</span>
+								<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs text-muted-foreground">
+									{r.kind}
+								</span>
+							</Link>
+						))}
+					</div>
+				)}
+			</section>
+
+			{/* 9. Saved Artifacts */}
+			<section className="flex flex-col gap-2 border-t border-border pt-3">
+				<div className="flex items-center justify-between gap-2">
+					<h3 className="flex items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						<FileTextIcon className="size-3.5" />
+						Artifacts ({data.artifacts.length})
+					</h3>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						onClick={() => setArtifactOpen((o) => !o)}
+					>
+						{artifactOpen ? <XIcon className="size-3.5" /> : <PlusIcon className="size-3.5" />}
+						{artifactOpen ? "Cancel" : "Add artifact"}
+					</Button>
+				</div>
+
+				{artifactOpen && (
+					<form
+						onSubmit={(e) => void handleAddArtifact(e)}
+						className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3"
+					>
+						<select
+							value={artifactKind}
+							onChange={(e) => setArtifactKind(e.target.value)}
+							aria-label="Artifact kind"
+							className="h-8 rounded-md border border-border bg-card px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
+						>
+							{ARTIFACT_KIND_OPTIONS.map((opt) => (
+								<option key={opt.value} value={opt.value}>
+									{opt.label}
+								</option>
+							))}
+						</select>
+						<input
+							type="text"
+							value={artifactTitle}
+							onChange={(e) => setArtifactTitle(e.target.value)}
+							placeholder="Artifact title"
+							className="h-8 rounded-md border border-border bg-card px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
+						/>
+						<textarea
+							value={artifactContent}
+							onChange={(e) => setArtifactContent(e.target.value)}
+							placeholder="Markdown content, retrieval cue, or code snippet…"
+							rows={3}
+							className="rounded-md border border-border bg-card px-2 py-1.5 font-ui text-xs text-foreground outline-none focus:border-primary"
+						/>
+						<div className="flex justify-end">
+							<Button type="submit" size="sm" disabled={busyAction !== null}>
+								{busyAction === "artifact" ? (
+									<Loader2Icon className="size-3.5 animate-spin" />
+								) : (
+									<FilePlus2Icon className="size-3.5" />
+								)}
+								Save artifact
+							</Button>
+						</div>
+					</form>
+				)}
+
+				{data.artifacts.length === 0 ? (
+					<p className="font-ui text-xs text-muted-foreground">No saved artifacts yet.</p>
+				) : (
+					<div className="flex flex-col gap-1.5">
+						{data.artifacts.map((a) => (
+							<div
+								key={a.id}
+								className="flex flex-col gap-1 rounded-lg border border-border bg-background p-2.5"
+							>
+								<div className="flex items-center justify-between gap-2">
+									<span className="truncate font-ui text-xs font-medium text-foreground">
+										{a.title}
+									</span>
+									<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs text-muted-foreground">
+										{a.kind}
+									</span>
+								</div>
+								{a.contentMd && (
+									<p className="line-clamp-3 whitespace-pre-wrap font-ui text-xs text-muted-foreground">
+										{a.contentMd}
+									</p>
+								)}
+							</div>
+						))}
+					</div>
+				)}
+			</section>
+
+			{onDiscussPivot && (
+				<div className="flex items-center gap-1.5 border-t border-border pt-3 font-ui text-xs text-muted-foreground">
+					<SparklesIcon className="size-3.5 text-primary" />
+					<span>Need to restructure this node? Use the Architect tab.</span>
+				</div>
+			)}
+		</div>
 	);
 }

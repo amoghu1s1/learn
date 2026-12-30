@@ -1,5 +1,5 @@
 import type { ClientFeature } from "../../client-types.ts";
-import { AlertTriangleIcon } from "@/components/icons";
+import { CircleXIcon } from "@/components/icons";
 import { MistakesPage } from "./MistakesPage.tsx";
 import { ProposeMistakeCard } from "./ProposeMistakeCard.tsx";
 import { requestOpenLogMistake } from "./mistake-events.ts";
@@ -18,7 +18,7 @@ export const mistakesClient: ClientFeature = {
 			id: "mistakes",
 			label: "Mistakes",
 			href: "/mistakes",
-			icon: AlertTriangleIcon,
+			icon: CircleXIcon,
 		},
 	],
 	toolRenderers: {

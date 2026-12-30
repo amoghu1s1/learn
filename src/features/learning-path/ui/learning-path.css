@@ -1,0 +1,180 @@
+/* Learning Paths Studio — Twig Design System topology & distribution rules.
+ * 100% Learn runtime tokens, zero hardcoded hex, zero fixed-position overlays. */
+
+.lp-dist-strip {
+	display: flex;
+	height: 6px;
+	width: 100%;
+	border-radius: 999px;
+	overflow: hidden;
+	background: var(--lh-surface-sunken, var(--muted));
+	gap: 2px;
+}
+
+.lp-dist-seg.is-consolidated {
+	background: var(--lh-success);
+}
+
+.lp-dist-seg.is-progress {
+	background: var(--lh-warning);
+}
+
+.lp-dist-seg.is-unstarted {
+	background: var(--lh-border-subtle, var(--border));
+}
+
+.lp-topology-canvas {
+	position: relative;
+	overflow-x: auto;
+	padding: 20px;
+	border-radius: 12px;
+	min-height: 440px;
+	border: 1px solid var(--lh-border-subtle, var(--border));
+	background-color: var(--lh-surface-sunken, var(--background));
+	background-image: radial-gradient(
+		color-mix(in oklab, var(--muted-foreground) 26%, transparent) 1px,
+		transparent 1px
+	);
+	background-size: 20px 20px;
+}
+
+.lp-topology-edges {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: 1;
+}
+
+.lp-edge {
+	stroke: var(--lh-border-subtle, var(--border));
+	stroke-width: 1.5;
+	fill: none;
+	transition:
+		stroke 120ms var(--lh-ease-out, ease),
+		opacity 120ms var(--lh-ease-out, ease),
+		stroke-width 120ms var(--lh-ease-out, ease);
+}
+
+.lp-edge-bridge {
+	stroke: var(--lh-error, var(--destructive));
+	stroke-dasharray: 4 3;
+}
+
+.lp-edge.is-active {
+	stroke: var(--lh-accent, var(--foreground));
+	stroke-width: 2.25;
+	opacity: 1;
+}
+
+.lp-edge.is-dimmed {
+	opacity: 0.16;
+}
+
+.lp-topology-columns {
+	position: relative;
+	z-index: 2;
+	display: flex;
+	align-items: flex-start;
+	gap: 24px;
+}
+
+.lp-module-col {
+	flex: 1 1 240px;
+	min-width: 232px;
+	max-width: 280px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.lp-module-header {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 0 4px 6px;
+	border-bottom: 1px solid var(--lh-border-subtle, var(--border));
+}
+
+.lp-module-nodes {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.lp-lanes-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.lp-lane {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 16px;
+	border-radius: 12px;
+	border: 1px solid var(--lh-border-subtle, var(--border));
+	background: var(--lh-surface-sunken, var(--background));
+}
+
+.lp-lane-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+	gap: 12px;
+}
+
+.lp-node-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px;
+	border-radius: 12px;
+	text-align: left;
+	cursor: pointer;
+	min-width: 0;
+	border: 1px solid var(--lh-border-subtle, var(--border));
+	background: var(--card);
+	box-shadow: var(--lh-inset-top);
+	color: var(--foreground);
+	transition:
+		border-color 120ms var(--lh-ease-out, ease),
+		opacity 120ms var(--lh-ease-out, ease),
+		box-shadow 120ms var(--lh-ease-out, ease);
+}
+
+.lp-node-card:hover,
+.lp-node-card.is-neighbor {
+	border-color: var(--lh-accent, var(--ring));
+}
+
+.lp-node-card.is-selected {
+	border-color: var(--lh-line-strong, var(--foreground));
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--lh-accent, var(--ring)) 45%, transparent);
+}
+
+.lp-node-card.has-pivot {
+	border-color: var(--lh-warning);
+}
+
+.lp-node-card.is-dimmed {
+	opacity: 0.36;
+}
+
+.lp-prog-dot {
+	color: var(--muted-foreground);
+}
+
+.lp-prog-dot.is-in_progress {
+	color: var(--lh-warning);
+}
+
+.lp-prog-dot.is-consolidated {
+	color: var(--lh-success);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lp-node-card,
+	.lp-edge {
+		transition: none;
+	}
+}

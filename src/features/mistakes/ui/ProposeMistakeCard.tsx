@@ -6,8 +6,8 @@ import { apiFetch } from "@/client/api";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Button } from "@/components/ui/button";
 import {
-	AlertTriangleIcon,
 	CheckIcon,
+	CircleXIcon,
 	PencilIcon,
 	Undo2Icon,
 	XIcon,
@@ -82,7 +82,7 @@ export function ProposeMistakeCard({ state, input, output, errorText }: ToolPart
 				data-testid="propose-mistake-refused"
 				className="my-2 flex items-start gap-2.5 rounded-lg border border-border bg-card px-3.5 py-2.5 font-ui text-xs text-muted-foreground"
 			>
-				<AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0 text-warning" />
+				<CircleXIcon className="mt-0.5 size-3.5 shrink-0 text-warning" />
 				<span>{refusal ?? "Mistake proposal was skipped for this turn."}</span>
 			</div>
 		);
@@ -96,7 +96,7 @@ export function ProposeMistakeCard({ state, input, output, errorText }: ToolPart
 				className="my-2 rounded-lg border border-(--lh-border-subtle) lh-surface-sunken px-4 py-3 font-ui text-xs text-muted-foreground"
 			>
 				<div className="flex items-center gap-2">
-					<AlertTriangleIcon className="size-3.5 text-warning" />
+					<CircleXIcon className="size-3.5 text-warning" />
 					<span className="font-medium text-foreground">
 						{pendingInput.concept ? `Proposing mistake: ${pendingInput.concept}` : "Proposing mistake card…"}
 					</span>
@@ -187,7 +187,7 @@ export function ProposeMistakeCard({ state, input, output, errorText }: ToolPart
 		>
 			<div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--lh-border-subtle) px-4 py-2.5">
 				<div className="flex min-w-0 flex-wrap items-center gap-2">
-					<AlertTriangleIcon className="size-3.5 shrink-0 text-warning" />
+					<CircleXIcon className="size-3.5 shrink-0 text-warning" />
 					<span className="truncate font-ui text-sm font-medium text-foreground">{record.concept}</span>
 					<span
 						className={cn(

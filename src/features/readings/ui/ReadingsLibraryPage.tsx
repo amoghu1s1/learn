@@ -7,6 +7,7 @@ import { HostDialog } from "@/components/host-dialog";
 import { SettingsCard } from "@/components/settings/controls";
 import { Link, useRouter } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
+import { ChipButton } from "@/components/ui/chip-button";
 import {
 	BookOpenIcon,
 	Loader2Icon,
@@ -136,10 +137,10 @@ export function ReadingsLibraryPage() {
 		<div className="flex h-dvh min-w-0 flex-col bg-background">
 			<TopBar>
 				<div className="flex min-w-0 flex-1 items-center justify-between gap-3">
-					<div className="flex min-w-0 items-center gap-2">
-						<BookOpenIcon className="size-4 shrink-0 text-muted-foreground" />
-						<h1 className="truncate font-serif text-lg font-medium text-foreground">Readings</h1>
-					</div>
+					<span className="flex min-w-0 items-center gap-1.5 font-ui text-sm font-medium text-foreground">
+						<BookOpenIcon className="size-4 shrink-0 text-primary" />
+						<span className="truncate">Readings</span>
+					</span>
 					<Button
 						type="button"
 						variant="outline"
@@ -155,65 +156,60 @@ export function ReadingsLibraryPage() {
 				</div>
 			</TopBar>
 
-			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6">
-				<div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-					<div className="flex flex-wrap items-center gap-2">
-						<div className="relative min-w-52 flex-1">
-							<SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-							<input
-								type="search"
-								value={query}
-								onChange={(e) => setQuery(e.target.value)}
-								placeholder="Search readings…"
-								className="w-full rounded-md border border-input bg-card py-1.5 pr-3 pl-8 font-ui text-sm text-foreground outline-none focus-visible:border-ring"
-							/>
+			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6">
+				<div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+					<div className="flex flex-col gap-2.5 rounded-xl border border-(--lh-border-subtle) bg-card p-2.5">
+						<div className="flex flex-wrap items-center gap-2">
+							<div className="relative min-w-48 flex-1">
+								<SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+								<input
+									type="search"
+									value={query}
+									onChange={(e) => setQuery(e.target.value)}
+									placeholder="Search readings…"
+									aria-label="Search readings"
+									className="h-8 w-full rounded-md border border-border bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+								/>
+							</div>
 						</div>
-
-						<div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by kind">
-							<button
-								type="button"
+						<div className="flex flex-wrap items-center gap-1 border-t border-(--lh-border-subtle) pt-2" role="group" aria-label="Filter by kind">
+							<ChipButton
+								variant="outline"
+								size="sm"
+								aria-pressed={selectedKind === "all"}
 								onClick={() => setSelectedKind("all")}
-								className={cn(
-									"rounded-md px-2.5 py-1.5 font-ui text-xs transition-colors",
-									selectedKind === "all"
-										? "bg-accent text-foreground"
-										: "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-								)}
 							>
 								All
-							</button>
+							</ChipButton>
 							{READING_KINDS.map((kind) => (
-								<button
+								<ChipButton
 									key={kind}
-									type="button"
+									variant="outline"
+									size="sm"
+									aria-pressed={selectedKind === kind}
 									onClick={() => setSelectedKind(kind)}
-									className={cn(
-										"rounded-md px-2.5 py-1.5 font-ui text-xs transition-colors",
-										selectedKind === kind
-											? "bg-accent text-foreground"
-											: "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-									)}
 								>
 									{READING_KIND_LABEL[kind]}
-								</button>
+								</ChipButton>
 							))}
 						</div>
 					</div>
 
 					{error && (
-						<p role="alert" className="rounded-md border border-error/40 bg-error/10 px-3 py-2 font-ui text-xs text-error">
+						<p role="alert" className="rounded-lg border border-error/40 bg-error/10 px-3 py-2 font-ui text-xs text-error">
 							{error}
 						</p>
 					)}
 
 					{loading ? (
-						<SettingsCard className="py-8 text-center font-ui text-xs text-muted-foreground">
+						<div className="flex items-center justify-center gap-2 py-12 font-ui text-xs text-muted-foreground">
+							<Loader2Icon className="size-3.5 animate-spin" />
 							Loading readings…
-						</SettingsCard>
+						</div>
 					) : items.length === 0 ? (
-						<SettingsCard className="flex flex-col items-center gap-2 py-10 text-center">
-							<BookOpenIcon className="size-5 text-muted-foreground" />
-							<p className="font-ui text-sm font-medium text-foreground">No readings found</p>
+						<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card/50 px-6 py-12 text-center">
+							<BookOpenIcon className="size-6 text-muted-foreground" />
+							<p className="mt-1 font-ui text-sm font-medium text-foreground">No readings yet</p>
 							<p className="max-w-sm font-ui text-xs text-muted-foreground">
 								Generate a primer, overview, deep dive, or recap — companion documents that never alter mastery evidence.
 							</p>
@@ -227,16 +223,16 @@ export function ReadingsLibraryPage() {
 								<PlusIcon className="size-3.5" />
 								Generate Reading
 							</Button>
-						</SettingsCard>
+						</div>
 					) : (
-						<SettingsCard className="px-0">
+						<SettingsCard className="border-(--lh-border-subtle) px-0">
 							{items.map((item) => {
 								const busy = busyId === item.id;
 								return (
-									<article key={item.id} data-reading-row={item.id} className="flex items-start justify-between gap-3 px-4 py-3.5">
+									<article key={item.id} data-reading-row={item.id} className="flex items-start justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-accent/40">
 										<Link
 											href={`/readings/${encodeURIComponent(item.id)}`}
-											className="min-w-0 flex-1 space-y-1.5 group"
+											className="group min-w-0 flex-1 space-y-1"
 										>
 											<div className="flex flex-wrap items-center gap-2">
 												<h2 className="truncate font-ui text-sm font-medium text-foreground group-hover:underline">

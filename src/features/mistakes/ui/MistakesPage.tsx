@@ -7,10 +7,12 @@ import { SettingsCard } from "@/components/settings/controls";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { useRouter } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
+import { ChipButton } from "@/components/ui/chip-button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
-	AlertTriangleIcon,
 	BookOpenIcon,
 	CheckIcon,
+	CircleXIcon,
 	DumbbellIcon,
 	Loader2Icon,
 	PencilIcon,
@@ -252,10 +254,10 @@ export function MistakesPage() {
 		<div className="flex h-dvh min-w-0 flex-col bg-background">
 			<TopBar>
 				<div className="flex min-w-0 flex-1 items-center justify-between gap-3">
-					<div className="flex min-w-0 items-center gap-2">
-						<AlertTriangleIcon className="size-4 shrink-0 text-warning" />
-						<h1 className="truncate font-serif text-lg font-medium text-foreground">Mistakes</h1>
-					</div>
+					<span className="flex min-w-0 items-center gap-1.5 font-ui text-sm font-medium text-foreground">
+						<CircleXIcon className="size-4 shrink-0 text-primary" />
+						<span className="truncate">Mistakes</span>
+					</span>
 					<div className="flex items-center gap-2">
 						{selectedIds.size > 0 && (
 							<Button type="button" variant="default" size="sm" onClick={startDrill}>
@@ -272,21 +274,21 @@ export function MistakesPage() {
 			</TopBar>
 
 			<div className="flex min-h-0 flex-1 overflow-hidden">
-				<aside className="hidden w-56 shrink-0 flex-col border-r border-border bg-background p-3 md:flex">
+				<aside className="hidden w-56 shrink-0 flex-col border-r border-(--lh-border-subtle) bg-background p-3 md:flex">
 					<p className="mb-2 px-2 font-ui text-xs font-medium text-muted-foreground">Subjects</p>
 					<nav className="flex-1 space-y-0.5 overflow-y-auto">
 						<button
 							type="button"
 							onClick={() => setSelectedSubject("__all__")}
 							className={cn(
-								"flex w-full items-center justify-between rounded-md px-2 py-1.5 font-ui text-xs transition-colors",
+								"flex w-full items-center justify-between rounded-md px-2 py-1.5 font-prose text-sm transition-colors",
 								selectedSubject === "__all__"
-									? "bg-accent text-foreground"
-									: "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+									? "bg-accent font-medium text-foreground"
+									: "text-muted-foreground hover:bg-accent hover:text-foreground",
 							)}
 						>
 							<span className="truncate">All subjects</span>
-							<span className="font-mono text-xs text-muted-foreground">{totalCount}</span>
+							<span className="font-mono text-xs text-muted-foreground tabular-nums">{totalCount}</span>
 						</button>
 						{subjects.map((subject) => (
 							<div key={subject.name} className="group flex items-center gap-1">
@@ -318,10 +320,10 @@ export function MistakesPage() {
 											type="button"
 											onClick={() => setSelectedSubject(subject.name)}
 											className={cn(
-												"flex min-w-0 flex-1 items-center justify-between rounded-md px-2 py-1.5 font-ui text-xs transition-colors",
+												"flex min-w-0 flex-1 items-center justify-between rounded-md px-2 py-1.5 font-prose text-sm transition-colors",
 												selectedSubject === subject.name
-													? "bg-accent text-foreground"
-													: "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+													? "bg-accent font-medium text-foreground"
+													: "text-muted-foreground hover:bg-accent hover:text-foreground",
 											)}
 										>
 											<span className="truncate">{subject.name}</span>
@@ -350,76 +352,90 @@ export function MistakesPage() {
 					</p>
 				</aside>
 
-				<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6">
+				<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6">
 					<div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-						<div className="flex flex-wrap items-center gap-2">
-							<div className="relative min-w-52 flex-1">
-								<SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-								<input
-									type="search"
-									value={query}
-									onChange={(e) => setQuery(e.target.value)}
-									placeholder="Search mistakes…"
-									className="w-full rounded-md border border-input bg-card py-1.5 pr-3 pl-8 font-ui text-sm text-foreground outline-none focus-visible:border-ring"
+						<p className="font-ui text-xs text-muted-foreground">
+							Every miss, with why. Read the pattern, then the rule that prevents it next time.
+						</p>
+
+						<div className="flex flex-col gap-2 rounded-xl border border-(--lh-border-subtle) bg-card p-2.5">
+							<div className="flex flex-wrap items-center gap-2">
+								<div className="relative min-w-44 flex-1">
+									<SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+									<input
+										type="search"
+										value={query}
+										onChange={(e) => setQuery(e.target.value)}
+										placeholder="Search mistakes…"
+										aria-label="Search mistakes"
+										className="h-8 w-full rounded-md border border-border bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+									/>
+								</div>
+
+								<SegmentedControl
+									ariaLabel="Filter by status"
+									value={selectedStatus}
+									onChange={setSelectedStatus}
+									options={MISTAKE_STATUSES.map((s) => ({
+										value: s,
+										label: s === "deleted" ? "Deleted" : statusBadgeLabel(s),
+									}))}
 								/>
+
+								<select
+									aria-label="Filter by subject"
+									value={selectedSubject}
+									onChange={(e) => setSelectedSubject(e.target.value)}
+									className="h-8 rounded-md border border-border bg-background px-2 font-ui text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
+								>
+									<option value="__all__">All subjects</option>
+									{subjects.map((s) => (
+										<option key={s.name} value={s.name}>
+											{s.name} ({s.count})
+										</option>
+									))}
+								</select>
 							</div>
 
-							<select
-								aria-label="Filter by status"
-								value={selectedStatus}
-								onChange={(e) => setSelectedStatus(e.target.value as MistakeStatus)}
-								className="rounded-md border border-input bg-card px-2.5 py-1.5 font-ui text-xs text-foreground outline-none focus-visible:border-ring"
-							>
-								{MISTAKE_STATUSES.map((s) => (
-									<option key={s} value={s}>
-										{s === "deleted" ? "Deleted (7d undo)" : statusBadgeLabel(s)}
-									</option>
-								))}
-							</select>
-
-							<select
-								aria-label="Filter by cause"
-								value={selectedCause}
-								onChange={(e) => setSelectedCause(e.target.value as MistakeCause | "")}
-								className="rounded-md border border-input bg-card px-2.5 py-1.5 font-ui text-xs text-foreground outline-none focus-visible:border-ring"
-							>
-								<option value="">All causes</option>
+							<div className="flex flex-wrap items-center gap-1 border-t border-(--lh-border-subtle) pt-2" role="group" aria-label="Filter by cause">
+								<ChipButton
+									variant="outline"
+									size="sm"
+									aria-pressed={selectedCause === ""}
+									onClick={() => setSelectedCause("")}
+								>
+									All causes
+								</ChipButton>
 								{MISTAKE_CAUSES.map((c) => (
-									<option key={c} value={c}>
+									<ChipButton
+										key={c}
+										variant="outline"
+										size="sm"
+										aria-pressed={selectedCause === c}
+										onClick={() => setSelectedCause((cur) => (cur === c ? "" : c))}
+									>
 										{c}
-									</option>
+									</ChipButton>
 								))}
-							</select>
-
-							<select
-								aria-label="Filter by subject"
-								value={selectedSubject}
-								onChange={(e) => setSelectedSubject(e.target.value)}
-								className="rounded-md border border-input bg-card px-2.5 py-1.5 font-ui text-xs text-foreground outline-none focus-visible:border-ring md:hidden"
-							>
-								<option value="__all__">All subjects</option>
-								{subjects.map((s) => (
-									<option key={s.name} value={s.name}>
-										{s.name} ({s.count})
-									</option>
-								))}
-							</select>
+							</div>
 						</div>
 
 						{error && (
-							<p role="alert" className="rounded-md border border-error/40 bg-error/10 px-3 py-2 font-ui text-xs text-error">
+							<p role="alert" className="rounded-lg border border-error/40 bg-error/10 px-3 py-2 font-ui text-xs text-error">
 								{error}
 							</p>
 						)}
 
 						{loading ? (
-							<SettingsCard className="py-8 text-center font-ui text-xs text-muted-foreground">
+							<div className="flex items-center justify-center gap-2 py-12 font-ui text-xs text-muted-foreground">
+								<Loader2Icon className="size-3.5 animate-spin" />
 								Loading mistakes…
-							</SettingsCard>
+							</div>
 						) : items.length === 0 ? (
-							<SettingsCard className="flex flex-col items-center gap-2 py-10 text-center">
-								<p className="font-ui text-sm font-medium text-foreground">No mistakes found</p>
-								<p className="font-ui text-xs text-muted-foreground">
+							<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card/50 px-6 py-12 text-center">
+								<CircleXIcon className="size-6 text-muted-foreground" />
+								<p className="mt-1 font-ui text-sm font-medium text-foreground">No mistakes yet</p>
+								<p className="max-w-md font-ui text-xs text-muted-foreground">
 									{selectedStatus === "deleted"
 										? "Deleted mistakes stay here for 7 days so you can restore them."
 										: "Log a mistake manually or save a proposed mistake card during Teach or Practice."}
@@ -428,9 +444,9 @@ export function MistakesPage() {
 									<PlusIcon className="size-3.5" />
 									Log Mistake
 								</Button>
-							</SettingsCard>
+							</div>
 						) : (
-							<SettingsCard className="px-0">
+							<SettingsCard className="border-(--lh-border-subtle) px-0">
 								{items.map((m) => {
 									const checked = selectedIds.has(m.id);
 									const isEditing = editingId === m.id;
