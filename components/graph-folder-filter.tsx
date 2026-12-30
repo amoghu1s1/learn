@@ -138,10 +138,12 @@ export function GraphFolderFilterControl({ organization, listed, selected, onCha
 				</button>
 			</Hint>
 			{/* The panel, not its trigger, paints above the graph's z-10
-			    controls and node card. It stays below covers and floating windows. */}
+			    controls and node card. It stays below covers and floating windows.
+			    Right-aligned: the control sits in the right-side graph toolbar,
+			    so the panel drops leftwards and stays on-screen. */}
 			{open && (
 				<div ref={panelRef} role="group" aria-label="Show folders" tabIndex={-1} data-testid="graph-folder-filter-panel"
-					className="absolute left-0 top-full z-20 mt-2 flex max-h-[60vh] w-64 flex-col rounded-xl border bg-card/85 p-2 lh-surface-pop backdrop-blur">
+					className="absolute right-0 top-full z-20 mt-2 flex max-h-[60vh] w-64 flex-col rounded-xl border bg-card/85 p-2 lh-surface-pop backdrop-blur">
 					<div className="mb-1 flex items-center justify-between gap-2 px-2">
 						<span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Show folders</span>
 						{activeCount > 0 && (

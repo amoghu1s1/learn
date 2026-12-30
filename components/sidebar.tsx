@@ -19,6 +19,7 @@ import { SettingsDialogProvider, useSettingsDialog } from "@/components/settings
 import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
 import { buildSessionTree, flattenSessionTree, folderDeletionScope, placementOf, type FolderDeletionScope, type SessionTreeNode } from "@/src/core";
 import { useSourceDirectory } from "@/components/source-directory";
@@ -240,7 +241,7 @@ export function SessionRow({
 			data-testid={kbdSelected ? "session-row-kbd" : "session-row"}
 			data-session-id={chat.id}
 			className={cn(
-				"relative mb-0.5 flex w-full items-center gap-2 rounded-lg pr-3 text-left transition-colors hover:bg-accent",
+				"relative mb-0.5 flex w-full items-center gap-2 rounded-lg pr-3 text-left hover:bg-accent",
 				compact ? SIDEBAR_COMPACT_ROW : "py-2",
 				active && "bg-accent",
 				kbdSelected && !active && "bg-accent/60 ring-1 ring-inset ring-border",
@@ -923,24 +924,21 @@ function SessionsSidebar() {
 				    hatch on the right, mirroring the create-buttons above.
 				    Persisted client-side. */}
 				<div data-testid="session-kind-filter-band" className="pb-2">
-				<div className="mx-3 flex flex-wrap items-center gap-0.5 rounded-lg border border-border/60 bg-background p-0.5" data-testid="session-kind-filter">
-					{filters.map((f) => (
-						<button
-							key={f}
-							type="button"
-							data-testid={`kind-filter-${f}`}
-							onClick={() => setFilter(f)}
-							className={cn(
-								"min-w-0 flex-1 truncate rounded-md px-2 py-1 text-xs uppercase tracking-wider transition-colors",
-								kindFilter === f
-									? "bg-accent text-foreground"
-									: "text-muted-foreground hover:text-foreground",
-							)}
-						>
-							{f === "teach" ? "Teaching" : f === "all" ? "All" : "Practice"}
-						</button>
-					))}
-				</div>
+					<div className="mx-3">
+						<SegmentedControl
+							testId="session-kind-filter"
+							ariaLabel="Filter sessions by kind"
+							value={kindFilter}
+							onChange={setFilter}
+							size="sm"
+							fullWidth
+							options={filters.map((f) => ({
+								value: f,
+								label: f === "teach" ? "Teaching" : f === "all" ? "All" : "Practice",
+								testId: `kind-filter-${f}`,
+							}))}
+						/>
+					</div>
 				</div>
 
 				{folderFailure && (
@@ -952,7 +950,7 @@ function SessionsSidebar() {
 
 				{/* The bar overlays the rows (owner polish round): rules and
 				    highlights run to the edge; it shows while scrolling/hovering. */}
-				<OverlayScrollArea scrollRef={listRef} data-testid="session-list" className="flex flex-col" {...folderDrop.containerProps}>
+				<OverlayScrollArea scrollRef={listRef} data-testid="session-list" className="flex flex-col p-2" {...folderDrop.containerProps}>
 					{(creatingFolder?.parentId === null || (rows !== null && rows.length > 0)) && (
 						// isolate: the folder rules sit at z-10 above the rows; keep that
 						// inside this list so they don't paint over a floating side question

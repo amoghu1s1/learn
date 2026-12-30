@@ -300,7 +300,7 @@ export function ReadingDetailView({
 						<Link
 							href={`/readings/${encodeURIComponent(reading.id)}`}
 							aria-label="Open full page"
-							className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+							className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
 						>
 							<ExternalLinkIcon className="size-3.5" />
 						</Link>
@@ -333,12 +333,12 @@ export function ReadingDetailView({
 						compact ? "px-3.5 py-4" : "px-5 py-8 sm:px-8",
 					)}
 				>
-					<div className={cn("mx-auto w-full space-y-5", compact ? "max-w-none" : "max-w-2xl")}>
+					<div className={cn("mx-auto w-full space-y-5", compact ? "max-w-none" : "max-w-[var(--lh-prose-width,46rem)]")}>
 						<div className="space-y-1.5 border-b border-(--lh-border-subtle) pb-4">
 							<h1
 								className={cn(
-									"font-serif font-medium text-foreground",
-									compact ? "text-base leading-snug" : "text-2xl leading-tight",
+									"font-title font-medium text-foreground",
+									compact ? "text-base leading-snug" : "text-3xl tracking-tight leading-tight",
 								)}
 							>
 								{reading.title}
@@ -375,7 +375,7 @@ export function ReadingDetailView({
 								<MessageResponse>{reading.contentMd}</MessageResponse>
 							</div>
 						) : (
-							<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card/50 px-6 py-10 text-center font-ui text-xs text-muted-foreground">
+							<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-(--lh-border-subtle) bg-card px-6 py-10 text-center font-ui text-xs text-muted-foreground">
 								<BookOpenIcon className="size-5 text-muted-foreground" />
 								This reading has no content yet.
 							</div>
@@ -387,7 +387,7 @@ export function ReadingDetailView({
 					<aside
 						data-testid="passage-discuss-panel"
 						className={cn(
-							"flex min-h-0 flex-col border-border bg-card",
+							"flex min-h-0 flex-col border-(--lh-border-subtle) bg-card",
 							compact ? "max-h-[55%] border-t" : "w-full border-t lg:w-96 lg:border-t-0 lg:border-l",
 						)}
 					>
@@ -453,7 +453,7 @@ export function ReadingDetailView({
 									const sending = sendingReplyId === d.id;
 									return (
 										<div key={d.id} className="space-y-2 rounded-md border border-(--lh-border-subtle) bg-background p-2.5">
-											<blockquote className="border-l-2 border-border pl-2.5 font-ui text-xs italic text-muted-foreground">
+											<blockquote className="border-l-2 border-(--lh-border-subtle) pl-2.5 font-ui text-xs italic text-muted-foreground">
 												{d.passageQuote}
 											</blockquote>
 											<div className="space-y-2">

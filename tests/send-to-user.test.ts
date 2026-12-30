@@ -107,7 +107,16 @@ describe("send_to_user model gate", () => {
 					assert.equal(typeof output!.prepareArguments, "function", "standard argument healing is wired");
 				}
 				const composed = composeInstructions(kind as keyof typeof factories);
-				assert.equal(agent.state.systemPrompt, guarded ? `${composed}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : composed);
+				if (guarded) {
+					assert.equal(agent.state.systemPrompt, `${composed}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}`);
+				} else if (kind === "practice") {
+					// Practice appends its live ledger/dials block after the composed
+					// instructions — but never the teaching-output delivery rule.
+					assert.ok(agent.state.systemPrompt.startsWith(`${composed}\n\n---\n\n## Live session state & dials`), kind);
+					assert.ok(!agent.state.systemPrompt.includes(SEND_TO_USER_DELIVERY_RULE), kind);
+				} else {
+					assert.equal(agent.state.systemPrompt, composed);
+				}
 			}
 		});
 	}

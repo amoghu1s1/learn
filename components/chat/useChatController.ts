@@ -24,10 +24,8 @@ import { openModelPicker, selectedModelUnavailable, useModelSetup } from "@/comp
 import { toggleAllDisclosures } from "@/components/disclosure-store";
 import { latestTree } from "@/components/plan-block";
 import { useSessionPlanOpening } from "@/components/session-plan-opening";
-import { useSessionStructureFilters, useSessionStructurePanel } from "@/components/session-structure-panel";
-import { turnEntryPoints, type OverviewDestination } from "@/components/session-overview-model";
-import { jumpToSessionTarget, resolveOverviewTarget } from "@/components/session-navigation";
-import { transcriptEntryIdentity } from "@/components/transcript-entry-identity";
+import type { SessionHeadingItem } from "@/components/session-outline";
+import { jumpToSessionTarget } from "@/components/session-navigation";
 import { nextProblemReady } from "@/components/practice-pause";
 import { createCiteAction, type CitationEditTarget } from "@/components/citation-actions";
 import type { CitationActions } from "@/components/citation-chip";
@@ -182,7 +180,6 @@ export function useChatController({
 	const submissionLive = useRef({ nativeMessages, surfaceTarget, ready: true });
 	submissionLive.current = { nativeMessages, surfaceTarget, ready: true };
 	const scrollContextRef = useRef<StickToBottomContext | null>(null);
-	const sideEntries = useMemo(() => turnEntryPoints(nativeMessages, messages), [nativeMessages, messages]);
 
 	setReattachSettled(() => reattachSettledRef.current());
 
@@ -980,29 +977,87 @@ export function useChatController({
 		void prepareText(undefined, undefined, undefined, composerClipboard.capture);
 	}, [controller, preparing, deliverOpeningPrompt, composerImageDraft, composerClipboard, prepareText]);
 
-	const structurePanel = useSessionStructurePanel(shape === "teaching" ? surfaceTarget : undefined);
-	const structureButtonRef = useRef<HTMLButtonElement>(null);
-	const openStructure = structurePanel.open;
+	const outlineButtonRef = useRef<HTMLButtonElement>(null);
 	useEffect(() => {
 		const shortcut = kbdEventForChat("open-session-structure");
 		const onShortcut = (event: Event) => {
-			const opener = structureButtonRef.current;
-			if (opener && !opener.disabled && isShownOnPage(opener, controller) && openStructure(opener, true)) event.preventDefault();
+			const opener = outlineButtonRef.current;
+			if (!opener || !isShownOnPage(opener, controller)) return;
+			opener.click();
+			event.preventDefault();
 		};
 		window.addEventListener(shortcut, onShortcut);
 		return () => window.removeEventListener(shortcut, onShortcut);
-	}, [controller, openStructure]);
-	const [structureFilters, setStructureFilters] = useSessionStructureFilters(chatId);
-	const structureOpen = structurePanel.root !== null;
-	const transcriptIds = useMemo(() => transcriptEntryIdentity(canonicalMessages), [canonicalMessages]);
-	const overviewId = useCallback((source: LhViewMessage | LhViewPart) => (structureOpen ? transcriptIds.entry(source, "overview") : undefined), [structureOpen, transcriptIds]);
-	const followStructure = useCallback((destination: OverviewDestination) => {
+	}, [controller]);
+
+	// ── Outline jumps: scroll the transcript scroller to the target and flash
+	// it (the same arrival band citation jumps paint). Plan strands resolve
+	// through firstTeachingStepByNode — the anchors the transcript stamps. ──
+	const planJumpTargets = useMemo(() => {
+		if (!planTree) return new Map<string, string>();
+		const steps = firstTeachingStepByNode(messages);
+		const targets = new Map<string, string>();
+		for (const node of planTree.nodes) {
+			const target = steps.get(node.id);
+			if (target) targets.set(node.id, target);
+		}
+		return targets;
+	}, [planTree, messages]);
+
+	const transcriptScope = useCallback(
+		() => scrollContextRef.current?.scrollRef.current ?? sessionFindScopeRef.current,
+		[],
+	);
+	const jumpToElement = useCallback((el: HTMLElement | null) => {
 		const context = scrollContextRef.current;
-		const transcript = context?.scrollRef.current;
-		if (!context || !transcript) return;
-		const target = resolveOverviewTarget(transcript, destination);
-		if (target) jumpToSessionTarget(target, transcript, context);
+		const scope = context?.scrollRef.current ?? sessionFindScopeRef.current;
+		if (!el || !scope) return;
+		jumpToSessionTarget(el, scope, context);
 	}, []);
+
+	const onJumpMessage = useCallback((messageId: string) => {
+		const scope = transcriptScope();
+		if (!scope) return;
+		const el =
+			scope.querySelector<HTMLElement>(`[id="${CSS.escape(messageAnchorId(messageId))}"]`) ??
+			scope.querySelector<HTMLElement>(`[data-source-message-id="${CSS.escape(messageId)}"]`);
+		jumpToElement(el);
+	}, [jumpToElement, transcriptScope]);
+
+	const onJumpHeading = useCallback((heading: SessionHeadingItem) => {
+		const scope = transcriptScope();
+		if (!scope) return;
+		const passages = Array.from(scope.querySelectorAll<HTMLElement>(`[data-source-message-id="${CSS.escape(heading.messageId)}"]`));
+		const headings = passages.flatMap((el) => Array.from(el.querySelectorAll<HTMLElement>("h1, h2, h3, h4")));
+		const target =
+			headings[heading.indexInMessage] ??
+			scope.querySelector<HTMLElement>(`[id="${CSS.escape(messageAnchorId(heading.messageId))}"]`) ??
+			passages[0] ??
+			null;
+		jumpToElement(target);
+	}, [jumpToElement, transcriptScope]);
+
+	const onJumpCard = useCallback((cardId: string) => {
+		let attempts = 0;
+		let clicked = false;
+		const tryJump = () => {
+			const scope = transcriptScope();
+			const el = scope?.querySelector<HTMLElement>(`[data-answered-card="${CSS.escape(cardId)}"]`) ?? null;
+			if (el && el.getAttribute("aria-expanded") !== "false") {
+				jumpToElement(el);
+				return;
+			}
+			// A collapsed answered card renders as its bar button; opening it
+			// re-renders the full card, which the next frames then jump to.
+			if (el && !clicked) {
+				clicked = true;
+				el.click();
+			}
+			if (++attempts < 12) window.requestAnimationFrame(tryJump);
+			else if (el) jumpToElement(el);
+		};
+		window.requestAnimationFrame(tryJump);
+	}, [jumpToElement, transcriptScope]);
 
 	// ── Referentially stable ChatActionsContext value (NEVER changes on token stream) ──
 	const latestRef = useRef({
@@ -1147,14 +1202,11 @@ export function useChatController({
 		rightPanelState,
 		openRightTab,
 		closeRightPanel,
-		structurePanel,
-		structureButtonRef,
-		structureFilters,
-		setStructureFilters,
-		structureOpen,
-		sideEntries,
-		overviewId,
-		followStructure,
+		outlineButtonRef,
+		planJumpTargets,
+		onJumpMessage,
+		onJumpHeading,
+		onJumpCard,
 		transcriptElement,
 		setTranscriptElement,
 		selectionActions,

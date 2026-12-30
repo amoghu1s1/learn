@@ -1,10 +1,55 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MessageResponse } from "@/components/ai-elements/message";
+import { downloadFile, slugFilename } from "@/components/artifacts/download";
 import { HostDialog } from "@/components/host-dialog";
 import { Button } from "@/components/ui/button";
 import { appendToSessionNotes, getSessionNotesDocuments, type DocumentState } from "./documents.ts";
 import { mountEditor } from "./editor.ts";
+
+// RightPanelHost notes-header seam (Preview/Copy/Download live in the host;
+// this panel owns the editor text that backs them).
+const NOTES_SET_PREVIEW = "lh-session-notes:set-preview";
+const NOTES_PREVIEW_CHANGED = "lh-session-notes:preview-changed";
+const NOTES_COPY_REQUEST = "lh-session-notes:copy-request";
+const NOTES_COPIED = "lh-session-notes:copied";
+const NOTES_DOWNLOAD_REQUEST = "lh-session-notes:download-request";
+const NOTES_HAS_TEXT = "lh-session-notes:has-text";
+
+async function copyNotesText(text: string): Promise<boolean> {
+	try {
+		await window.navigator.clipboard.writeText(text);
+		return true;
+	} catch {
+		/* fall through to legacy execCommand path */
+	}
+	try {
+		const ta = document.createElement("textarea");
+		ta.value = text;
+		ta.setAttribute("readonly", "");
+		ta.style.position = "fixed";
+		ta.style.opacity = "0";
+		document.body.appendChild(ta);
+		ta.select();
+		const ok = document.execCommand("copy");
+		ta.remove();
+		return ok;
+	} catch {
+		return false;
+	}
+}
+
+function notesExportFilename(): string {
+	let resolved = "";
+	const el = document.querySelector<HTMLElement>("[data-plugin-chrome-title]");
+	if (el) {
+		resolved = (el.tagName === "INPUT" ? (el as HTMLInputElement).value : el.textContent ?? "").trim();
+	}
+	const ascii = resolved.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+	const stem = /[a-z0-9]/i.test(ascii) ? slugFilename(resolved) : "session";
+	return `${stem}-notes.md`;
+}
 
 export { appendToSessionNotes };
 
@@ -27,6 +72,20 @@ export function SessionNotesPanel({ chatId, focusRequestKey }: SessionNotesPanel
 	const [docState, setDocState] = useState<DocumentState | null>(null);
 	const [copiedDraft, setCopiedDraft] = useState<string | null>(null);
 	const [dialog, setDialog] = useState<RecoveryDialog | null>(null);
+	const [preview, setPreview] = useState(false);
+	const [liveText, setLiveText] = useState("");
+	const textRef = useRef("");
+	const hasTextRef = useRef(false);
+	const editedBeforeLoadRef = useRef(false);
+	const loadAdoptedRef = useRef(false);
+	const wasPreviewRef = useRef(false);
+
+	const broadcastHasText = useCallback((text: string) => {
+		const hasText = text.trim().length > 0;
+		if (hasText === hasTextRef.current) return;
+		hasTextRef.current = hasText;
+		window.dispatchEvent(new CustomEvent(NOTES_HAS_TEXT, { detail: { hasText } }));
+	}, []);
 
 	const cancelFocus = useCallback(() => {
 		const request = focusRequestRef.current;
@@ -65,13 +124,42 @@ export function SessionNotesPanel({ chatId, focusRequestKey }: SessionNotesPanel
 				editorRef.current?.dispose();
 				editorRef.current = null;
 				resetRef.current = next.reset;
+				editedBeforeLoadRef.current = false;
+				loadAdoptedRef.current = false;
 			}
-			if (next.text !== null) {
-				if (editorRef.current) {
-					editorRef.current.update(next.text);
-				} else {
-					editorRef.current = mountEditor(surface, next.text, controller.signal, (text) => note.edit(text));
+			// Mount immediately (even while the saved note is still loading) so
+			// the surface never shows an empty void; the empty-state
+			// placeholder below covers the not-yet-loaded / empty doc.
+			if (!editorRef.current) {
+				const initialText = next.text ?? "";
+				textRef.current = initialText;
+				setLiveText(initialText);
+				try {
+					editorRef.current = mountEditor(surface, initialText, controller.signal, (text) => {
+						textRef.current = text;
+						setLiveText(text);
+						if (stateRef.current?.text === null) editedBeforeLoadRef.current = true;
+						broadcastHasText(text);
+						note.edit(text);
+					});
+				} catch {
+					// Editor construction is deferred to the next publish (e.g. a
+					// DOM without selection APIs); the placeholder still renders.
+					editorRef.current = null;
 				}
+			} else if (next.text !== null) {
+				// Typing that beat the first load wins over adopting the loaded
+				// text; the next edit flush saves the editor's full text.
+				if (editedBeforeLoadRef.current && !loadAdoptedRef.current) {
+					loadAdoptedRef.current = true;
+				} else {
+					editorRef.current.update(next.text);
+					textRef.current = next.text;
+					setLiveText(next.text);
+				}
+			}
+			broadcastHasText(textRef.current);
+			if (next.text !== null) {
 				focusWhenReady();
 			}
 			if (next.error?.kind === "read") {
@@ -86,7 +174,45 @@ export function SessionNotesPanel({ chatId, focusRequestKey }: SessionNotesPanel
 			editorRef.current = null;
 			off();
 		};
-	}, [note, cancelFocus, focusWhenReady]);
+	}, [note, cancelFocus, focusWhenReady, broadcastHasText]);
+
+	// Host-header seam: preview toggle, copy, and download for the notes tab.
+	useEffect(() => {
+		const onSetPreview = (e: Event) => {
+			const detail = (e as CustomEvent<{ preview?: boolean }>).detail;
+			if (typeof detail?.preview === "boolean") setPreview(detail.preview);
+		};
+		const onCopyRequest = () => {
+			const text = textRef.current;
+			if (!text.trim()) return;
+			void copyNotesText(text).then((ok) => {
+				window.dispatchEvent(new CustomEvent(NOTES_COPIED, { detail: { ok } }));
+			});
+		};
+		const onDownloadRequest = () => {
+			const text = textRef.current;
+			if (!text.trim()) return;
+			downloadFile(notesExportFilename(), text, "text/markdown;charset=utf-8");
+		};
+		window.addEventListener(NOTES_SET_PREVIEW, onSetPreview);
+		window.addEventListener(NOTES_COPY_REQUEST, onCopyRequest);
+		window.addEventListener(NOTES_DOWNLOAD_REQUEST, onDownloadRequest);
+		return () => {
+			window.removeEventListener(NOTES_SET_PREVIEW, onSetPreview);
+			window.removeEventListener(NOTES_COPY_REQUEST, onCopyRequest);
+			window.removeEventListener(NOTES_DOWNLOAD_REQUEST, onDownloadRequest);
+		};
+	}, []);
+
+	useEffect(() => {
+		window.dispatchEvent(new CustomEvent(NOTES_PREVIEW_CHANGED, { detail: { preview } }));
+		if (wasPreviewRef.current && !preview) {
+			const frame = window.requestAnimationFrame(() => editorRef.current?.focus());
+			wasPreviewRef.current = false;
+			return () => window.cancelAnimationFrame(frame);
+		}
+		wasPreviewRef.current = preview;
+	}, [preview]);
 
 	useEffect(() => {
 		if (!focusRequestKey) return;
@@ -127,7 +253,7 @@ export function SessionNotesPanel({ chatId, focusRequestKey }: SessionNotesPanel
 	const dialogTitle = dialog?.mode === "load" ? "Load saved note?" : "Copy unsaved draft";
 
 	return (
-		<div className="lh-session-notes">
+		<div className="lh-session-notes" data-testid="session-notes-panel">
 			<div className="lh-session-notes-error" hidden={!error}>
 				<p role="status">{notice}</p>
 				<div className="lh-session-notes-controls">
@@ -165,7 +291,38 @@ export function SessionNotesPanel({ chatId, focusRequestKey }: SessionNotesPanel
 					) : null}
 				</div>
 			</div>
-			<div ref={surfaceRef} className="lh-session-notes-editor" />
+			<div className="relative min-h-0 flex-1">
+				<div
+					ref={surfaceRef}
+					className={preview ? "hidden" : "lh-session-notes-editor absolute inset-0"}
+					data-testid="notes-editor-surface"
+				/>
+				{preview ? (
+					<div
+						data-testid="notes-preview"
+						onDoubleClick={() => setPreview(false)}
+						className="lh-prose absolute inset-0 overflow-y-auto px-3 py-2 text-sm"
+					>
+						{liveText.trim() ? (
+							<MessageResponse mode="static" className="h-auto">
+								{liveText}
+							</MessageResponse>
+						) : (
+							<p className="text-muted-foreground">No notes yet. Switch to Edit to start writing.</p>
+						)}
+					</div>
+				) : (
+					liveText.trim() === "" && (
+						<div
+							data-testid="notes-empty-placeholder"
+							aria-hidden="true"
+							className="pointer-events-none absolute left-3 top-2 font-prose text-sm leading-normal text-muted-foreground"
+						>
+							Jot down keywords, formulas, quotes…
+						</div>
+					)
+				)}
+			</div>
 			<HostDialog
 				open={dialog !== null}
 				onClose={() => setDialog(null)}

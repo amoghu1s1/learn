@@ -48,7 +48,7 @@ const { runPdfReaderAgent } = await import("../src/agent/subagents/pdf-reader.ts
 const { runVisualMaker } = await import("../src/agent/subagents/visual-maker.ts");
 
 const PDF = path.join(import.meta.dirname, "fixtures", "sample-3page.pdf");
-const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="4800" height="120" viewBox="0 0 4800 120"><rect width="4800" height="120" fill="white"/></svg>';
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="4800" height="120" viewBox="0 0 4800 120"><rect width="4800" height="120" fill="white" /></svg>';
 const CUSTOM_RESIZE = { maxWidth: 320, maxHeight: 200 };
 
 function png(width: number, height: number): Buffer {

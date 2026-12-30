@@ -43,6 +43,7 @@ import {
 	GRADIENT_H,
 	MARGIN_GAP,
 	MARGIN_MIN_W,
+	planMinimapFits,
 	probeArrivalExpanded,
 	revealArrival,
 	shouldStampGeometryMute,
@@ -229,10 +230,52 @@ export function DockOverlay({
 	const preferredW = nativeW;
 	const adaptedW = expanded && !revealPending && preferredW > DOCK_W ? preferredW : null;
 	const dockW = Math.min(adaptedW ?? DOCK_W, blockW || Infinity);
-	const flankW = Math.round(blockW / 2 - dockW / 2 - 2 * MARGIN_GAP);
 	const widthMorphRef = useRef<ReturnType<typeof createDockWidthMorph> | null>(null);
 	if (!widthMorphRef.current) widthMorphRef.current = createDockWidthMorph();
 	useIsoLayoutEffect(() => () => widthMorphRef.current?.dispose(), []);
+
+	// The plan minimap is placed and gated by MEASURED rects, never by the
+	// assumed dockW: the rendered dock can be wider than the JS width (any
+	// width source the assumption misses), and the assumed 220px flank
+	// threshold never compared against the minimap's real rendered width —
+	// together they left it sitting on the dock's right-hand options.
+	// dockRightPx anchors its `left`; planMinimapFits (fresh rects, every
+	// resize/morph frame) decides visibility. Hidden until first measured.
+	const minimapRef = useRef<HTMLButtonElement>(null);
+	const [dockRightPx, setDockRightPx] = useState<number | null>(null);
+	const [minimapFits, setMinimapFits] = useState(false);
+	const showPlanMinimap = !!pending && !!plan;
+	const measureMinimap = useCallback(() => {
+		const pane = blockRef.current, dock = dockRef.current, mini = minimapRef.current;
+		if (!pane || !dock || !mini) { setMinimapFits(false); return; }
+		const paneRect = pane.getBoundingClientRect();
+		const dockRect = dock.getBoundingClientRect();
+		const miniRect = mini.getBoundingClientRect();
+		const relDockRight = Math.round(dockRect.right - paneRect.left);
+		if (Number.isFinite(relDockRight)) {
+			setDockRightPx((prev) => (prev === null || Math.abs(prev - relDockRight) > 1 ? relDockRight : prev));
+		}
+		// Mid-morph the dock's painted width is between targets: stay hidden
+		// until it settles (the morph's onFinish re-measures).
+		if (widthMorphRef.current?.animating()) { setMinimapFits(false); return; }
+		setMinimapFits(planMinimapFits({
+			paneRight: paneRect.right,
+			dockRight: dockRect.right,
+			minimapLeft: miniRect.left,
+			minimapWidth: miniRect.width,
+		}, MARGIN_GAP, MARGIN_MIN_W));
+	}, []);
+	useIsoLayoutEffect(() => {
+		const pane = blockRef.current, dock = dockRef.current, mini = minimapRef.current;
+		if (!pane || !dock) return;
+		const ro = new ResizeObserver(measureMinimap);
+		ro.observe(pane);
+		ro.observe(dock);
+		if (mini) ro.observe(mini);
+		measureMinimap();
+		return () => ro.disconnect();
+	}, [measureMinimap, showPlanMinimap]);
+	useIsoLayoutEffect(() => { measureMinimap(); });
 
 	const reserveRef = useRef(0);
 	const previousOwner = useRef(ownsDock);
@@ -370,14 +413,14 @@ export function DockOverlay({
 	});
 	useIsoLayoutEffect(() => {
 		const el = dockRef.current;
-		if (el) widthMorphRef.current?.layout(el, adaptedW ?? DOCK_W, measureBlock);
+		if (el) widthMorphRef.current?.layout(el, dockW, () => { measureBlock(); measureMinimap(); });
 	});
 
 	return (
 		<div className="lh-chat-dock-overlay pointer-events-none absolute bottom-0" style={{ "--lh-dock-scrollbar-inset": `${sbInset}px` } as CSSProperties}>
 			<div className="h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
 			<div ref={blockRef} className="relative bg-background pb-5">
-				<div ref={dockRef} data-dock-width={adaptedW ?? undefined} className={DOCK} style={adaptedW ? { maxWidth: adaptedW } : undefined}>
+				<div ref={dockRef} data-dock-width={adaptedW ?? undefined} className={DOCK} style={{ maxWidth: dockW }}>
 					<div ref={viewportRef} data-dock-viewport="" className="pointer-events-auto">
 					<div ref={bodyRef}>
 					{setupCta}
@@ -402,7 +445,7 @@ export function DockOverlay({
 							claim={revealPending}
 						/>
 					)}
-					<div ref={shellRef} data-attachment-composer="" className="pointer-events-auto overflow-hidden rounded-2xl border bg-card lh-surface-pop">
+					<div ref={shellRef} data-attachment-composer="" className="lh-surface-pop pointer-events-auto overflow-hidden rounded-2xl">
 						{preparationStatus}
 						<div
 							ref={contentRef}
@@ -530,13 +573,14 @@ export function DockOverlay({
 					<Hint label="Open the full plan" side="bottom">
 						<button
 							type="button"
+							ref={minimapRef}
 							data-testid="plan-marginalia"
 							onClick={onOpenPlan}
-							style={{ left: `min(50% + ${dockW / 2 + MARGIN_GAP}px, 100% - var(--spacing) * 4)` }}
-							className={`absolute bottom-5 right-4 top-0 cursor-pointer transition-[filter,opacity] duration-300 ease-out ${
-								expanded && flankW >= MARGIN_MIN_W
-									? "pointer-events-auto opacity-100 blur-0"
-									: "pointer-events-none opacity-0 blur-md"
+							style={{ left: dockRightPx !== null ? `${dockRightPx + MARGIN_GAP}px` : `calc(50% + ${dockW / 2 + MARGIN_GAP}px)` }}
+							className={`absolute bottom-5 right-4 top-0 cursor-pointer transition-opacity duration-300 ease-out ${
+								expanded && minimapFits
+									? "pointer-events-auto opacity-100"
+									: "pointer-events-none opacity-0"
 							}`}
 						>
 							{plan}

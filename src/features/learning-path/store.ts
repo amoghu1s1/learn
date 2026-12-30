@@ -20,6 +20,7 @@ import type {
 	LearningPathChatLink,
 	LearningPathDetail,
 	LearningPathListItem,
+	LearningPathModuleSummary,
 	LearningPathNodeRecord,
 	LearningPathPivotRecord,
 	LearningPathRecord,
@@ -135,6 +136,7 @@ function rowToNode(row: NodeRow): LearningPathNodeRecord {
 		artifactConfig,
 		status: row.status,
 		updatedAt: row.updated_at,
+		unresolvedMistakeCount: 0,
 	};
 }
 
@@ -175,6 +177,110 @@ function hasTable(db: DatabaseSync, tableName: string): boolean {
 	return Boolean(
 		db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName),
 	);
+}
+
+function moduleTitleHintsFromSpineJson(raw: string | null | undefined): Map<number, string> {
+	const hints = new Map<number, string>();
+	if (!raw) return hints;
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		return hints;
+	}
+	const collect = (items: unknown) => {
+		if (!Array.isArray(items)) return;
+		items.forEach((item, position) => {
+			if (!item || typeof item !== "object" || Array.isArray(item)) return;
+			const rec = item as Record<string, unknown>;
+			const idx =
+				typeof rec.idx === "number"
+					? rec.idx
+					: typeof rec.moduleIdx === "number"
+						? rec.moduleIdx
+						: typeof rec.module === "number"
+							? rec.module
+							: null;
+			const title =
+				typeof rec.moduleTitle === "string"
+					? rec.moduleTitle
+					: idx !== null && typeof rec.title === "string"
+						? rec.title
+						: null;
+			if (title && title.trim().length > 0) {
+				hints.set(idx ?? position, title.trim());
+			}
+		});
+	};
+	if (Array.isArray(parsed)) {
+		collect(parsed);
+	} else if (parsed && typeof parsed === "object") {
+		collect((parsed as Record<string, unknown>).modules);
+	}
+	return hints;
+}
+
+function buildModuleSummaries(
+	nodeLikes: ReadonlyArray<{ moduleIdx: number; anchor?: string }>,
+	titleHints: ReadonlyMap<number, string> = new Map(),
+): LearningPathModuleSummary[] {
+	const idxSet = new Set<number>();
+	const anchorHints = new Map<number, string>();
+	for (const node of nodeLikes) {
+		idxSet.add(node.moduleIdx);
+		if (anchorHints.has(node.moduleIdx) || !node.anchor) continue;
+		try {
+			const parsed = JSON.parse(node.anchor) as unknown;
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+				const rec = parsed as Record<string, unknown>;
+				const title =
+					typeof rec.moduleTitle === "string"
+						? rec.moduleTitle
+						: typeof rec.module === "string"
+							? rec.module
+							: null;
+				if (title && title.trim().length > 0) anchorHints.set(node.moduleIdx, title.trim());
+			}
+		} catch {
+			/* plain-text anchor carries no module title */
+		}
+	}
+	return [...idxSet].sort((a, b) => a - b).map((idx) => ({
+		idx,
+		title: titleHints.get(idx) ?? anchorHints.get(idx) ?? `Module ${idx + 1}`,
+	}));
+}
+
+function unresolvedMistakeCountsByNode(
+	db: DatabaseSync,
+	nodeIds: readonly string[],
+): Map<string, number> {
+	const counts = new Map<string, number>();
+	if (nodeIds.length === 0 || !hasTable(db, "mistakes")) return counts;
+	const placeholders = nodeIds.map(() => "?").join(", ");
+	const rows = db
+		.prepare(
+			`SELECT path_node_id, COUNT(*) AS cnt FROM mistakes
+			 WHERE path_node_id IN (${placeholders}) AND status IN ('pending', 'saved')
+			 GROUP BY path_node_id`,
+		)
+		.all(...nodeIds) as unknown as Array<{ path_node_id: string | null; cnt: number }>;
+	for (const row of rows) {
+		if (row.path_node_id) counts.set(row.path_node_id, Number(row.cnt));
+	}
+	return counts;
+}
+
+function countWatchpointsForPath(db: DatabaseSync, pathId: string): number {
+	if (!hasTable(db, "mistakes")) return 0;
+	const row = db
+		.prepare(
+			`SELECT COUNT(*) AS cnt FROM mistakes m
+			 JOIN learning_path_nodes n ON n.id = m.path_node_id
+			 WHERE n.path_id = ? AND m.status IN ('pending', 'saved')`,
+		)
+		.get(pathId) as { cnt: number } | undefined;
+	return Number(row?.cnt ?? 0);
 }
 
 function summarizePracticeChat(
@@ -246,6 +352,7 @@ export interface LearningPathStore {
 	searchNodes(query: string, limit?: number): NodeSearchResult[];
 
 	linkChat(chatId: string, pathId: string, nodeId: string): LearningPathChatLink;
+	unlinkChat(chatId: string, pathId: string, nodeId: string): boolean;
 	getChatLink(chatId: string): ChatLinkContext | null;
 	listNodeChats(nodeId: string): LearningPathChatLink[];
 
@@ -324,6 +431,7 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 			artifactConfig,
 			status,
 			updatedAt: timestamp,
+			unresolvedMistakeCount: 0,
 		};
 	}
 
@@ -351,12 +459,31 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 		const linkRows = db
 			.prepare("SELECT chat_id, path_id, node_id FROM learning_path_chats WHERE path_id = ?")
 			.all(id) as unknown as ChatLinkRow[];
+		const baseNodes = nodeRows.map(rowToNode);
+		const mistakeCounts = unresolvedMistakeCountsByNode(
+			db,
+			baseNodes.map((n) => n.id),
+		);
+		const nodes = baseNodes.map((n) => ({
+			...n,
+			unresolvedMistakeCount: mistakeCounts.get(n.id) ?? 0,
+		}));
+		const spineRow = db
+			.prepare("SELECT source_spine_json FROM learning_paths WHERE id = ?")
+			.get(id) as { source_spine_json: string } | undefined;
+		const modules = buildModuleSummaries(
+			nodes,
+			moduleTitleHintsFromSpineJson(spineRow?.source_spine_json),
+		);
 		return {
 			...path,
-			nodes: nodeRows.map(rowToNode),
+			nodes,
 			pivots: pivotRows.map(rowToPivot),
 			artifacts: artifactRows.map(rowToArtifact),
 			chatLinks: linkRows.map((r) => ({ chatId: r.chat_id, pathId: r.path_id, nodeId: r.node_id })),
+			modules,
+			moduleCount: modules.length,
+			watchpointCount: nodes.reduce((acc, n) => acc + (n.unresolvedMistakeCount ?? 0), 0),
 		};
 	}
 
@@ -364,7 +491,10 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 		const row = db
 			.prepare("SELECT * FROM learning_path_nodes WHERE id = ?")
 			.get(nodeId) as NodeRow | undefined;
-		return row ? rowToNode(row) : null;
+		if (!row) return null;
+		const node = rowToNode(row);
+		const counts = unresolvedMistakeCountsByNode(db, [node.id]);
+		return { ...node, unresolvedMistakeCount: counts.get(node.id) ?? 0 };
 	}
 
 	return {
@@ -390,11 +520,23 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 						"SELECT COUNT(*) AS cnt FROM learning_path_pivots WHERE path_id = ? AND status = 'pending'",
 					)
 					.get(path.id) as { cnt: number };
+				const moduleRows = db
+					.prepare(
+						"SELECT module_idx, anchor FROM learning_path_nodes WHERE path_id = ? ORDER BY module_idx ASC, node_idx ASC",
+					)
+					.all(path.id) as unknown as Array<{ module_idx: number; anchor: string }>;
+				const modules = buildModuleSummaries(
+					moduleRows.map((r) => ({ moduleIdx: r.module_idx, anchor: r.anchor })),
+					moduleTitleHintsFromSpineJson(row.source_spine_json),
+				);
 				return {
 					...path,
 					nodeCount,
 					statusCounts,
 					pendingPivotCount: Number(pivotRow?.cnt ?? 0),
+					modules,
+					moduleCount: modules.length,
+					watchpointCount: countWatchpointsForPath(db, path.id),
 				};
 			});
 		},
@@ -425,6 +567,10 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 					now,
 				);
 				const nodes = (input.nodes ?? []).map((n, idx) => insertNodeRow(id, n, idx, now));
+				const modules = buildModuleSummaries(
+					nodes,
+					moduleTitleHintsFromSpineJson(JSON.stringify(input.sourceSpine ?? [])),
+				);
 				return {
 					id,
 					title: input.title,
@@ -437,6 +583,9 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 					pivots: [],
 					artifacts: [],
 					chatLinks: [],
+					modules,
+					moduleCount: modules.length,
+					watchpointCount: 0,
 				};
 			});
 		},
@@ -570,6 +719,15 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 				 ON CONFLICT(chat_id) DO UPDATE SET path_id = excluded.path_id, node_id = excluded.node_id`,
 			).run(chatId, pathId, nodeId);
 			return { chatId, pathId, nodeId };
+		},
+
+		unlinkChat(chatId, pathId, nodeId) {
+			const result = db
+				.prepare(
+					"DELETE FROM learning_path_chats WHERE chat_id = ? AND path_id = ? AND node_id = ?",
+				)
+				.run(chatId, pathId, nodeId);
+			return Number(result.changes) > 0;
 		},
 
 		getChatLink(chatId) {
@@ -886,6 +1044,11 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 				pathId: detail.id,
 				title: detail.title,
 				totalNodes: detail.nodes.length,
+				modules: detail.modules ?? [],
+				moduleCount: detail.moduleCount ?? new Set(detail.nodes.map((n) => n.moduleIdx)).size,
+				watchpointCount:
+					detail.watchpointCount ??
+					[...nodeBucket.values()].reduce((acc, b) => acc + b.count, 0),
 				statusCounts,
 				pendingPivotCount: detail.pivots.filter((p) => p.status === "pending").length,
 				practiceRungs,

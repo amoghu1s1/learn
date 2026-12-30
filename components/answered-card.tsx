@@ -34,7 +34,11 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 	return null;
 }
 
-function answeredCardExcerpt(text: string, max = 90): string {
+export function answeredCardKindLabel(answer: QuestionAnswerData): string {
+	return questionCardLabel(answer.tool, answer.kind, answer.questionType);
+}
+
+export function answeredCardExcerpt(text: string, max = 90): string {
 	const flat = text.replace(/[$#*>`_`]+/g, " ").replace(/\s+/g, " ").trim();
 	return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
@@ -130,7 +134,6 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId, cardId }: An
 				question: questionTextRef.current!,
 				context: detailsRef.current,
 				options: labels,
-				optionLetters: answer.options?.map(({ index }) => optionLetters.get(index)),
 			});
 			return { root: live.root, ...standIn, media: { question: live.question, options: live.options } };
 		},

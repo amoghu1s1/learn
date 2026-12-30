@@ -75,8 +75,83 @@ export function sourceSpineKindLabel(entry: SourceSpineEntry): string {
 }
 
 export function formatSpinePill(entry: SourceSpineEntry): string {
+	if (entry.kind === "file") {
+		const rawTitle =
+			entry.title.includes("/") || entry.title.includes("\\")
+				? basenameOfPath(entry.title)
+				: entry.title;
+		const name = rawTitle.replace(/\s*\(Downloads\)\s*$/i, "").trim() || rawTitle;
+		return `Uploaded · ${name}`;
+	}
 	const prefix = sourceSpineKindLabel(entry);
 	return `${prefix} · ${entry.title}`;
+}
+
+function anchorStringField(obj: Record<string, unknown>, ...keys: string[]): string {
+	for (const key of keys) {
+		const value = obj[key];
+		if (typeof value === "string" && value.trim().length > 0) return value.trim();
+		if (typeof value === "number" && Number.isFinite(value)) return String(value);
+	}
+	return "";
+}
+
+/**
+ * Render a raw node anchor as human text. Anchors persisted as JSON
+ * (`{reference, author, edition, chapter, section, pages, ...}`) are formatted
+ * Twig-style (`Reference (edition), Author — chapter …, section …, pages …`);
+ * plain-text anchors fall back to the raw text unchanged.
+ */
+export function formatAnchor(raw: string): string {
+	const trimmed = raw.trim();
+	if (!trimmed) return "";
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(trimmed);
+	} catch {
+		return trimmed;
+	}
+	if (typeof parsed === "string") return parsed.trim() || trimmed;
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return trimmed;
+
+	let obj = parsed as Record<string, unknown>;
+	const nested = obj.sourceAnchor;
+	if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+		obj = nested as Record<string, unknown>;
+	}
+
+	const reference =
+		anchorStringField(obj, "reference", "title", "name") ||
+		anchorStringField(obj, "label", "text");
+	const author = anchorStringField(obj, "author");
+	const edition = anchorStringField(obj, "edition");
+	const chapter = anchorStringField(obj, "chapter", "chapters");
+	const section = anchorStringField(obj, "section", "sections");
+	const pages = anchorStringField(obj, "pages", "page", "pageRange");
+
+	if (!reference && !author && !edition && !chapter && !section && !pages) {
+		return trimmed;
+	}
+
+	let base = reference;
+	if (edition && base && !base.includes(edition)) {
+		base = `${base} (${edition})`;
+	} else if (edition && !base) {
+		base = edition;
+	}
+	if (author && base && !base.includes(author)) {
+		base = `${base}, ${author}`;
+	} else if (author && !base) {
+		base = author;
+	}
+
+	const parts = [
+		chapter && `chapter ${chapter}`,
+		section && `section ${section}`,
+		pages && `pages ${pages}`,
+	].filter(Boolean) as string[];
+	if (!base) return parts.length > 0 ? parts.join(", ") : trimmed;
+	return parts.length > 0 ? `${base} — ${parts.join(", ")}` : base;
 }
 
 export function basenameOfPath(rawPath: string): string {

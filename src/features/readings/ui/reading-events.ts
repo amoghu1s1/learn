@@ -31,7 +31,7 @@ export function readingKindBadgeClass(kind: ReadingKind): string {
 		case "recap":
 			return "border-success/40 bg-success/10 text-success";
 		case "node":
-			return "border-border bg-muted text-muted-foreground";
+			return "border-(--lh-border-subtle) bg-muted text-muted-foreground";
 	}
 }
 
@@ -67,5 +67,6 @@ export function formatReadingTime(iso: string): string {
 	const diffHr = Math.round(diffMin / 60);
 	if (diffHr < 24) return `${diffHr}h ago`;
 	const diffDays = Math.round(diffHr / 24);
+	if (diffDays >= 30) return new Date(ms).toLocaleDateString();
 	return `${diffDays}d ago`;
 }

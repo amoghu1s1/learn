@@ -20,7 +20,15 @@ import { HostDialog } from "@/components/host-dialog";
 import { useRouter } from "@/components/navigation";
 import { useAppearance } from "@/components/settings/appearance";
 import { useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
-import { fuzzyScore, type AppearanceSettings, type Theme } from "@/src/core";
+import {
+	bindingForAction,
+	formatBinding,
+	fuzzyScore,
+	KEYMAP_CHANGED_EVENT,
+	type AppearanceSettings,
+	type KeyAction,
+	type Theme,
+} from "@/src/core";
 
 export const COMMAND_PALETTE_EVENT = "lh:kbd-command-palette";
 
@@ -104,14 +112,29 @@ const SECTION_LABELS: Record<PaletteCategory, string> = {
 
 const FTS_DEBOUNCE_MS = 120;
 
-export function builtInPaletteActions(): PaletteItem[] {
+/** Live shortcut glyph for a registry action (Twig parity): the user's
+ *  saved override winning over the registry default, formatted for
+ *  display — never a hard-coded glyph. */
+function liveShortcutForAction(actionId: KeyAction): string | null {
+	const binding = bindingForAction(actionId);
+	return binding ? formatBinding(binding) : null;
+}
+
+function resolveShortcutsMap(): Record<string, string | null> {
+	return {
+		"new-session": liveShortcutForAction("new-session"),
+		"open-settings": liveShortcutForAction("open-settings"),
+	};
+}
+
+export function builtInPaletteActions(shortcuts: Partial<Record<string, string | null>> = {}): PaletteItem[] {
 	return [
 		{
 			id: "action:new-teach",
 			category: "action",
 			title: "New Teach session",
 			badge: "Action",
-			shortcut: "⌘N",
+			shortcut: shortcuts["new-session"] ?? null,
 			iconKey: "new-teach",
 			searchFields: ["New Teach session", "create teach chat lesson"],
 			execution: { kind: "route", href: "/chat/new" },
@@ -157,7 +180,7 @@ export function builtInPaletteActions(): PaletteItem[] {
 			category: "action",
 			title: "Open Settings",
 			badge: "Action",
-			shortcut: "⌘,",
+			shortcut: shortcuts["open-settings"] ?? null,
 			iconKey: "settings",
 			searchFields: ["Open Settings", "preferences config appearance models keyboard"],
 			execution: { kind: "settings" },
@@ -300,13 +323,15 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 	const [activeIndex, setActiveIndex] = useState(0);
 	const [ftsResults, setFtsResults] = useState<FtsResultPayload[]>([]);
 	const [searching, setSearching] = useState(false);
+	const [shortcuts, setShortcuts] = useState<Record<string, string | null>>({});
 
 	const inputRef = useRef<HTMLInputElement>(null);
 	const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 	const pendingAfterCloseRef = useRef<PaletteExecution | null>(null);
 
-	// Toggle on Cmd+K / Ctrl+K (capture phase so it opens reliably across views)
-	// and on the custom lh:kbd-command-palette window event.
+	// Toggle on Mod+P (primary, Twig parity) — Mod+K stays as a secondary
+	// alias (capture phase so it opens reliably across views) — and on the
+	// custom lh:kbd-command-palette window event.
 	useEffect(() => {
 		const toggle = () => {
 			setOpen((prev) => {
@@ -320,7 +345,8 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 			});
 		};
 		const onKeyDown = (e: KeyboardEvent) => {
-			if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+			const key = e.key.toLowerCase();
+			if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (key === "p" || key === "k")) {
 				e.preventDefault();
 				e.stopPropagation();
 				toggle();
@@ -333,6 +359,16 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 			window.removeEventListener(COMMAND_PALETTE_EVENT, toggle);
 		};
 	}, []);
+
+	// Live shortcut glyphs from the registry, resolved on open and kept in
+	// step if the keymap changes while the palette is up.
+	useEffect(() => {
+		if (!open) return;
+		const syncShortcuts = () => setShortcuts(resolveShortcutsMap());
+		syncShortcuts();
+		window.addEventListener(KEYMAP_CHANGED_EVENT, syncShortcuts);
+		return () => window.removeEventListener(KEYMAP_CHANGED_EVENT, syncShortcuts);
+	}, [open ]);
 
 	// Debounced unified FTS5 search across chats, mistakes, readings, notes, and learning paths.
 	useEffect(() => {
@@ -369,7 +405,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 		};
 	}, [open, query]);
 
-	const actionItems = useMemo(() => builtInPaletteActions(), []);
+	const actionItems = useMemo(() => builtInPaletteActions(shortcuts), [shortcuts]);
 
 	const themeItems = useMemo<PaletteItem[]>(() => {
 		return themes.map((theme) => ({
@@ -385,7 +421,10 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 	const visibleItems = useMemo<PaletteItem[]>(() => {
 		const trimmed = query.trim();
 		if (!trimmed) {
-			return [...actionItems, ...themeItems];
+			// Themes are gated behind a query: on the empty-query list they
+			// flooded and clipped the actions. With a query they surface
+			// only through the fuzzy match below (e.g. "theme" or a name).
+			return [...actionItems];
 		}
 
 		const scoredLocal: Array<{ item: PaletteItem; score: number }> = [];
@@ -495,7 +534,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 			frame={
 				<div
 					data-testid="command-palette"
-					className="lh-surface-dialog w-full max-w-xl overflow-hidden rounded-xl border border-border bg-card"
+					className="lh-surface-dialog w-full max-w-xl overflow-hidden rounded-xl border bg-card"
 					onClick={(e) => e.stopPropagation()}
 				/>
 			}
@@ -512,12 +551,12 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 						setActiveIndex(0);
 					}}
 					onKeyDown={onInputKeyDown}
-					placeholder="Search chats, mistakes, readings, notes, learning paths, or actions…"
+					placeholder="Jump to session, reading, graph node, or action…"
 					aria-label="Command palette search"
 					spellCheck={false}
 					className="w-full min-w-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
 				/>
-				<kbd className="shrink-0 rounded-sm border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+				<kbd className="shrink-0 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
 					Esc
 				</kbd>
 			</div>

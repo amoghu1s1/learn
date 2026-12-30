@@ -133,8 +133,8 @@ test("the question card stand-in mirrors the pending card: options, I don't know
 	assert.ok(rows[0]!.lastElementChild!.classList.contains("min-w-0"), "quiz option label shrinks like the pending row");
 	assert.ok(rows[1]!.lastElementChild!.classList.contains("min-w-0"));
 	for (const row of rows) {
-		assert.match(row.className, /items-center/);
-		assert.doesNotMatch(row.firstElementChild!.className, /mt-0\.5/);
+		assert.match(row.className, /items-start/);
+		assert.match(row.firstElementChild!.className, /mt-0\.5/);
 	}
 	assert.ok(quiz.confidence?.textContent?.includes("Confidence"));
 

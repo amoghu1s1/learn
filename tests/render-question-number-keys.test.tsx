@@ -44,7 +44,7 @@ test("number keys select quiz rows without visible hints and leave submission fo
 		const [answer] = submissions;
 		assert.ok(answer);
 		assert.equal(answer.dontKnow, false);
-		const label = row(host, 1).lastElementChild?.textContent;
+		const label = row(host, 1).lastElementChild?.textContent?.replace(/^\d+/, "");
 		assert.deepEqual(answer.answers, [{ index: 2, label, value: label === "Alpha" ? "a" : "b" }]);
 	});
 });

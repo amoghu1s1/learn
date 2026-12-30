@@ -187,10 +187,11 @@ describe("parseAppearanceSettingsBody", () => {
 		assert.equal(parseAppearanceSettingsBody({ colors: "red" }).ok, false);
 	});
 
-	it("drops the light-mode wave's mode/lightBackground like any unknown key", () => {
+	it("keeps the supported mode enum and drops unknown keys like lightBackground", () => {
 		const ok = parseAppearanceSettingsBody({ mode: "light", lightBackground: "#f0f0f0" });
 		assert.ok(ok.ok);
-		assert.deepEqual(ok.ok && ok.settings, {});
+		assert.deepEqual(ok.ok && ok.settings, { mode: "light" });
+		assert.equal(parseAppearanceSettingsBody({ mode: "sepia" }).ok, false, "mode outside dark/light/system is rejected");
 	});
 
 	it("rejects non-object bodies and non-object mdRendering", () => {
@@ -307,7 +308,7 @@ describe("SETTINGS_SECTIONS (the route's section map)", () => {
 		// owner q54): plugin records' host-owned extraction switches.
 		assert.deepEqual(
 			Object.keys(SETTINGS_SECTIONS),
-			["general", "chat", "agent", "appearance", "graph", "compaction", "models", "dictation", "antigravity"],
+			["general", "chat", "agent", "appearance", "graph", "compaction", "practice", "models", "dictation", "antigravity"],
 		);
 	});
 });

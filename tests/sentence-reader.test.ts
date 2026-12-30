@@ -94,6 +94,17 @@ describe("sentence-reader parser", () => {
 
 		assert.deepEqual(parseReaderPrefs(null), DEFAULT_READER_PREFS);
 		assert.deepEqual(parseReaderPrefs("{not-json"), DEFAULT_READER_PREFS);
+		// The user's exact defaults: Blur reveal with Spotlight on, Lexend
+		// 24px at 2.05 line / 0.05em letter / 0.15em word — dyslexia preset Off.
+		assert.deepEqual(DEFAULT_READER_PREFS, {
+			spotlightMode: "blur",
+			fontSize: 24,
+			fontFamily: "Lexend",
+			lineHeight: 2.05,
+			letterSpacing: 0.05,
+			wordSpacing: 0.15,
+			columnWidth: 46,
+		});
 		const parsed = parseReaderPrefs(
 			JSON.stringify({ spotlightMode: "dim", fontSize: 99, columnWidth: 10 }),
 		);

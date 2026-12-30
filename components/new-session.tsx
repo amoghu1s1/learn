@@ -187,6 +187,13 @@ export function DraftShell({
 	/* Run end focuses the composer (owner, 2026-10-01): the hands are on
 	 * the keyboard from the stop — falling edge of `active` only. */
 	const composerInputRef = useRef<HTMLDivElement>(null);
+	const emptyTitle = pluginKind ? (pluginKind.available && pluginKind.label ? `New ${pluginKind.label} session` : "New session") : mode === "practice" ? "New practice session" : "New session";
+	const emptyDescription =
+		mode === "free" ? undefined
+			: mode === "teach" ? "The teacher will open by probing what you already know."
+			: graphPicks
+				? "Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem."
+				: "Describe what you want to practice, or bring your own problem.";
 	const dictationWasActiveRef = useRef(false);
 	useEffect(() => {
 		if (dictation.active) {
@@ -215,19 +222,20 @@ export function DraftShell({
 					{/* The pointer-events pattern (953b22b): the sticky wrapper is
 					    pointer-events-none so nothing here blocks the empty-state
 					    area; the blob and the stats row re-enable it themselves. */}
-					<div className="pointer-events-none sticky bottom-0 mt-auto min-w-0 flex-1">
+					<div className="pointer-events-none sticky bottom-0 mt-auto w-full">
 						<Conversation className="h-full min-w-0 flex-1" initial="instant">
 							<ConversationContent className="min-h-full gap-0 p-0">
-								<ConversationEmptyState
-									title={pluginKind ? (pluginKind.available && pluginKind.label ? `New ${pluginKind.label} session` : "New session") : mode === "practice" ? "New practice session" : "New session"}
-									description={
-										mode === "free" ? undefined
-											: mode === "teach" ? "The teacher will open by probing what you already know."
-											: graphPicks
-												? "Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem."
-												: "Describe what you want to practice, or bring your own problem."
-									}
-								/>
+								{/* Twig's empty-state scale (serif title + capped description),
+								    passed as children: Learn's ConversationEmptyState default
+								    title style is shared chrome and stays untouched. */}
+								<ConversationEmptyState>
+									<div className="space-y-1">
+										<h3 className="font-title text-xl text-foreground">{emptyTitle}</h3>
+										{emptyDescription && (
+											<p className="max-w-sm text-sm text-muted-foreground">{emptyDescription}</p>
+										)}
+									</div>
+								</ConversationEmptyState>
 							</ConversationContent>
 						</Conversation>
 						<div className="h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />

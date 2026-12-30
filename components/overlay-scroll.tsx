@@ -24,6 +24,11 @@ export function OverlayScrollArea({ scrollRef, areaClassName, className, childre
 	const [thumb, setThumb] = useState<{ top: number; height: number } | null>(null);
 	const [scrolling, setScrolling] = useState(false);
 	const [dragging, setDragging] = useState(false);
+	const [hovering, setHovering] = useState(false);
+	const [focused, setFocused] = useState(false);
+	// Idle = hidden: the thumb only shows while scrolling/dragging, while
+	// the pointer is over the area, or while the area has keyboard focus.
+	const thumbVisible = scrolling || dragging || hovering || focused;
 	const linger = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const drag = useRef<{ pointerY: number; scrollTop: number } | null>(null);
 
@@ -85,7 +90,13 @@ export function OverlayScrollArea({ scrollRef, areaClassName, className, childre
 	};
 
 	return (
-		<div className={cn("lh-overlay-scroll-area relative flex min-h-0 flex-1 flex-col", areaClassName)}>
+		<div className={cn("lh-overlay-scroll-area relative flex min-h-0 flex-1 flex-col", areaClassName)}
+			onPointerEnter={() => setHovering(true)} onPointerLeave={() => setHovering(false)}
+			onFocus={() => setFocused(true)}
+			onBlur={(event) => {
+				const next = event.relatedTarget as Node | null;
+				if (!next || !event.currentTarget.contains(next)) setFocused(false);
+			}}>
 			<div {...props} ref={ref} onScroll={onScroll} className={cn("lh-overlay-scroll min-h-0 flex-1 overflow-y-auto", className)}>
 				{children}
 			</div>
@@ -93,6 +104,7 @@ export function OverlayScrollArea({ scrollRef, areaClassName, className, childre
 				<div aria-hidden="true" data-testid="overlay-scroll-thumb" data-active={scrolling || dragging}
 					onPointerDown={onThumbDown} onPointerMove={onThumbMove} onPointerUp={onThumbUp} onPointerCancel={onThumbUp}
 					className={cn("lh-overlay-scroll-thumb absolute right-0.5 z-10 w-1.5 rounded-full bg-border transition-opacity duration-300 hover:bg-muted-foreground",
+						thumbVisible ? "opacity-100" : "pointer-events-none opacity-0",
 						dragging && "bg-muted-foreground")}
 					style={{ top: thumb.top, height: thumb.height }} />
 			)}

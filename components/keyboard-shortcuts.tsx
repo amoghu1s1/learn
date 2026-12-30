@@ -204,7 +204,7 @@ export function KeyboardShortcuts() {
 					break;
 				}
 				case "open-session-structure": {
-					// This selects a companion tab, not a main-page field action.
+					// Opens the Outline popover, not a main-page field action.
 					// A dialog, menu or popup still owns its original key.
 					if (behindOverlay()) return;
 					if (!window.dispatchEvent(new CustomEvent(kbdEventForAction(action), { cancelable: true }))) e.preventDefault();

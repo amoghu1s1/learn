@@ -21,7 +21,7 @@
 	font-size: var(--lh-prose-size);
 	line-height: var(--lh-prose-leading);
 }
-.lh-session-notes .cm-editor .cm-content { padding: 0.75rem; caret-color: currentColor; }
+.lh-session-notes .cm-editor .cm-content { padding: 0.5rem 0.75rem 0.75rem; caret-color: currentColor; }
 .lh-session-notes .cm-line:not(:where([data-lh-md-list], [data-lh-md-quote], [data-lh-md-code])) { padding: 0; }
 .lh-session-notes .lh-notes-delimiter {
 	font-family: var(--font-mono);
@@ -52,7 +52,7 @@
 	align-items: start;
 	gap: 0.5rem;
 	padding: 0.5rem 0.75rem;
-	border-bottom: 1px solid var(--border);
+	border-bottom: 1px solid var(--lh-border-subtle);
 	font-size: 0.875rem;
 	color: var(--destructive);
 }
@@ -64,7 +64,7 @@
 	width: 100%;
 	min-height: 9rem;
 	padding: 0.5rem;
-	border: 1px solid var(--border);
+	border: 1px solid var(--lh-border-subtle);
 	font-family: var(--font-mono);
 	background: var(--background);
 	color: var(--foreground);

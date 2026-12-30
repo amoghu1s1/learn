@@ -33,7 +33,7 @@ import {
 	type ReactNode,
 	type RefObject,
 } from "react";
-import { BotIcon, CheckIcon, KeyIcon, KeyboardIcon, PaletteIcon, SearchIcon, SettingsIcon, WaypointsIcon, XIcon, type SvgIcon } from "@/components/icons";
+import { BotIcon, CheckIcon, KeyIcon, KeyboardIcon, NetworkIcon, PaletteIcon, SearchIcon, XIcon, type SvgIcon } from "@/components/icons";
 import { HostDialog } from "@/components/host-dialog";
 import { useInteractionLayers, type CloseOutcome } from "@/components/interaction-layers";
 import {
@@ -65,10 +65,14 @@ const SECTIONS = [
 	{ id: "agent", label: "Agent", icon: BotIcon, group: "Account & Models" },
 	{ id: "appearance", label: "Appearance", icon: PaletteIcon, group: "Interface" },
 	{ id: "keyboard", label: "Keyboard", icon: KeyboardIcon, hint: "Stored on this device", group: "Interface" },
-	{ id: "graph", label: "Graph", icon: WaypointsIcon, group: "Workspace" },
-	{ id: "general", label: "General", icon: SettingsIcon, group: "Workspace" },
+	{ id: "graph", label: "Graph", icon: NetworkIcon, group: "Workspace" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
+
+/** Stale deep-links (e.g. the retired General tab) land on Providers,
+ *  never on a blank content column. */
+const resolveSection = (section?: string): SectionId =>
+	SECTIONS.some((s) => s.id === section) ? (section as SectionId) : "keys";
 
 interface QuickJumpItem {
 	section: SectionId;
@@ -89,7 +93,6 @@ const QUICK_JUMP_ITEMS: readonly QuickJumpItem[] = [
 	{ section: "appearance", label: "Start expanded", keywords: "expand disclosure default thinking" },
 	{ section: "graph", label: "Graph extraction & rendering", keywords: "graph extraction rendering chunk budget tokens" },
 	{ section: "keyboard", label: "Keyboard shortcuts", keywords: "keyboard shortcut keybind rebind chord hotkeys" },
-	{ section: "general", label: "General", keywords: "general" },
 ];
 
 /** `open(section?, row?)` — the optional ROW deep-links into the Keys
@@ -140,7 +143,7 @@ export function SettingsDialogProvider({
 		if (interactions.getLayer(layerId) && interactions.popTo(layerId) !== "closed") return;
 		interactions.invalidateOpening();
 		setNavigationRequest(request => request + 1);
-		setLandOn(section ? section as SectionId : "keys");
+		setLandOn(resolveSection(section));
 		setLandOnRow(row ?? null);
 		setShow(true);
 	}, [interactions, layerId]);
@@ -245,7 +248,7 @@ export function SettingsDialogBody({
 			window.removeEventListener(MENU_CLOSE_EVENT, onClose);
 		};
 	}, []);
-	const [active, setActive] = useState<SectionId>(initialSection);
+	const [active, setActive] = useState<SectionId>(() => resolveSection(initialSection));
 	const [searchQuery, setSearchQuery] = useState("");
 	const [savedFlash, setSavedFlash] = useState(false);
 	const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -254,7 +257,7 @@ export function SettingsDialogBody({
 	// initialSection under our feet — follow it, or the link silently does
 	// nothing.
 	useEffect(() => {
-		setActive(initialSection);
+		setActive(resolveSection(initialSection));
 	}, [initialSection, navigationRequest]);
 
 	useEffect(() => {
@@ -588,14 +591,6 @@ export function SettingsDialogBody({
 						</p>
 					) : (
 						<div>
-							{active === "general" && (
-								<SettingsSection
-									title="General"
-									testid="section-general"
-								>
-									<p className="text-xs text-muted-foreground">No general settings.</p>
-								</SettingsSection>
-							)}
 							{active === "keys" && (
 								<SettingsSection title="Providers" testid="section-keys">
 									<KeysSection initialRow={initialRow ?? undefined} />

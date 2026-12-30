@@ -205,10 +205,15 @@ export function questionCardGeometry(rem = 16, dockPadding = 2 * rem) {
 }
 
 /** Cap adaptive widening by the selected transcript width and by the
- *  bottom block less 1rem. These limits never shrink the base dock: when
- *  the block is narrow, the base already fills it. */
+ *  bottom block less 1rem. Full (null) caps at the default 46rem — never
+ *  the full-bleed block, and never the reading width: the dock's rendered
+ *  width is the 46rem reference width unless the learner explicitly set a
+ *  transcript width, which alone may raise this ceiling (the minimap then
+ *  hides by measured rects — see planMinimapFits). These limits never
+ *  shrink the base dock: when the block is narrow, the base already
+ *  fills it. */
 export function dockContainerMax(blockWidth: number, rem: number, transcriptMaxWidth: number | null): number {
-	const cap = transcriptMaxWidth === null ? Infinity : transcriptMaxWidth * rem;
+	const cap = transcriptMaxWidth === null ? 46 * rem : transcriptMaxWidth * rem;
 	return Math.max(Math.min(46 * rem, blockWidth), Math.min(cap, blockWidth - rem));
 }
 

@@ -179,7 +179,7 @@ function SideBlock({
 								blurAfterPointerClick(e);
 								store.openAt(anchor);
 							}}
-							className="flex size-5 items-center justify-center rounded-full bg-background/85 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+							className="flex size-5 items-center justify-center rounded-full bg-background/80 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
 						>
 							<MessageCircleQuestionIcon className="size-3.5" />
 						</button>
@@ -264,7 +264,7 @@ export const SideChatWindow = memo(function SideChatWindow({
 					blurAfterPointerClick(e);
 					store.setOpen(view.key, true);
 				}}
-				className="my-1.5 flex w-full min-w-0 items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-left font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+				className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-(--lh-border-subtle) bg-card px-3 py-1.5 text-left font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 			>
 				<ChevronRightIcon className="size-3 shrink-0" />
 				<MessageCircleQuestionIcon className="size-3 shrink-0" />
@@ -367,9 +367,9 @@ function OpenWindow({
 				data-testid="side-chat-window"
 				data-side-window={view.renderKey}
 				aria-label="Side question"
-				className="my-2 overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
+				className="overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card text-card-foreground"
 			>
-				<header className="flex min-h-9 items-stretch border-b border-border transition-colors has-[[data-side-toggle]:hover]:bg-accent/50">
+				<header className="flex min-h-9 items-stretch border-b border-(--lh-border-subtle) transition-colors has-[[data-side-toggle]:hover]:bg-accent/50">
 					{view.thread ? (
 						<button
 							type="button"
@@ -530,7 +530,7 @@ function OpenWindow({
 							<p
 								role="alert"
 								data-testid="side-chat-error"
-								className="font-ui text-xs text-destructive"
+								className="text-sm text-destructive"
 							>
 								{view.error ?? actionError}
 							</p>
@@ -578,7 +578,7 @@ function SideQuestionRow({ message }: { message: SideChatMessage }) {
 	return (
 		<div
 			data-testid="side-chat-question"
-			className="w-full border-l-2 border-muted-foreground/30 bg-background/60 py-1.5 pl-3 pr-3 font-ui text-xs"
+			className="w-full border-l-[calc(3ch-14px)] border-muted-foreground/30 bg-background/60 py-1 pl-[14px] pr-3 font-ui text-xs"
 		>
 			<div className="font-medium uppercase tracking-wide text-muted-foreground">
 				You
@@ -660,7 +660,7 @@ function SideAnswer({
 			)}
 
 			{!isReplacing && (
-				<div className="flex items-center gap-1.5 border-t border-border/50 pt-1.5">
+				<div className="flex items-center gap-1.5 border-t border-(--lh-border-subtle) pt-1.5">
 					<button
 						type="button"
 						data-testid="side-chat-log-mistake"
@@ -765,7 +765,7 @@ function SideComposer({
 					{view.quotes.map((q, i) => (
 						<div
 							key={i}
-							className="flex items-start gap-2 rounded-md border border-border bg-background/60 px-2 py-1"
+							className="flex items-start gap-2 rounded-md border border-(--lh-border-subtle) bg-background/60 px-2 py-1"
 						>
 							<span className="lh-prose line-clamp-2 min-w-0 flex-1 text-sm italic text-muted-foreground">
 								“{q}”
@@ -800,7 +800,7 @@ function SideComposer({
 					</Button>
 				)}
 				<form
-					className="flex min-w-0 flex-1 items-end gap-1.5 rounded-lg border border-border bg-background p-1"
+					className="flex min-w-0 flex-1 items-end gap-1.5 rounded-lg border border-(--lh-border-subtle) bg-background p-1"
 					onSubmit={(e) => {
 						e.preventDefault();
 						void send();
@@ -819,7 +819,7 @@ function SideComposer({
 						placeholder={
 							hasMessages ? "Ask a follow-up…" : "Ask about this paragraph…"
 						}
-						className="lh-input max-h-40 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 font-sans text-sm outline-none placeholder:text-muted-foreground"
+						className="field-sizing-content lh-input max-h-40 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 font-prose text-sm outline-none placeholder:text-muted-foreground"
 					/>
 					{view.answering ? (
 						<button

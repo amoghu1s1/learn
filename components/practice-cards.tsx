@@ -54,9 +54,9 @@ export function ProblemCard({ part }: ArtifactPartProps) {
 	const input = (part.input ?? {}) as { statement?: string };
 	const statement = typeof input.statement === "string" ? input.statement : "";
 	return (
-		<div data-testid="problem-card" className="lh-card-enter rounded-xl border bg-card p-4">
-			<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Problem</div>
-			<div className="lh-prose">
+		<div data-testid="problem-card" data-answered-card={part.toolCallId} className="lh-card-enter my-1 rounded-xl border bg-card p-4">
+			<div className="mb-1 text-xs font-medium text-muted-foreground">Problem</div>
+			<div className="lh-prose text-base">
 				<ToolContentResponse>{statement}</ToolContentResponse>
 			</div>
 		</div>
@@ -70,20 +70,20 @@ export function PracticeCheckCard({ part }: ArtifactPartProps) {
 			? (part.input as { statement: string }).statement
 			: "";
 		return (
-			<div data-testid="practice-check-card" className="lh-card-enter rounded-xl border bg-card p-4">
-				<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Quick check</div>
-				<div className="lh-prose">
+			<div data-testid="practice-check-card" data-answered-card={part.toolCallId} className="lh-card-enter my-1 rounded-xl border bg-card p-4">
+				<div className="mb-1 text-xs font-medium text-muted-foreground">Quick check</div>
+				<div className="lh-prose text-base">
 					<ToolContentResponse>{fallback}</ToolContentResponse>
 				</div>
 			</div>
 		);
 	}
 	return (
-		<div data-testid="practice-check-card" className="lh-card-enter rounded-xl border bg-card p-4">
-			<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+		<div data-testid="practice-check-card" data-answered-card={part.toolCallId} className="lh-card-enter my-1 rounded-xl border bg-card p-4">
+			<div className="mb-1 text-xs font-medium text-muted-foreground">
 				Quick check{parsed.multiSelect ? " · Multi-select" : ""}
 			</div>
-			<div className="lh-prose">
+			<div className="lh-prose text-base">
 				<ToolContentResponse>{parsed.statement}</ToolContentResponse>
 			</div>
 			{parsed.svg && <InlineSvgFigure source={parsed.svg} className="my-2" />}
@@ -105,18 +105,18 @@ export function PracticeMatchCard({ part }: ArtifactPartProps) {
 			? (part.input as { statement: string }).statement
 			: "";
 		return (
-			<div data-testid="practice-match-card" className="lh-card-enter rounded-xl border bg-card p-4">
-				<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Classify &amp; Match</div>
-				<div className="lh-prose">
+			<div data-testid="practice-match-card" data-answered-card={part.toolCallId} className="lh-card-enter my-1 rounded-xl border bg-card p-4">
+				<div className="mb-1 text-xs font-medium text-muted-foreground">Classify &amp; Match</div>
+				<div className="lh-prose text-base">
 					<ToolContentResponse>{fallback}</ToolContentResponse>
 				</div>
 			</div>
 		);
 	}
 	return (
-		<div data-testid="practice-match-card" className="lh-card-enter rounded-xl border bg-card p-4">
-			<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Classify &amp; Match</div>
-			<div className="lh-prose">
+		<div data-testid="practice-match-card" data-answered-card={part.toolCallId} className="lh-card-enter my-1 rounded-xl border bg-card p-4">
+			<div className="mb-1 text-xs font-medium text-muted-foreground">Classify &amp; Match</div>
+			<div className="lh-prose text-base">
 				<ToolContentResponse>{parsed.statement}</ToolContentResponse>
 			</div>
 			<div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -161,7 +161,7 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 
 	if (outcome === "dismissed") {
 		return (
-			<div data-testid="conclude-card" className="px-1 text-sm text-muted-foreground">
+			<div data-testid="conclude-card" className="my-1 px-1 text-sm text-muted-foreground">
 				Problem dismissed.
 			</div>
 		);
@@ -169,15 +169,15 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 
 	if (outcome === "voided") {
 		return (
-			<div data-testid="conclude-card" className="px-1 text-sm text-muted-foreground">
+			<div data-testid="conclude-card" className="my-1 px-1 text-sm text-muted-foreground">
 				Problem replaced.
 			</div>
 		);
 	}
 
 	return (
-		<div data-testid="conclude-card" className="lh-card-enter relative rounded-xl border bg-card p-4">
-			<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+		<div data-testid="conclude-card" className="lh-card-enter relative my-1 rounded-xl border bg-card p-4">
+			<div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
 				Concluded
 				{(OUTCOME_LABEL[outcome] ?? "") !== "" && (
 					<StatusBadge text={OUTCOME_LABEL[outcome] ?? ""} color={OUTCOME_COLOR[outcome]} />
@@ -192,8 +192,8 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 				<>
 					<div className="my-3 border-t" />
 					<div>
-						<div className="mb-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Model solution</div>
-						<div className="lh-prose">
+						<div className="mb-0.5 text-xs font-medium text-muted-foreground">Model solution</div>
+						<div className="lh-prose text-base">
 							<ToolContentResponse>{reveal}</ToolContentResponse>
 						</div>
 					</div>
@@ -270,7 +270,7 @@ function MetadataPopover({
 					});
 				}}
 				aria-expanded={open}
-				className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground"
+				className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
 			>
 				Metadata
 			</button>

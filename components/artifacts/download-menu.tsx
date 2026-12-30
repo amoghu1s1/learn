@@ -90,14 +90,14 @@ export function DownloadMenu({
 					role="menu"
 					data-testid={`${testid}-menu`}
 					onKeyDown={onMenuKeyDown}
-					className="lh-surface-pop lh-pop-enter absolute right-0 top-full z-50 mt-1 flex w-64 flex-col gap-0.5 rounded-xl p-1.5"
+					className="lh-surface-pop lh-pop-enter absolute right-0 top-full z-50 mt-1 flex w-64 flex-col gap-0.5 rounded-xl border bg-card p-1.5"
 				>
 					{item(safe, false)}
 					{item(source, true)}
 				</div>
 			)}
 			{exportError && (
-				<div role="alert" data-testid={`${testid}-error`} className="lh-surface-pop absolute right-0 top-full z-50 mt-1 w-64 rounded-lg border-destructive/40 px-2.5 py-1.5 text-xs text-destructive">
+				<div role="alert" data-testid={`${testid}-error`} className="lh-surface-pop absolute right-0 top-full z-50 mt-1 w-64 rounded-lg border border-destructive/40 bg-card px-2.5 py-1.5 text-xs text-destructive">
 					{exportError}
 				</div>
 			)}

@@ -6,6 +6,7 @@ import type { LearningPathDetail, LearningPathNodeRecord } from "../contract.ts"
 import {
 	NODE_STATUS_LABEL,
 	NODE_TYPE_LABEL,
+	formatAnchor,
 	nodeTypeBadgeClass,
 } from "./path-ui-helpers.ts";
 
@@ -110,6 +111,19 @@ export function TopologyMap({
 		}
 		return map;
 	}, [path.chatLinks]);
+
+	const moduleTitleByIdx = useMemo(() => {
+		const map = new Map<number, string>();
+		for (const mod of path.modules ?? []) {
+			const raw = mod as unknown as { idx?: unknown; moduleIdx?: unknown; title?: unknown };
+			const idx =
+				typeof raw.idx === "number" ? raw.idx : typeof raw.moduleIdx === "number" ? raw.moduleIdx : null;
+			if (idx !== null && typeof raw.title === "string" && raw.title.trim().length > 0) {
+				map.set(idx, raw.title);
+			}
+		}
+		return map;
+	}, [path.modules]);
 
 	const edges = useMemo(() => collectEdges(path), [path]);
 
@@ -227,6 +241,7 @@ export function TopologyMap({
 		const isSelected = node.id === selectedNodeId;
 		const pivotCount = pendingPivotCountByNode.get(node.id) ?? 0;
 		const chatCount = chatCountByNode.get(node.id) ?? 0;
+		const watchpointCount = node.unresolvedMistakeCount ?? 0;
 		const isNeighbor = Boolean(neighbors && node.id !== focusId && neighbors.has(node.id));
 		const isDimmed = Boolean(neighbors && !neighbors.has(node.id));
 		return (
@@ -248,13 +263,13 @@ export function TopologyMap({
 				onKeyDown={(e) => handleKeyDown(e, colIdx, rowIdx)}
 				className={cn(
 					"lp-node-card",
-					isSelected && "is-selected border-(--lh-accent) ring-1 ring-(--lh-accent)/40",
+					isSelected && "is-selected",
 					pivotCount > 0 && "has-pivot",
 					isNeighbor && "is-neighbor",
 					isDimmed && "is-dimmed",
 				)}
 			>
-				<div className="flex items-center justify-between gap-1.5">
+				<div className="lp-node-card-head">
 					<span
 						className={cn(
 							"inline-block rounded-full border px-2 py-0.5 font-mono text-xs font-semibold",
@@ -265,32 +280,29 @@ export function TopologyMap({
 					</span>
 					<span
 						className={cn(
-							"font-mono text-xs",
-							node.status === "consolidated"
-								? "text-success"
-								: node.status === "in_progress"
-									? "text-warning"
-									: "text-muted-foreground",
+							"lp-prog-dot is-" + node.status,
+							node.status === "unstarted" && "text-muted-foreground",
 						)}
 					>
 						{NODE_STATUS_LABEL[node.status]}
 					</span>
 				</div>
-				<div className="font-ui text-sm font-semibold leading-snug text-foreground">
-					{node.title}
-				</div>
+				<div className="lp-node-card-title font-ui text-foreground">{node.title}</div>
 				{node.anchor && (
-					<div className="truncate font-mono text-xs text-muted-foreground">{node.anchor}</div>
+					<div className="lp-node-card-anchor font-mono">{formatAnchor(node.anchor)}</div>
 				)}
-				{(chatCount > 0 || pivotCount > 0) && (
-					<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+				{(chatCount > 0 || pivotCount > 0 || watchpointCount > 0) && (
+					<div className="lp-node-card-foot">
 						{chatCount > 0 && (
 							<span className="font-mono text-xs text-muted-foreground">
 								{chatCount} chat{chatCount === 1 ? "" : "s"}
 							</span>
 						)}
+						{watchpointCount > 0 && (
+							<span className="lp-pill lp-pill-error">{watchpointCount} watchpoint</span>
+						)}
 						{pivotCount > 0 && (
-							<span className="rounded-full border border-warning/45 bg-(--lh-surface-sunken) px-2 py-0.5 font-mono text-xs font-semibold text-warning">
+							<span className="lp-pill lp-pill-warning">
 								Pivot{pivotCount > 1 ? ` (${pivotCount})` : ""}
 							</span>
 						)}
@@ -334,19 +346,17 @@ export function TopologyMap({
 				<div className="lp-topology-columns">
 					{modules.map((mod, colIdx) => {
 						const consolidated = mod.nodes.filter((n) => n.status === "consolidated").length;
+						const moduleTitle =
+							moduleTitleByIdx.get(mod.moduleIdx) ?? `Module ${mod.moduleIdx + 1}`;
 						return (
 							<section
 								key={mod.moduleIdx}
-								aria-label={`Module ${mod.moduleIdx + 1}`}
+								aria-label={moduleTitle}
 								className="lp-module-col"
 							>
 								<header className="lp-module-header">
-									<span className="font-mono text-xs font-bold text-muted-foreground">
-										M{mod.moduleIdx + 1}
-									</span>
-									<h3 className="min-w-0 flex-1 font-ui text-sm font-bold text-foreground">
-										Module {mod.moduleIdx + 1}
-									</h3>
+									<span className="lp-module-idx font-mono text-xs">M{mod.moduleIdx + 1}</span>
+									<h3 className="lp-module-title font-ui">{moduleTitle}</h3>
 									<span className="font-mono text-xs text-muted-foreground">
 										{consolidated}/{mod.nodes.length}
 									</span>
@@ -366,19 +376,17 @@ export function TopologyMap({
 		<div aria-label="Path module lanes" className="lp-lanes-stack">
 			{modules.map((mod, colIdx) => {
 				const consolidated = mod.nodes.filter((n) => n.status === "consolidated").length;
+				const moduleTitle =
+					moduleTitleByIdx.get(mod.moduleIdx) ?? `Module ${mod.moduleIdx + 1}`;
 				return (
 					<section
 						key={mod.moduleIdx}
-						aria-label={`Module ${mod.moduleIdx + 1}`}
+						aria-label={moduleTitle}
 						className="lp-lane"
 					>
 						<header className="lp-module-header">
-							<span className="font-mono text-xs font-bold text-muted-foreground">
-								M{mod.moduleIdx + 1}
-							</span>
-							<h3 className="min-w-0 flex-1 font-ui text-sm font-bold text-foreground">
-								Module {mod.moduleIdx + 1}
-							</h3>
+							<span className="lp-module-idx font-mono text-xs">M{mod.moduleIdx + 1}</span>
+							<h3 className="lp-module-title font-ui">{moduleTitle}</h3>
 							<span className="font-mono text-xs text-muted-foreground">
 								{consolidated}/{mod.nodes.length}
 							</span>

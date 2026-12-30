@@ -8,8 +8,6 @@ import { Link } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
-	ArrowLeftIcon,
-	DownloadIcon,
 	Loader2Icon,
 	MessageSquareIcon,
 	PlusIcon,
@@ -154,30 +152,35 @@ export function PathStudioPage({ id }: { id: string }) {
 		}
 	};
 
+	const workspaceItemCount = path
+		? path.sourceSpine.length + 1 + path.artifacts.length
+		: 0;
+
 	return (
 		<div className="flex h-dvh min-w-0 flex-col bg-background">
-			{/* Top Studio Header Bar (Twig path-studio.ts) */}
 			<TopBar>
-				<div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-					<div className="flex min-w-0 items-center gap-2">
+				<h1 className="min-w-0 truncate font-title text-3xl tracking-tight">Learning Paths</h1>
+			</TopBar>
+
+			<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-6 pt-5 pb-4">
+				{/* Studio header band (Twig .lp-studio-header) */}
+				<header className="lp-studio-header">
+					<div className="lp-studio-header-left">
 						<Link
 							href="/paths"
-							className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+							className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-ui text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 						>
-							<ArrowLeftIcon className="size-3.5" />
-							Library
+							‹ Library
 						</Link>
-						<h1 className="truncate font-title text-lg font-bold text-(--lh-ink-code)">
-							{path?.title ?? "Path Studio"}
-						</h1>
+						<h1 className="lp-studio-title">{path?.title ?? "Path Studio"}</h1>
+					</div>
+
+					<div className="lp-studio-header-right">
 						{path && (
-							<span className="hidden shrink-0 rounded-full border border-(--lh-border-subtle) bg-card px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground sm:inline-block">
+							<span className="lp-pill lp-pill-neutral shrink-0">
 								{statusCounts.consolidated}/{path.nodes.length} consolidated
 							</span>
 						)}
-					</div>
-
-					<div className="flex shrink-0 items-center gap-2">
 						{path && (
 							<SegmentedControl<StudioViewMode>
 								ariaLabel="Path layout view"
@@ -194,24 +197,24 @@ export function PathStudioPage({ id }: { id: string }) {
 							<Button
 								type="button"
 								variant="ghost"
-								size="sm"
+								size="xs"
 								onClick={() => downloadJson(`${slugifyFilename(path.title)}.json`, path)}
 							>
-								<DownloadIcon className="size-3.5" />
-								<span className="hidden lg:inline">Export JSON</span>
+								Export JSON
 							</Button>
 						)}
-						<a
-							href={`/api/learning-paths/${encodeURIComponent(id)}/export`}
-							className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--lh-border-subtle) bg-card px-2.5 font-ui text-xs font-medium text-foreground transition-colors hover:bg-accent"
-						>
-							<DownloadIcon className="size-3.5" />
-							<span className="hidden lg:inline">Export MD</span>
-						</a>
+						{path && (
+							<a
+								href={`/api/learning-paths/${encodeURIComponent(id)}/export`}
+								className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-ui text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+							>
+								Export MD
+							</a>
+						)}
 						<Button
 							type="button"
 							variant={addOpen ? "ghost" : "outline"}
-							size="sm"
+							size="xs"
 							onClick={() => setAddOpen((o) => !o)}
 						>
 							{addOpen ? <XIcon className="size-3.5" /> : <PlusIcon className="size-3.5" />}
@@ -220,20 +223,20 @@ export function PathStudioPage({ id }: { id: string }) {
 						<Button
 							type="button"
 							variant={dockOpen ? "outline" : "default"}
-							size="sm"
+							size="xs"
 							aria-label={dockOpen ? "Hide Inspector" : "Show Inspector"}
 							onClick={() => setDockOpen((o) => !o)}
 						>
 							<span className="hidden sm:inline">
 								{dockOpen ? "Hide Inspector" : "Show Inspector"}
 							</span>
+							<span className="sm:hidden">Inspector</span>
 						</Button>
 					</div>
-				</div>
-			</TopBar>
+				</header>
 
-			{/* Split-Screen Studio Body */}
-			<div className="flex min-h-0 flex-1 gap-4 overflow-hidden p-4">
+				{/* Split-Screen Studio Body */}
+				<div className="flex min-h-0 flex-1 gap-4 overflow-hidden">
 				{/* Left Main Stage: Topology / Lanes */}
 				<main className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
 					{error && (
@@ -334,16 +337,16 @@ export function PathStudioPage({ id }: { id: string }) {
 					)}
 
 					{loading ? (
-						<div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card py-14 font-ui text-sm text-muted-foreground">
+						<div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-(--lh-border-subtle) bg-card py-14 font-ui text-sm text-muted-foreground">
 							<Loader2Icon className="size-4 animate-spin" />
 							Loading path studio…
 						</div>
 					) : !path ? (
-						<div className="rounded-xl border border-border bg-card py-14 text-center font-ui text-sm text-muted-foreground">
+						<div className="rounded-xl border border-(--lh-border-subtle) bg-card py-14 text-center font-ui text-sm text-muted-foreground">
 							Learning path not found.
 						</div>
 					) : path.nodes.length === 0 ? (
-						<div className="flex flex-col items-start gap-3 rounded-xl border border-border bg-card p-7">
+						<div className="lp-empty-card">
 							<MessageSquareIcon className="size-5 text-muted-foreground" />
 							<h2 className="font-serif text-xl font-medium text-foreground">No nodes yet</h2>
 							<p className="max-w-lg font-ui text-sm text-muted-foreground">
@@ -383,9 +386,9 @@ export function PathStudioPage({ id }: { id: string }) {
 				{dockOpen && path && (
 					<aside
 						aria-label="Path inspector, workspace, and architect"
-						className="flex h-full w-full max-w-sm shrink-0 flex-col overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card"
+						className="lp-studio-dock h-full shrink-0 overflow-hidden"
 					>
-						<div className="flex items-center justify-between gap-2 border-b border-(--lh-border-subtle) px-4 py-3">
+						<div className="lp-dock-header">
 							<SegmentedControl<RightTab>
 								ariaLabel="Studio dock tab"
 								size="sm"
@@ -394,7 +397,7 @@ export function PathStudioPage({ id }: { id: string }) {
 								onChange={setRightTab}
 								options={[
 									{ value: "node", label: "Node" },
-									{ value: "workspace", label: `Workspace (${path.sourceSpine.length})` },
+									{ value: "workspace", label: `Workspace (${workspaceItemCount})` },
 									{ value: "architect", label: "Architect" },
 								]}
 							/>
@@ -409,7 +412,7 @@ export function PathStudioPage({ id }: { id: string }) {
 							</Button>
 						</div>
 
-						<div className="flex-1 overflow-y-auto px-4 py-4">
+						<div className="lp-dock-content min-h-0 flex-1 overflow-y-auto">
 							{rightTab === "node" && (
 								<NodeCommandCenter
 									pathId={path.id}
@@ -434,6 +437,7 @@ export function PathStudioPage({ id }: { id: string }) {
 						</div>
 					</aside>
 				)}
+				</div>
 			</div>
 		</div>
 	);

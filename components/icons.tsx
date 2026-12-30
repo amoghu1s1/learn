@@ -537,6 +537,18 @@ export const FunnelIcon = /*#__PURE__*/ createIcon(
 	<path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z" />,
 );
 
+export const GitBranchIcon = /*#__PURE__*/ createIcon(
+	"git-branch",
+	<>
+		<circle cx="6" cy="5.5" r="2.5" />
+		<circle cx="6" cy="18.5" r="2.5" />
+		<circle cx="18" cy="5.5" r="2.5" />
+		<path d="M6 8v8" />
+		<path d="M18 8v3a3 3 0 0 1-3 3H6" />
+	</>,
+	{ cap: "round", join: "round" },
+);
+
 export const GraduationCapIcon = /*#__PURE__*/ createIcon(
 	"graduation-cap",
 	<>
@@ -736,6 +748,26 @@ export const MoveUpRightIcon = /*#__PURE__*/ createIcon(
 		<path d="M5 19 19 5" />
 		<path d="M11 5h8v8" />
 	</>,
+);
+
+export const NetworkIcon = /*#__PURE__*/ createIcon(
+	"network",
+	<>
+		<path d="M7.5 5.5h11" />
+		<path d="M7.5 18.5h11" />
+		<path d="M5.5 7.5v11" />
+		<path d="M18.5 7.5v11" />
+		<path d="m10.3 10.3-3.4-3.4" />
+		<path d="m13.7 10.3 3.4-3.4" />
+		<path d="m10.3 13.7-3.4 3.4" />
+		<path d="m13.7 13.7 3.4 3.4" />
+		<circle cx="5.5" cy="5.5" r="2" />
+		<circle cx="18.5" cy="5.5" r="2" />
+		<circle cx="5.5" cy="18.5" r="2" />
+		<circle cx="18.5" cy="18.5" r="2" />
+		<circle cx="12" cy="12" r="2.25" />
+	</>,
+	{ cap: "round", join: "round" },
 );
 
 export const NotebookPenIcon = /*#__PURE__*/ createIcon(

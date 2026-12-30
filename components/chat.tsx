@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, type ComponentProps } from "react";
-import { createPortal } from "react-dom";
 import { usePathname } from "@/components/navigation";
 import { SurfaceRegion } from "./page-surfaces";
 import { RightPanelRegion } from "./right-panel";
@@ -23,7 +22,6 @@ import { PlanMarginalia } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext } from "@/components/session-overlay";
 import { AbortTurnDialog } from "@/components/abort-turn-dialog";
 import { SessionFind } from "@/components/session-find";
-import { SessionStructureTab } from "./session-structure-panel";
 import { CitationActionsContext } from "@/components/citation-chip";
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import {
@@ -120,7 +118,6 @@ export function Chat({
 										kind={kind}
 										hasRecord={hasRecord}
 										shape={c.shape}
-										surfaceTarget={c.surfaceTarget}
 										controller={c.controller}
 										renaming={c.renaming}
 										titleText={c.titleText}
@@ -133,9 +130,13 @@ export function Chat({
 										hasPlan={c.planTree !== null}
 										planOpen={c.planOpen}
 										onTogglePlan={() => { if (c.planOpen) c.closePlan(); else c.openPlan(); }}
-										structureButtonRef={c.structureButtonRef}
-										structureShown={c.structurePanel.shown}
-										onOpenStructure={(opener) => { c.structurePanel.open(opener); }}
+										messages={c.messages}
+										planTree={c.planTree}
+										planJumpTargets={c.planJumpTargets}
+										onJumpMessage={c.onJumpMessage}
+										onJumpHeading={c.onJumpHeading}
+										onJumpCard={c.onJumpCard}
+										outlineButtonRef={c.outlineButtonRef}
 										coverageTick={c.coverageTick}
 										notesActive={notesActive}
 										onToggleNotes={() => {
@@ -180,7 +181,6 @@ export function Chat({
 												dockExitFloor={c.dockExitFloor}
 												transcriptElement={c.transcriptElement}
 												scrollContextRef={c.scrollContextRef}
-												structureOpen={c.structureOpen}
 												selectionActions={c.selectionActions}
 												onTranscriptElement={c.setTranscriptElement}
 												onOpenPlan={c.openPlan}
@@ -281,10 +281,6 @@ export function Chat({
 								</div>
 								<RightPanelHost />
 								<RightPanelRegion regionRef={c.rightPanelRef} nativeTarget={c.surfaceTarget} />
-								{c.structurePanel.root && createPortal(
-									<SessionStructureTab visible={c.structurePanel.shown} messages={c.messages} sideEntries={c.sideEntries} phaseTimeline={c.phases} overviewId={c.overviewId} plan={c.planTree} filters={c.structureFilters} onFilters={c.setStructureFilters} onJump={c.followStructure} />,
-									c.structurePanel.root,
-								)}
 							</div>
 						</CitationActionsContext.Provider>
 					</SavedDispatchReturnsContext.Provider>

@@ -667,11 +667,11 @@ export const READER_DYSLEXIA_PRESET = {
 /** Twig's tuned reading preset. */
 export const DEFAULT_READER_PREFS: ReaderPrefs = {
 	spotlightMode: "blur",
-	fontSize: 32,
+	fontSize: 24,
 	fontFamily: "Lexend",
 	lineHeight: 2.05,
-	letterSpacing: 0.11,
-	wordSpacing: 0.29,
+	letterSpacing: 0.05,
+	wordSpacing: 0.15,
 	columnWidth: 46,
 };
 

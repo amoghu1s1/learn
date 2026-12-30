@@ -52,7 +52,7 @@ import type { SelectionAction } from "@/components/selection-action-registry";
 import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/reader-events";
 import { SideAskBlock, SidePassage } from "@/src/features/side-chats/ui/InlineSideChat";
 import { useChatMessages, useChatStatus, useOptionalChatActions } from "./ChatSessionContext";
-import { COLUMN, useIsoLayoutEffect } from "./chat-helpers";
+import { COLUMN, transcriptBottomSpacer, useIsoLayoutEffect } from "./chat-helpers";
 
 /** One immediate optimistic placeholder; only its wording changes during evaluation. */
 export function PendingTurnIndicator({ evaluating }: { evaluating: boolean }) {
@@ -96,7 +96,6 @@ export interface ChatTranscriptProps {
 	dockExitFloor: number;
 	transcriptElement: HTMLElement | null;
 	scrollContextRef: RefObject<StickToBottomContext | null>;
-	structureOpen: boolean;
 	selectionActions: readonly SelectionAction[];
 	onTranscriptElement: (el: HTMLElement | null) => void;
 	onOpenPlan: () => void;
@@ -134,7 +133,6 @@ export const ChatTranscript = memo(function ChatTranscript({
 	dockExitFloor,
 	transcriptElement,
 	scrollContextRef,
-	structureOpen,
 	selectionActions,
 	onTranscriptElement,
 	onOpenPlan,
@@ -249,11 +247,8 @@ export const ChatTranscript = memo(function ChatTranscript({
 	const phases = useMemo(() => phaseTimeline(messages as LhViewMessage[]), [messages]);
 	const canonicalSourceIds = useMemo(() => new Set(canonicalMessages.map(message => message.id)), [canonicalMessages]);
 	const transcriptIds = useMemo(() => transcriptEntryIdentity(canonicalMessages as LhMessage[]), [canonicalMessages]);
-	const overviewId = useCallback(
-		(source: LhViewMessage | LhViewPart) => (structureOpen ? transcriptIds.entry(source, "overview") : undefined),
-		[structureOpen, transcriptIds],
-	);
 
+	const bottomSpacer = transcriptBottomSpacer(dockReserve);
 	const reclaimDockExit = (!localStream && !turnInFlight) || chatStatus === "error";
 	useIsoLayoutEffect(() => {
 		const column = transcriptColumnRef.current;
@@ -271,7 +266,7 @@ export const ChatTranscript = memo(function ChatTranscript({
 		const updateFloor = () => {
 			const { scrollTop, scrollHeight, clientHeight } = transcriptElement;
 			const viewportEnd = Math.ceil(scrollTop + clientHeight);
-			const naturalHeight = column.getBoundingClientRect().height + dockReserve;
+			const naturalHeight = column.getBoundingClientRect().height + bottomSpacer;
 			const reading = reclaimDockExit && scrollHeight - viewportEnd > bottomTolerance;
 			if (reading) {
 				cancelReclaim();
@@ -303,7 +298,7 @@ export const ChatTranscript = memo(function ChatTranscript({
 			transcriptElement.removeEventListener("scroll", updateFloor);
 			cancelReclaim();
 		};
-	}, [dockExitFloor, dockReserve, reclaimDockExit, transcriptElement, scrollContextRef, onClearDockExitFloor, onSetDockExitFloor]);
+	}, [bottomSpacer, dockExitFloor, reclaimDockExit, transcriptElement, scrollContextRef, onClearDockExitFloor, onSetDockExitFloor]);
 
 	const renderAssistantPart = (part: LhViewPart, key: TranscriptEntry["key"]): TranscriptEntry[] => {
 		const streaming = part.state === "input-streaming" || (part.id !== undefined && part.id === activeMarkdownPartId);
@@ -313,13 +308,8 @@ export const ChatTranscript = memo(function ChatTranscript({
 				kind,
 				node,
 				rail: kind === "prose" || isQuestion,
-				overviewId: kind === "prose" || isQuestion ? overviewId(part) : undefined,
 			};
 			return before ? [{ ...before, rail: true }, item] : [item];
-		};
-		const questionAnchor = (): TranscriptEntry[] => {
-			const id = part.state === "input-available" ? overviewId(part) : undefined;
-			return id ? [{ key: `question-anchor:${key}`, kind: "anchor", node: <span data-session-overview-entry={id} data-transcript-anchor="" /> }] : [];
 		};
 		if (part.state === "output-error" && part.type.startsWith("tool-") && part.errorText !== "Operation aborted") {
 			return entry(<TranscriptNote align="center" testId="tool-retry">Retrying…</TranscriptNote>, "work");
@@ -382,7 +372,7 @@ export const ChatTranscript = memo(function ChatTranscript({
 			case "data-plan-block":
 				return entry(<PlanBlock data={part.data as PlanBlockData} onOpen={onOpenPlan} />, "block");
 			case "tool-coding_question": {
-				if (part.state !== "output-available") return questionAnchor();
+				if (part.state !== "output-available") return [];
 				const input = part.input as CodingQuestionToolInput | undefined;
 				const output = part.output as { answer?: string; thinking?: string; readingThinking?: string; testResult?: CodingTestResult } | undefined;
 				const renderer = getQuestionRenderer("coding_question");
@@ -422,7 +412,7 @@ export const ChatTranscript = memo(function ChatTranscript({
 						true,
 					);
 				}
-				if (part.state !== "output-available") return questionAnchor();
+				if (part.state !== "output-available") return [];
 				const answer = part.output as QuestionAnswerData;
 				const reading = answer.dismissed ? null : readingThinkingEntry(key, answer.readingThinking || undefined, answer.images?.readingThinking);
 				return entry(<AnsweredCard answer={answer} input={part.input} toolCallId={part.toolCallId} toolName={part.type.slice(5)} cardId={part.toolCallId} />, "block", true, reading);
@@ -557,7 +547,6 @@ export const ChatTranscript = memo(function ChatTranscript({
 				kind,
 				node,
 				rail: true,
-				overviewId: kind === "learner" || isArtifact ? overviewId(m) : undefined,
 			}],
 		});
 		if (isSubagentSteer(m)) {
@@ -660,7 +649,10 @@ export const ChatTranscript = memo(function ChatTranscript({
 			<ConversationContent
 				scrollClassName="relative"
 				className="min-h-full gap-0 p-0"
-				style={dockExitFloor ? { minHeight: `max(100%, ${dockExitFloor}px)` } : undefined}
+				style={{
+					scrollPaddingBottom: bottomSpacer,
+					...(dockExitFloor ? { minHeight: `max(100%, ${dockExitFloor}px)` } : {}),
+				}}
 			>
 				<CardCollapseProvider store={cardCollapseStore}>
 				<SvgEscalationContext.Provider value={svgEscalationValue}>
@@ -676,7 +668,7 @@ export const ChatTranscript = memo(function ChatTranscript({
 					</div>
 				</SvgEscalationContext.Provider>
 				</CardCollapseProvider>
-				<div aria-hidden data-testid="dock-spacer" style={{ height: dockReserve }} />
+				<div aria-hidden data-testid="dock-spacer" style={{ height: bottomSpacer }} />
 			</ConversationContent>
 			<SelectionToolbar viewport={transcriptElement} pageTarget={surfaceTarget} actions={selectionActions} />
 		</>

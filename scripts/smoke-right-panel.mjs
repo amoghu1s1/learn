@@ -96,6 +96,20 @@ export function activate(ctx) {
 			{ id: "a", role: "assistant", api: "openai-completions", provider: "custom", model: "synthetic", usage, content: outlineMessages, stopReason: "toolUse", timestamp: 2 },
 		],
 	}));
+	// Outline-jump fixture: one strand, one heading, one answered check.
+	const outlineJumpPlan = { nodes: [{ id: "loops", title: "Loops" }], edges: [], version: 1 };
+	fs.writeFileSync(path.join(data, "chats/chat_panel_outline_jump.json"), JSON.stringify({
+		version: 1, id: "chat_panel_outline_jump", title: "Outline jumps", kind: "teach", createdAt: at, updatedAt: at, tree: { nodes: [], edges: [], version: 1 }, messages: [
+			{ id: "u", role: "user", content: "Teach me loops", timestamp: 1 },
+			{ id: "m_plan", role: "assistant", api: "openai-completions", provider: "custom", model: "synthetic", usage, content: [{ type: "toolCall", id: "call_plan", name: "plan_init", arguments: { tree: outlineJumpPlan } }], stopReason: "toolUse", timestamp: 1 },
+			{ id: "r_plan", role: "toolResult", toolCallId: "call_plan", toolName: "plan_init", content: [{ type: "text", text: "ok" }], details: { ok: true, tree: outlineJumpPlan }, isError: false, timestamp: 1 },
+			{ id: "a", role: "assistant", api: "openai-completions", provider: "custom", model: "synthetic", usage, stopReason: "toolUse", timestamp: 2, content: [
+				{ type: "text", text: "## Loops intro\n\nA loop repeats steps." },
+				{ type: "toolCall", id: "quiz_panel", name: "quiz", arguments: { question: "What does a loop do?", options: [{ value: "repeats", label: "Repeats steps" }, { value: "stops", label: "Stops" }], correctAnswer: "repeats", explanation: "Loops repeat steps.", nodeId: "loops" } },
+			] },
+			{ id: "r_quiz", role: "toolResult", toolCallId: "quiz_panel", toolName: "quiz", content: [{ type: "text", text: "correct" }], details: { kind: "quiz", questionText: "What does a loop do?", options: [{ index: 0, label: "Repeats steps" }, { index: 1, label: "Stops" }], dontKnow: false, answers: [{ index: 0 }], correctIndices: [0], correct: true, explanation: "Loops repeat steps.", answeredAt: at }, isError: false, timestamp: 3 },
+		],
+	}));
 	// Dedicated cramped-session fixtures carry a completed plan tool turn
 	// to exercise the header controls. The earlier native tests retain
 	// their original, minimal transcript.
@@ -368,104 +382,48 @@ export function activate(ctx) {
 	console.log('Retained panel does not overflow the page at fractional zoom');
 
 	await page.evaluate(() => localStorage.setItem('lh:keymap', JSON.stringify({ 'open-session-structure': 'mod+alt+u' })));
-	await goto('/chat/chat_panel_outline');
-	await visible('[data-testid="session-structure-chip"]:enabled');
-	assert.equal(await page.$('[data-session-structure]'), null, 'the tab starts closed');
-	const openStructureByKey = async () => {
-		await page.keyboard.down('Control');
-		await page.keyboard.down('Alt');
-		try { await page.keyboard.press('u'); } finally {
-			await page.keyboard.up('Alt');
-			await page.keyboard.up('Control');
-		}
-		await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'You: Synthetic lesson');
-	};
-	await openStructureByKey();
-	const outlineScroll = '[data-session-structure] .lh-overlay-scroll';
-	await visible(`${outlineScroll} .katex`);
-	const outlineBounds = await page.$eval(outlineScroll, scroller => {
-		const root = document.scrollingElement;
-		const lines = [...scroller.querySelectorAll("ol .lh-structure-markdown")].map(row => row.clientHeight);
-		return { clips: scroller.scrollHeight > scroller.clientHeight, page: root.scrollHeight, viewport: root.clientHeight, lines };
-	});
-	assert.ok(outlineBounds.clips, 'the long outline must overflow its scroller to exercise the regression');
-	assert.equal(outlineBounds.page, outlineBounds.viewport, 'the long outline must not add an outer page scrollbar');
-	assert.equal(outlineBounds.lines.length, 60);
-	assert.equal(outlineBounds.lines[0], outlineBounds.lines[1], 'a long question with inline math stays on one line');
-	console.log('Long Session Structure scrolls within its own panel');
-	await click('[data-session-structure] [aria-label="You: Synthetic lesson"]');
-	const arrival = '.lh-source-highlight';
-	await visible(arrival);
-	const band = await page.$eval(arrival, element => {
-		const r = element.getBoundingClientRect(), parent = element.parentElement;
-		const style = getComputedStyle(element);
-		return { fillsWidth: r.width === parent.clientWidth, radius: style.borderRadius, duration: style.animationDuration, opacity: Number(style.opacity) };
-	});
-	assert.ok(band.fillsWidth);
-	assert.equal(band.radius, '0px');
-	assert.equal(band.duration, '0.65s');
-	await page.waitForFunction(opacity => {
-		const band = document.querySelector('.lh-source-highlight');
-		return band && Number(getComputedStyle(band).opacity) < opacity;
-	}, {}, band.opacity);
-	await page.waitForSelector(arrival, { hidden: true });
-	const switchSession = async id => {
-		await click(`[data-session-id="${id}"]`);
-		await page.waitForFunction(id => location.pathname === `/chat/${id}`, {}, id);
-		await visible('[data-testid="session-structure-chip"]:enabled');
-	};
-	await switchSession('chat_panel_teach');
-	await page.waitForSelector('[data-session-structure]', { hidden: true });
-	await switchSession('chat_panel_outline');
-	const structureTab = '[role="tab"][title="Session structure"][aria-selected="true"]';
-	await visible(structureTab);
-	await page.focus(structureTab);
-	await page.keyboard.press('ArrowDown');
-	await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'You: Synthetic lesson');
-	await page.keyboard.press('ArrowDown');
-	await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('Question 0:'));
-	await click('[aria-label="Hide right panel"]');
-	await page.waitForSelector('[data-right-panel][hidden]');
-	await switchSession('chat_panel_teach');
-	await switchSession('chat_panel_outline');
-	await page.waitForSelector(`[data-right-panel][hidden] ${structureTab}`);
-	assert.equal(await page.$('[data-session-structure]'), null, 'restoring a hidden tab defers building the outline');
-	await click('[data-testid="session-structure-chip"]:enabled');
-	await visible('[data-session-structure]');
-
-	const filterButtons = '[aria-label="Show in session structure"] button';
-	const shownTypes = () => page.$$eval(filterButtons, buttons => buttons.map(button => `${button.textContent}=${button.getAttribute('aria-pressed')}`));
-	const toggleQuestions = () => page.$$eval(filterButtons, buttons => buttons.find(button => button.textContent === 'Questions').click());
-	const untouched = await shownTypes();
-	await toggleQuestions();
-	const chosen = await shownTypes();
-	assert.notDeepEqual(chosen, untouched);
-	await switchSession('chat_panel_teach');
-	await click('[data-testid="session-structure-chip"]:enabled');
-	await visible('[data-session-structure]');
-	assert.deepEqual(await shownTypes(), untouched, 'another session keeps the default filters');
-	await click(`${structureTab} + button`);
-	await switchSession('chat_panel_outline');
-	await visible('[data-session-structure]');
-	assert.deepEqual(await shownTypes(), chosen, 'filters survive leaving the session');
-	await page.reload({ waitUntil: 'domcontentloaded' });
-	await visible('[data-session-structure]');
-	assert.deepEqual(await shownTypes(), chosen, 'filters survive a reload');
-	await toggleQuestions();
-	assert.deepEqual(errors, [], 'restoring filters raises no hydration or page error');
-	console.log('Session Structure keeps its filters per session across navigation and reload');
-
-	await goto('/chat/chat_panel_teach_plan');
-	await click('[data-testid="plan-chip"]');
-	await click('[data-page-widget-pin]');
-	const planTab = '[role="tab"][title="Plan"]';
-	await visible(planTab);
-	await page.focus(planTab);
-	await openStructureByKey();
-	await visible(structureTab);
-	await click(`${structureTab} + button`);
-	await click(`${planTab} + button`);
-	console.log('Session Structure restores the saved tab and hidden state, supports keyboard entry, and fades arrivals across the transcript');
+	await goto('/chat/chat_panel_outline_jump');
+	await visible('[data-testid="session-outline-chip"]:enabled');
+	assert.equal(await page.$('[data-testid="session-outline-popover"]'), null, 'the outline popover starts closed');
+	const outlineRows = () => page.$$eval('[data-testid="session-outline-popover"] section button', buttons => buttons.map(b => b.textContent.trim()));
+	const clickOutlineRow = text => page.$eval('[data-testid="session-outline-popover"]', (root, text) => {
+		const button = [...root.querySelectorAll('section button')].find(b => b.textContent.includes(text));
+		if (!button) throw new Error(`outline row not found: ${text}`);
+		button.click();
+	}, text);
+	// The keyboard shortcut opens the popover with its filter focused.
+	await page.keyboard.down('Control');
+	await page.keyboard.down('Alt');
+	try { await page.keyboard.press('u'); } finally {
+		await page.keyboard.up('Alt');
+		await page.keyboard.up('Control');
+	}
+	await visible('[data-testid="session-outline-popover"]');
+	await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Filter session outline');
+	const rows = await outlineRows();
+	assert.ok(rows.some(t => t === 'Loops'), `strand row listed: ${JSON.stringify(rows)}`);
+	assert.ok(rows.some(t => t === 'Loops intro'), `heading row listed: ${JSON.stringify(rows)}`);
+	assert.ok(rows.some(t => t.includes('What does a loop do?')), `question row listed: ${JSON.stringify(rows)}`);
+	// Filtering narrows every section at once.
+	await page.keyboard.type('Loops intro');
+	const filtered = await outlineRows();
+	assert.deepEqual(filtered, ['Loops intro'], `filter narrows the outline: ${JSON.stringify(filtered)}`);
+	await page.keyboard.press('Escape');
+	await page.waitForSelector('[data-testid="session-outline-popover"]', { hidden: true });
+	// Strand jump lands on the teaching passage and flashes it.
+	await click('[data-testid="session-outline-chip"]');
+	await clickOutlineRow('Loops');
+	await page.waitForFunction(() => document.querySelector('[id="message-a"]')?.hasAttribute('data-source-arrival'));
+	// Heading jump lands on the rendered heading and flashes it.
+	await click('[data-testid="session-outline-chip"]');
+	await clickOutlineRow('Loops intro');
+	await page.waitForFunction(() => document.querySelector('[data-source-message-id="a"] h2')?.hasAttribute('data-source-arrival'));
+	// Card jump lands on the answered card and flashes it.
+	await click('[data-testid="session-outline-chip"]');
+	await clickOutlineRow('What does a loop do?');
+	await page.waitForFunction(() => document.querySelector('[data-answered-card="quiz_panel"]')?.hasAttribute('data-source-arrival'));
+	assert.deepEqual(errors, [], 'outline jumps raise no page error');
+	console.log('Session Outline popover filters and jumps to strands, headings, and answered cards');
 
 	// Keep the anchor's size, viewport and page size stable: only its x moves.
 	await goto('/plugins/panel-proof/editor-tab');

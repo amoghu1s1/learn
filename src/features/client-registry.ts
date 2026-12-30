@@ -55,5 +55,17 @@ export const ALL_FEATURE_SHORTCUTS: readonly FeatureShortcutDefinition[] =
 export const FEATURE_ROUTES: readonly FeatureRouteDefinition[] =
 	CLIENT_FEATURES.flatMap((feature) => feature.routes ?? []);
 
+/** Sidebar nav grid order (Twig parity): after Teaching | Practice, the
+ *  2-col grid reads Readings | Mistakes, then Learning Paths. Only the
+ *  sidebar export reorders — CLIENT_FEATURES (routes, panel tabs,
+ *  shortcuts) keeps its registration order. Unknown items keep their
+ *  relative order after the named ones. */
+const SIDEBAR_NAV_ORDER: readonly string[] = ["readings", "mistakes", "learning-paths"];
+const sidebarNavRank = (id: string): number => {
+	const rank = SIDEBAR_NAV_ORDER.indexOf(id);
+	return rank === -1 ? SIDEBAR_NAV_ORDER.length : rank;
+};
+
 export const FEATURE_SIDEBAR_NAV_ITEMS: readonly FeatureSidebarNavItem[] =
-	CLIENT_FEATURES.flatMap((feature) => feature.sidebarNavItems ?? []);
+	CLIENT_FEATURES.flatMap((feature) => feature.sidebarNavItems ?? [])
+		.sort((a, b) => sidebarNavRank(a.id) - sidebarNavRank(b.id));

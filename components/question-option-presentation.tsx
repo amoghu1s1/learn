@@ -4,30 +4,34 @@ import { GlyphMark } from "@/components/ui/glyph-mark";
 
 // Shared with the detached native layout stand-in; no selection or grading policy.
 export const QC_OPTION_LIST = "flex flex-col gap-2 pb-2";
-export const QC_OPTION_ROW = "flex items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors";
-export const QC_OPTION_MARK = "flex size-4 shrink-0 items-center justify-center border";
+export const QC_OPTION_ROW = "flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors";
+export const QC_OPTION_MARK = "mt-0.5 flex size-4 shrink-0 items-center justify-center border";
 // Let markdown wrap or scroll locally rather than widening the row.
 export const QC_OPTION_LABEL = "min-w-0";
-export const QC_OPTION_LETTER = "text-[0.625rem] font-medium leading-none";
 export const ANSWERED_OPTION_LIST = "flex flex-col gap-1.5 text-sm";
 
-export function QuestionOptionMark({ multiple, selected, letter }: { multiple: boolean; selected: boolean; letter?: string }) {
+export function QuestionOptionMark({ multiple, selected }: { multiple: boolean; selected: boolean }) {
 	return <span className={cn(QC_OPTION_MARK, multiple ? "rounded-sm" : "rounded-full",
 		selected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40")}>
-		{letter ? <span data-option-letter={letter} className={cn(QC_OPTION_LETTER, !selected && "text-muted-foreground")}>{letter}</span>
-			: selected && <span className={cn(multiple ? "text-base leading-none" : "size-1.5 rounded-full bg-current")}>{multiple ? "✓" : ""}</span>}
+		{selected && <span className={cn(multiple ? "text-base leading-none" : "size-1.5 rounded-full bg-current")}>{multiple ? "✓" : ""}</span>}
 	</span>;
 }
 
 /** One ordinary option; callers own keys, policy, focus and meaning. */
-export function QuestionOptionRow({ multiple, selected, highlighted, letter, children, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
-	multiple: boolean; selected: boolean; highlighted?: boolean; letter?: string; children: ReactNode;
+export function QuestionOptionRow({ multiple, selected, highlighted, index, children, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
+	multiple: boolean; selected: boolean; highlighted?: boolean; index?: number; children: ReactNode;
 }) {
-	return <button type="button" role={multiple ? "checkbox" : "radio"} aria-checked={selected} {...props}
+	return <button type="button" role={multiple ? "checkbox" : "radio"} aria-checked={selected}
+		aria-keyshortcuts={index !== undefined && index < 9 ? String(index + 1) : undefined} {...props}
 		className={cn(QC_OPTION_ROW, selected ? "border-primary bg-accent" : "hover:bg-accent/50",
 			highlighted && !selected && "ring-1 ring-border bg-accent/40", className)}>
-		<QuestionOptionMark multiple={multiple} selected={selected} letter={letter} />
-		<span className={QC_OPTION_LABEL}>{children}</span>
+		<QuestionOptionMark multiple={multiple} selected={selected} />
+		<span className={QC_OPTION_LABEL}>
+			{index !== undefined && index < 9 && (
+				<span aria-hidden className="mr-1.5 font-mono text-xs text-muted-foreground">{index + 1}</span>
+			)}
+			{children}
+		</span>
 	</button>;
 }
 

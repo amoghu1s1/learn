@@ -18,6 +18,7 @@ import {
 	type QuestionLayout,
 } from "../components/question-layout.ts";
 import type { AskToolInput, QuizToolInput } from "../src/core/question-core.ts";
+import { planMinimapFits } from "../components/chat/chat-helpers.ts";
 
 // Synthetic geometry seam (linkedom has no layout): every box is 100px tall
 // and as wide as its inline width. Proves the card's arrangement and WHEN it
@@ -355,9 +356,10 @@ test("fonts that finish loading with nothing new — or fail — still complete 
 test("geometry follows the root font size; text-metric styles are part of the layout key", () => {
 	assert.deepEqual(questionCardGeometry(16), { container: 736, chrome: 34, base: 702, floor: 368 });
 	assert.deepEqual(questionCardGeometry(20), { container: 920, chrome: 42, base: 878, floor: 460 });
-	// Full: px-6 vs px-4 is 0.5rem per side — 1rem in all, at any root size.
-	assert.equal(dockContainerMax(1330, 16, null), 1314);
-	assert.equal(dockContainerMax(1330, 20, null), 1310);
+	// Full caps at the 46rem reference dock — never the full-bleed block
+	// (the reading width must not widen the dock into the minimap flank).
+	assert.equal(dockContainerMax(1330, 16, null), 736);
+	assert.equal(dockContainerMax(1330, 20, null), 920);
 	assert.equal(dockContainerMax(1330, 20, 46), 920, "a set width caps in rem");
 	const compactOuter = dockContainerMax(330, 16, null);
 	assert.equal(compactOuter, 330, "the narrow base dock already fills the block");
@@ -366,6 +368,22 @@ test("geometry follows the root font size; text-metric styles are part of the la
 	assert.notEqual(layoutFontKey(a), layoutFontKey({ ...a, codeLigatures: false }));
 	assert.notEqual(layoutFontKey(a), layoutFontKey({ ...a, mdRendering: { headingWeight: 700 } }));
 	assert.notEqual(layoutFontKey(a), layoutFontKey({ ...a, proseFontSize: 18 }));
+});
+
+test("plan minimap fits only by measured rects: clear of the dock's right edge and of the pane's", () => {
+	// 1920 pane, 46rem (736px) dock centered: dock right 1328, a 300px
+	// minimap at dockRight+16 fits well inside the pane's right edge.
+	assert.equal(planMinimapFits({ paneRight: 1920, dockRight: 1328, minimapLeft: 1344, minimapWidth: 300 }), true);
+	// Exact boundaries fit (16px gaps both sides).
+	assert.equal(planMinimapFits({ paneRight: 1000, dockRight: 368, minimapLeft: 384, minimapWidth: 600 }), true);
+	// A dock widened past the assumed 46rem: the same left now sits INSIDE
+	// the dock (the reported overlap) — refused.
+	assert.equal(planMinimapFits({ paneRight: 1440, dockRight: 1220, minimapLeft: 1104, minimapWidth: 300 }), false);
+	// Left clears the dock but the minimap's own width runs off the pane.
+	assert.equal(planMinimapFits({ paneRight: 1280, dockRight: 700, minimapLeft: 716, minimapWidth: 600 }), false);
+	// Below the usable minimum width (and zero): refused.
+	assert.equal(planMinimapFits({ paneRight: 1920, dockRight: 1328, minimapLeft: 1344, minimapWidth: 219 }), false);
+	assert.equal(planMinimapFits({ paneRight: 1920, dockRight: 1328, minimapLeft: 1344, minimapWidth: 0 }), false);
 });
 
 test("the width probe includes local inline overflow that row chrome hides, then restores wrapping for height reads", () => {

@@ -9,15 +9,12 @@ import { useRouter } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
-	DownloadIcon,
 	Loader2Icon,
 	PaperclipIcon,
 	PlusIcon,
-	SearchIcon,
 	SparklesIcon,
 	Trash2Icon,
 	UploadIcon,
-	WaypointsIcon,
 	XIcon,
 } from "@/components/icons";
 import type {
@@ -30,7 +27,6 @@ import {
 	SOURCE_KIND_OPTIONS,
 	basenameOfPath,
 	downloadJson,
-	formatRelativeDate,
 	formatSpinePill,
 	notifyLearningPathsChanged,
 	slugifyFilename,
@@ -295,23 +291,16 @@ export function PathsLibraryPage() {
 	return (
 		<div className="flex h-dvh min-w-0 flex-col bg-background">
 			<TopBar>
-				<div className="flex min-w-0 flex-1 items-center gap-2">
-					<WaypointsIcon className="size-4 shrink-0 text-muted-foreground" />
-					<span className="truncate font-title text-xl font-bold text-foreground">
-						Learning Paths
-					</span>
-				</div>
+				<h1 className="min-w-0 truncate font-title text-3xl tracking-tight">Learning Paths</h1>
 			</TopBar>
 
-			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-8">
-				<div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
+			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-6 py-5">
+				<div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
 					{/* Editorial header (Twig library-view.ts) */}
-					<header className="flex flex-wrap items-end justify-between gap-4 border-b border-(--lh-border-subtle) pb-4">
-						<div className="flex flex-col gap-1">
-							<h1 className="font-title text-2xl font-bold tracking-tight text-(--lh-ink-code)">
-								Learning Paths
-							</h1>
-							<p className="font-ui text-sm text-muted-foreground">
+					<header className="lp-lib-header">
+						<div className="lp-lib-title-col">
+							<h1 className="lp-editorial-title">Learning Paths</h1>
+							<p className="font-ui text-xs text-muted-foreground">
 								Source-grounded curricula with ungated mastery, error watchpoints, and
 								interactive generative artifacts.
 							</p>
@@ -324,15 +313,14 @@ export function PathsLibraryPage() {
 
 					{/* Search & Sort toolbar */}
 					<div className="flex flex-wrap items-center justify-between gap-3">
-						<div className="relative min-w-0 flex-1 sm:max-w-md">
-							<SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+						<div className="min-w-0 flex-1 sm:max-w-md">
 							<input
 								type="search"
 								value={searchQuery}
 								onChange={(e) => setSearchQuery(e.target.value)}
-								placeholder="Filter paths by title, goal, source, or tag..."
+								placeholder="Filter paths by title, goal, source, or tag…"
 								aria-label="Filter learning paths"
-								className="h-9 w-full rounded-md border border-(--lh-border-subtle) bg-(--lh-surface-sunken) pr-3 pl-9 font-ui text-sm text-foreground outline-none transition-colors focus:border-(--lh-accent)"
+								className="h-9 w-full rounded-md border border-border bg-background px-3 font-ui text-sm text-foreground outline-none transition-colors focus:border-primary"
 							/>
 						</div>
 						<SegmentedControl<SortKey>
@@ -356,12 +344,12 @@ export function PathsLibraryPage() {
 					)}
 
 					{loading ? (
-						<div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card py-14 font-ui text-sm text-muted-foreground">
+						<div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-(--lh-border-subtle) bg-card py-14 font-ui text-sm text-muted-foreground">
 							<Loader2Icon className="size-4 animate-spin" />
 							Loading learning paths…
 						</div>
 					) : paths.length === 0 ? (
-						<div className="flex flex-col items-start gap-3 rounded-xl border border-border bg-card p-7">
+						<div className="lp-empty-card">
 							<h2 className="font-serif text-xl font-medium text-foreground">
 								Design your first source-grounded learning path
 							</h2>
@@ -375,7 +363,7 @@ export function PathsLibraryPage() {
 							</Button>
 						</div>
 					) : filteredPaths.length === 0 ? (
-						<div className="rounded-lg border border-dashed border-border bg-muted/40 p-5 font-ui text-sm text-muted-foreground">
+						<div className="lp-empty-filter font-ui text-sm text-muted-foreground">
 							No learning paths match this filter.
 						</div>
 					) : (
@@ -389,41 +377,26 @@ export function PathsLibraryPage() {
 								const extraSpines = Math.max(0, item.sourceSpine.length - 1);
 
 								return (
-									<article
-										key={item.id}
-										className="flex flex-col overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card transition-colors hover:border-(--lh-accent)"
-									>
+									<article key={item.id} className="lp-path-card">
 										<button
 											type="button"
 											onClick={() => router.push(`/paths/${encodeURIComponent(item.id)}`)}
-											className="flex flex-1 cursor-pointer flex-col gap-2.5 p-4 text-left"
+											className="lp-path-card-main"
 										>
-											<div className="flex flex-wrap items-center gap-1.5">
+											<div className="lp-card-top">
 												{firstSpine ? (
-													<span className="max-w-full truncate rounded-full border border-(--lh-border-subtle) bg-card px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground">
-														{formatSpinePill(firstSpine)}
-													</span>
+													<span className="lp-pill lp-pill-neutral">{formatSpinePill(firstSpine)}</span>
 												) : (
-													<span className="rounded-full border border-(--lh-border-subtle) bg-card px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
-														No source spine
-													</span>
+													<span className="lp-pill lp-pill-subtle">No source spine</span>
 												)}
 												{extraSpines > 0 && (
-													<span className="rounded-full border border-(--lh-border-subtle) bg-background px-2 py-0.5 font-mono text-xs text-muted-foreground">
-														+{extraSpines} more
-													</span>
+													<span className="lp-pill lp-pill-subtle">+{extraSpines} more</span>
 												)}
 											</div>
 
-											<h2 className="font-title text-base font-bold leading-snug text-(--lh-ink-code)">
-												{item.title}
-											</h2>
+											<h2 className="lp-card-title">{item.title}</h2>
 
-											{item.goal && (
-												<p className="line-clamp-2 font-ui text-sm text-muted-foreground">
-													{item.goal}
-												</p>
-											)}
+											{item.goal && <p className="lp-card-goal">{item.goal}</p>}
 
 											{/* Honest segmented distribution bar (zero percentage pressure) */}
 											<div
@@ -450,13 +423,19 @@ export function PathsLibraryPage() {
 												)}
 											</div>
 
-											<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-												<span className="font-mono text-xs text-muted-foreground">
+											<div className="lp-card-meta">
+												<span className="lp-mono text-muted-foreground">
 													{item.statusCounts.consolidated}/{item.nodeCount} consolidated ·{" "}
-													{formatRelativeDate(item.updatedAt)}
+													{item.moduleCount ?? item.modules?.length ?? 0} mod
 												</span>
+												{(item.watchpointCount ?? 0) > 0 && (
+													<span className="lp-pill lp-pill-error">
+														{item.watchpointCount} watchpoint
+														{item.watchpointCount === 1 ? "" : "s"}
+													</span>
+												)}
 												{item.pendingPivotCount > 0 && (
-													<span className="rounded-full border border-warning/45 bg-(--lh-surface-sunken) px-2 py-0.5 font-mono text-xs font-semibold text-warning">
+													<span className="lp-pill lp-pill-warning">
 														{item.pendingPivotCount} pivot
 														{item.pendingPivotCount === 1 ? "" : "s"}
 													</span>
@@ -464,14 +443,13 @@ export function PathsLibraryPage() {
 											</div>
 										</button>
 
-										<footer className="flex items-center justify-end gap-1 border-t border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2">
+										<footer className="lp-card-foot">
 											<Button
 												type="button"
 												variant="ghost"
 												size="xs"
 												onClick={() => void handleExportJson(item)}
 											>
-												<DownloadIcon className="size-3" />
 												Export JSON
 											</Button>
 											<a

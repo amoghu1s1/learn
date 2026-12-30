@@ -32,6 +32,7 @@ import {
 	ARTIFACT_KIND_OPTIONS,
 	NODE_STATUS_LABEL,
 	NODE_TYPE_LABEL,
+	formatAnchor,
 	formatRelativeDate,
 	nodeTypeBadgeClass,
 	summarizeRungs,
@@ -61,6 +62,14 @@ export function NodeCommandCenter({
 	const [error, setError] = useState<string | null>(null);
 	const [busyAction, setBusyAction] = useState<string | null>(null);
 	const [selectedReadingId, setSelectedReadingId] = useState("");
+
+	// Link Existing… session picker
+	const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+	const [linkSearch, setLinkSearch] = useState("");
+	const [availableChats, setAvailableChats] = useState<
+		Array<{ chatId: string; title: string; kind: string }>
+	>([]);
+	const [loadingAvailable, setLoadingAvailable] = useState(false);
 
 	// Inline "Add artifact" form
 	const [artifactOpen, setArtifactOpen] = useState(false);
@@ -136,6 +145,76 @@ export function NodeCommandCenter({
 			router.push(`/chat/${encodeURIComponent(res.chat.id)}`);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : `Could not start ${kind} chat.`);
+			setBusyAction(null);
+		}
+	};
+
+	const handleToggleLinkPicker = async () => {
+		if (linkPickerOpen) {
+			setLinkPickerOpen(false);
+			return;
+		}
+		setLinkPickerOpen(true);
+		setLoadingAvailable(true);
+		setError(null);
+		try {
+			const res = await apiFetch<{ chats: Array<{ id: string; title: string; kind?: string }> }>(
+				"/api/chats",
+			);
+			const linkedIds = new Set((data?.linkedChats ?? []).map((c) => c.chatId));
+			setAvailableChats(
+				(res.chats ?? [])
+					.filter((ch) => ch.id && !linkedIds.has(ch.id) && ch.kind !== "architect")
+					.map((ch) => ({
+						chatId: ch.id,
+						title: ch.title || ch.id,
+						kind: ch.kind ?? "teach",
+					})),
+			);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not load available sessions.");
+		} finally {
+			setLoadingAvailable(false);
+		}
+	};
+
+	const handleLinkExisting = async (chatId: string) => {
+		if (!nodeId) return;
+		setBusyAction(`link:${chatId}`);
+		setError(null);
+		try {
+			await apiFetch(
+				`/api/learning-paths/${encodeURIComponent(pathId)}/nodes/${encodeURIComponent(nodeId)}/chats`,
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ chatId }),
+				},
+			);
+			setLinkPickerOpen(false);
+			await loadCommandCenter();
+			onPathMutated();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not link existing session.");
+		} finally {
+			setBusyAction(null);
+		}
+	};
+
+	const handleUnlinkChat = async (chatId: string) => {
+		if (!nodeId) return;
+		setBusyAction(`unlink:${chatId}`);
+		setError(null);
+		try {
+			await apiFetch(
+				`/api/learning-paths/${encodeURIComponent(pathId)}/nodes/${encodeURIComponent(nodeId)}/chats/${encodeURIComponent(chatId)}`,
+				{ method: "DELETE" },
+			);
+			await loadCommandCenter();
+			onPathMutated();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not unlink session.");
+		} finally {
 			setBusyAction(null);
 		}
 	};
@@ -223,8 +302,8 @@ export function NodeCommandCenter({
 
 	if (!nodeId) {
 		return (
-			<div className="flex flex-col gap-2 rounded-lg border border-dashed border-border bg-background p-4">
-				<h3 className="font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+			<div className="flex flex-col gap-2 rounded-lg border border-dashed border-(--lh-border-subtle) bg-(--lh-surface-sunken) p-4">
+				<h3 className="font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
 					Select a node
 				</h3>
 				<p className="font-ui text-xs leading-relaxed text-muted-foreground">
@@ -264,9 +343,13 @@ export function NodeCommandCenter({
 	}
 
 	const nodeById = new Map(allNodes.map((n) => [n.id, n]));
+	const filteredAvailableChats = availableChats.filter((c) => {
+		const q = linkSearch.trim().toLowerCase();
+		return !q || c.title.toLowerCase().includes(q);
+	});
 
 	return (
-		<div data-testid="node-command-center" className="flex flex-col gap-4">
+		<div data-testid="node-command-center" className="flex flex-col gap-3">
 			{error && (
 				<div
 					role="alert"
@@ -277,7 +360,7 @@ export function NodeCommandCenter({
 			)}
 
 			{/* 1. Header & Ungated Progression */}
-			<header className="flex flex-col gap-2.5">
+			<header className="flex flex-col gap-2">
 				<div className="flex flex-wrap items-center gap-1.5">
 					<span
 						className={cn(
@@ -291,7 +374,7 @@ export function NodeCommandCenter({
 						M{data.node.moduleIdx + 1} · N{data.node.nodeIdx + 1}
 					</span>
 					{data.unresolvedMistakes.length > 0 && (
-						<span className="rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 font-mono text-xs font-semibold text-destructive">
+						<span className="lp-pill lp-pill-error">
 							{data.unresolvedMistakes.length} unresolved
 						</span>
 					)}
@@ -325,10 +408,7 @@ export function NodeCommandCenter({
 			{data.pendingPivots.length > 0 && (
 				<section className="flex flex-col gap-2">
 					{data.pendingPivots.map((pivot) => (
-						<div
-							key={pivot.id}
-							className="flex flex-col gap-2 rounded-lg border border-warning/50 bg-warning/10 p-3"
-						>
+						<div key={pivot.id} className="lp-pivot-banner">
 							<div className="flex items-center justify-between gap-2">
 								<span className="font-ui text-xs font-semibold text-foreground">
 									Advisory {pivot.pivotType} pivot
@@ -417,21 +497,96 @@ export function NodeCommandCenter({
 						)}
 						Start Practice
 					</Button>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						disabled={busyAction !== null}
+						onClick={() => void handleToggleLinkPicker()}
+					>
+						Link Existing…
+					</Button>
 				</div>
+
+				{linkPickerOpen && (
+					<div className="flex flex-col gap-2 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) p-3">
+						<input
+							type="search"
+							value={linkSearch}
+							onChange={(e) => setLinkSearch(e.target.value)}
+							placeholder="Filter sessions by title…"
+							aria-label="Filter available sessions"
+							className="h-8 w-full rounded-md border border-border bg-background px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
+						/>
+						{loadingAvailable ? (
+							<p className="font-ui text-xs text-muted-foreground">Loading available sessions…</p>
+						) : filteredAvailableChats.length === 0 ? (
+							<p className="font-ui text-xs text-muted-foreground">
+								{availableChats.length === 0
+									? "No unlinked Teaching or Practice chats available."
+									: "No sessions match your filter."}
+							</p>
+						) : (
+							<div className="flex flex-col gap-1.5">
+								{filteredAvailableChats.map((s) => (
+									<div
+										key={s.chatId}
+										className="flex items-center gap-2 font-ui text-xs"
+									>
+										<span className="min-w-0 flex-1 truncate font-medium text-foreground">
+											{s.title}
+										</span>
+										<span className="shrink-0 rounded-full border border-(--lh-border-subtle) bg-card px-2 py-0 font-mono text-xs text-muted-foreground">
+											{s.kind === "teach" ? "teaching" : s.kind}
+										</span>
+										<Button
+											type="button"
+											variant="ghost"
+											size="xs"
+											disabled={busyAction !== null}
+											onClick={() => void handleLinkExisting(s.chatId)}
+										>
+											{busyAction === `link:${s.chatId}` && (
+												<Loader2Icon className="size-3 animate-spin" />
+											)}
+											Link
+										</Button>
+									</div>
+								))}
+							</div>
+						)}
+					</div>
+				)}
 
 				{data.linkedChats.length > 0 && (
 					<div className="flex flex-col gap-1.5 pt-1">
 						{data.linkedChats.map((c) => (
-							<Link
+							<div
 								key={c.chatId}
-								href={`/chat/${encodeURIComponent(c.chatId)}`}
-								className="flex items-center justify-between gap-2 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2 font-ui text-xs transition-colors hover:border-(--lh-accent)"
+								className="flex items-center gap-2 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2 font-ui text-xs"
 							>
-								<span className="truncate font-medium text-foreground">{c.title}</span>
+								<Link
+									href={`/chat/${encodeURIComponent(c.chatId)}`}
+									className="min-w-0 flex-1 truncate font-medium text-foreground transition-colors hover:text-primary"
+								>
+									{c.title}
+								</Link>
 								<span className="shrink-0 rounded-full border border-(--lh-border-subtle) bg-card px-2 py-0 font-mono text-xs text-muted-foreground">
 									{c.kind === "teach" ? "teaching" : c.kind}
 								</span>
-							</Link>
+								<Button
+									type="button"
+									variant="ghost"
+									size="xs"
+									disabled={busyAction !== null}
+									onClick={() => void handleUnlinkChat(c.chatId)}
+								>
+									{busyAction === `unlink:${c.chatId}` && (
+										<Loader2Icon className="size-3 animate-spin" />
+									)}
+									Unlink
+								</Button>
+							</div>
 						))}
 					</div>
 				)}
@@ -443,8 +598,8 @@ export function NodeCommandCenter({
 					Canonical anchor & reading
 				</h3>
 				{data.node.anchor && (
-					<p className="rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2 font-mono text-xs text-foreground">
-						{data.node.anchor}
+					<p className="lp-anchor-box font-mono text-xs text-foreground">
+						{formatAnchor(data.node.anchor)}
 					</p>
 				)}
 				<div className="flex items-center gap-2">
@@ -479,36 +634,38 @@ export function NodeCommandCenter({
 						Open in Reader
 					</Button>
 				</div>
-				<div>
-					<Button
-						type="button"
-						variant="outline"
-						size="xs"
-						disabled={busyAction !== null}
-						onClick={() => void handleGeneratePrimer()}
-					>
-						{busyAction === "primer" ? (
-							<Loader2Icon className="size-3 animate-spin" />
-						) : (
-							<SparklesIcon className="size-3" />
-						)}
-						Primer
-					</Button>
-				</div>
-				{data.node.preRead && (
-					<aside className="rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2">
-						<div className="font-ui text-xs font-semibold text-foreground">
-							Optional light pre-reading
-						</div>
-						<p className="mt-0.5 font-ui text-xs text-muted-foreground">{data.node.preRead}</p>
-					</aside>
-				)}
+				<aside className="lp-callout">
+					{data.node.preRead && (
+						<>
+							<div className="font-ui text-xs font-semibold text-foreground">
+								Optional light pre-reading
+							</div>
+							<p className="mt-0.5 font-ui text-xs text-muted-foreground">{data.node.preRead}</p>
+						</>
+					)}
+					<div className={data.node.preRead ? "mt-2" : undefined}>
+						<Button
+							type="button"
+							variant="ghost"
+							size="xs"
+							disabled={busyAction !== null}
+							onClick={() => void handleGeneratePrimer()}
+						>
+							{busyAction === "primer" ? (
+								<Loader2Icon className="size-3 animate-spin" />
+							) : (
+								<SparklesIcon className="size-3" />
+							)}
+							Primer
+						</Button>
+					</div>
+				</aside>
 			</section>
 
 			{/* 5. Interleaved Prior Nodes */}
 			{data.node.interleaveIds.length > 0 && (
-				<section className="flex flex-col gap-2 border-t border-border pt-3">
-					<h3 className="font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+				<section className="flex flex-col gap-2 border-t border-(--lh-border-subtle) pt-3">
+					<h3 className="font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
 						Interleaved prior nodes
 					</h3>
 					<div className="flex flex-wrap gap-1.5">
@@ -532,8 +689,8 @@ export function NodeCommandCenter({
 			)}
 
 			{/* 6. Practice v2 Mastery Summary (R0–R5) */}
-			<section className="flex flex-col gap-2 border-t border-border pt-3">
-				<h3 className="flex items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+			<section className="flex flex-col gap-2 border-t border-(--lh-border-subtle) pt-3">
+				<h3 className="flex items-center gap-1.5 font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
 					<DumbbellIcon className="size-3.5" />
 					Practice mastery (R0–R5)
 				</h3>
@@ -548,7 +705,7 @@ export function NodeCommandCenter({
 							return (
 								<div
 									key={ps.chatId}
-									className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3"
+									className="flex flex-col gap-2 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) p-3"
 								>
 									<div className="flex items-center justify-between gap-2">
 										<Link
@@ -597,9 +754,9 @@ export function NodeCommandCenter({
 			</section>
 
 			{/* 7. Unresolved Mistakes Watchpoints */}
-			<section className="flex flex-col gap-2 border-t border-border pt-3">
+			<section className="flex flex-col gap-2 border-t border-(--lh-border-subtle) pt-3">
 				<div className="flex items-center justify-between gap-2">
-					<h3 className="flex items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+					<h3 className="flex items-center gap-1.5 font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
 						<AlertTriangleIcon className="size-3.5" />
 						Mistakes watchpoints ({data.unresolvedMistakes.length})
 					</h3>
@@ -617,7 +774,7 @@ export function NodeCommandCenter({
 							<Link
 								key={m.id}
 								href="/mistakes"
-								className="flex flex-col gap-1 rounded-lg border border-border bg-background p-2.5 transition-colors hover:border-foreground/30"
+								className="flex flex-col gap-1 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) p-2.5 transition-colors hover:border-(--lh-accent)"
 							>
 								<div className="flex items-center justify-between gap-2">
 									<span className="truncate font-ui text-xs font-medium text-foreground">
@@ -637,8 +794,8 @@ export function NodeCommandCenter({
 			</section>
 
 			{/* 8. Attached Readings */}
-			<section className="flex flex-col gap-2 border-t border-border pt-3">
-				<h3 className="flex items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+			<section className="flex flex-col gap-2 border-t border-(--lh-border-subtle) pt-3">
+				<h3 className="flex items-center gap-1.5 font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
 					<BookOpenIcon className="size-3.5" />
 					Attached readings ({data.readings.length})
 				</h3>
@@ -652,7 +809,7 @@ export function NodeCommandCenter({
 							<Link
 								key={r.id}
 								href={`/readings/${encodeURIComponent(r.id)}`}
-								className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 font-ui text-xs transition-colors hover:border-foreground/30"
+								className="flex items-center justify-between gap-2 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2 font-ui text-xs transition-colors hover:border-(--lh-accent)"
 							>
 								<span className="truncate font-medium text-foreground">{r.title}</span>
 								<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs text-muted-foreground">
@@ -665,9 +822,9 @@ export function NodeCommandCenter({
 			</section>
 
 			{/* 9. Saved Artifacts */}
-			<section className="flex flex-col gap-2 border-t border-border pt-3">
+			<section className="flex flex-col gap-2 border-t border-(--lh-border-subtle) pt-3">
 				<div className="flex items-center justify-between gap-2">
-					<h3 className="flex items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+					<h3 className="flex items-center gap-1.5 font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
 						<FileTextIcon className="size-3.5" />
 						Artifacts ({data.artifacts.length})
 					</h3>
@@ -733,7 +890,7 @@ export function NodeCommandCenter({
 						{data.artifacts.map((a) => (
 							<div
 								key={a.id}
-								className="flex flex-col gap-1 rounded-lg border border-border bg-background p-2.5"
+								className="flex flex-col gap-1 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) p-2.5"
 							>
 								<div className="flex items-center justify-between gap-2">
 									<span className="truncate font-ui text-xs font-medium text-foreground">
@@ -775,7 +932,7 @@ export function NodeCommandCenter({
 			</section>
 
 			{onDiscussPivot && (
-				<div className="flex items-center gap-1.5 border-t border-border pt-3 font-ui text-xs text-muted-foreground">
+				<div className="flex items-center gap-1.5 border-t border-(--lh-border-subtle) pt-3 font-ui text-xs text-muted-foreground">
 					<SparklesIcon className="size-3.5 text-primary" />
 					<span>Need to restructure this node? Use the Architect tab.</span>
 				</div>

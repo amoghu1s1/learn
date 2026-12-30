@@ -1,27 +1,46 @@
 "use client";
 
 import type { RefObject } from "react";
-import { ListTreeIcon, StickyNoteIcon, WaypointsIcon } from "@/components/icons";
+import { BookOpenIcon, DumbbellIcon, GitBranchIcon, NotebookPenIcon } from "@/components/icons";
 import { TopBar } from "@/components/top-bar";
-import { RightPanelRevealButton } from "@/components/right-panel";
+import { ChipButton } from "@/components/ui/chip-button";
 import { TopBarRecordingSign } from "@/components/recording-sign";
-import { SessionKindTag } from "@/components/session-kind-icon";
 import { CoverageRing } from "@/components/extraction-coverage";
 import { Hint } from "@/components/ui/hint";
 import { isInteractionScopeEligible } from "@/components/input-focus";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
-import { cn } from "@/lib/utils";
-import type { ChatKind } from "@/src/core";
-import type { SurfaceTarget } from "@/components/surface-targets";
+import { getRightPanelTab } from "@/components/registries/right-panel-tabs";
+import type { ChatKind, LhViewMessage, Phase3, PlanTree } from "@/src/core";
+import { SessionOutlineChip, type SessionHeadingItem } from "@/components/session-outline";
 import type { useOptionalInteractionLayers } from "@/components/interaction-layers";
-import { NodeContextBanner } from "@/src/features/learning-path/ui/NodeContextBanner.tsx";
+import { useOptionalChatActions, useRightPanel } from "./ChatSessionContext";
+
+const PHASE_CHIP_LABEL: Record<Phase3, string> = {
+	probe: "Probing",
+	plan: "Planning",
+	teach: "Teaching",
+};
+
+/** Twig's phase chip: a quiet label-only tag (no pill, no pointer events). */
+function PhaseChip({ phase }: { phase: Phase3 }) {
+	return (
+		<span
+			data-testid="phase-chip"
+			data-phase={phase}
+			aria-hidden="true"
+			className="pointer-events-none flex shrink-0 select-none items-center text-xs font-medium text-muted-foreground"
+		>
+			{PHASE_CHIP_LABEL[phase]}
+		</span>
+	);
+}
 
 export function ChatHeaderBar({
 	chatId,
 	kind,
 	hasRecord,
 	shape,
-	surfaceTarget,
+	phase,
 	controller,
 	renaming,
 	titleText,
@@ -34,9 +53,13 @@ export function ChatHeaderBar({
 	hasPlan,
 	planOpen,
 	onTogglePlan,
-	structureButtonRef,
-	structureShown,
-	onOpenStructure,
+	messages,
+	planTree,
+	planJumpTargets,
+	onJumpMessage,
+	onJumpHeading,
+	onJumpCard,
+	outlineButtonRef,
 	coverageTick,
 	notesActive,
 	onToggleNotes,
@@ -45,7 +68,8 @@ export function ChatHeaderBar({
 	kind: ChatKind;
 	hasRecord: boolean;
 	shape: "teaching" | "practice";
-	surfaceTarget: SurfaceTarget | undefined;
+	/** Live session phase for the chip; teaching-shaped sessions default to Teaching. */
+	phase?: Phase3;
 	controller: ReturnType<typeof useOptionalInteractionLayers>;
 	renaming: boolean;
 	titleText: string;
@@ -58,16 +82,23 @@ export function ChatHeaderBar({
 	hasPlan: boolean;
 	planOpen: boolean;
 	onTogglePlan: () => void;
-	structureButtonRef: RefObject<HTMLButtonElement | null>;
-	structureShown: boolean;
-	onOpenStructure: (opener: HTMLButtonElement) => void;
+	messages: readonly LhViewMessage[];
+	planTree: PlanTree | null;
+	planJumpTargets: ReadonlyMap<string, string>;
+	onJumpMessage: (messageId: string) => void;
+	onJumpHeading: (heading: SessionHeadingItem) => void;
+	onJumpCard: (cardId: string) => void;
+	outlineButtonRef: RefObject<HTMLButtonElement | null>;
 	coverageTick: number;
 	notesActive: boolean;
 	onToggleNotes: () => void;
 }) {
+	const actions = useOptionalChatActions();
+	const { activeTab } = useRightPanel();
+	const readingsOpen = activeTab === "readings";
+	const readingsTab = getRightPanelTab("readings");
 	return (
 		<TopBar
-			companionReveal={<RightPanelRevealButton target={surfaceTarget} />}
 			drag={!renaming}
 			onMouseDown={(e) => {
 				if (renaming && e.target !== titleInputRef.current) titleInputRef.current?.blur();
@@ -93,7 +124,7 @@ export function ChatHeaderBar({
 						data-plugin-chrome-title
 						aria-label="Session title"
 						title="Rename this session"
-						className="lh-no-drag min-w-[8ch] max-w-[70%] shrink-0 bg-transparent font-title text-3xl tracking-tight caret-current outline-none [field-sizing:content]"
+						className="lh-no-drag min-w-[8ch] max-w-[70%] shrink-0 border-0 border-b border-border bg-transparent font-title text-3xl tracking-tight caret-current outline-none focus-visible:border-ring [field-sizing:content]"
 					/>
 					<div className="min-w-4 flex-1" aria-hidden="true" />
 				</>
@@ -112,63 +143,89 @@ export function ChatHeaderBar({
 					<div className="min-w-4 flex-1" aria-hidden="true" />
 				</>
 			)}
-			<NodeContextBanner chatId={chatId} />
+			{readingsTab && actions?.openRightTab && (
+				<Hint label={readingsOpen ? "Close readings" : "Readings: primers, deep dives, recaps"} side="bottom">
+					<ChipButton
+						data-testid="readings-chip"
+						variant="quiet"
+						size="sm"
+						aria-pressed={readingsOpen}
+						onClick={(e) => {
+							blurAfterPointerClick(e);
+							if (readingsOpen) actions.closeRightPanel?.();
+							else actions.openRightTab?.("readings");
+						}}
+						className="lh-no-drag"
+					>
+						<BookOpenIcon className="size-3.5 text-primary" aria-hidden />
+						Readings
+					</ChipButton>
+				</Hint>
+			)}
 			{hasPlan && (
 				<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">
-					<button
-						type="button"
+					<ChipButton
 						data-testid="plan-chip"
+						variant="quiet"
+						size="sm"
 						aria-expanded={planOpen}
 						onClick={(e) => { blurAfterPointerClick(e); onTogglePlan(); }}
-						className={cn(
-							"lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors",
-							planOpen ? "border-border bg-accent text-foreground" : "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
-						)}
+						className="lh-no-drag"
 					>
-						<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
+						<GitBranchIcon className="size-3.5 text-primary" aria-hidden />
 						Plan
-					</button>
+					</ChipButton>
 				</Hint>
 			)}
-			{shape === "teaching" && (
-				<Hint label="Open session structure" side="bottom">
-					<button
-						ref={structureButtonRef}
-						type="button"
-						data-testid="session-structure-chip"
-						aria-label="Session structure"
-						aria-expanded={structureShown}
-						disabled={!surfaceTarget}
-						onClick={(event) => onOpenStructure(event.currentTarget)}
-						className={cn(
-							"lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors disabled:cursor-default",
-							structureShown ? "border-border bg-accent text-foreground" : "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
-						)}
-					>
-						<ListTreeIcon className="size-3.5 text-primary" aria-hidden />
-						Structure
-					</button>
-				</Hint>
-			)}
+			<SessionOutlineChip
+				messages={messages}
+				planTree={planTree}
+				planJumpTargets={planJumpTargets}
+				onJumpMessage={onJumpMessage}
+				onJumpHeading={onJumpHeading}
+				onJumpCard={onJumpCard}
+				buttonRef={outlineButtonRef}
+			/>
 			<TopBarRecordingSign />
-			{hasRecord && <CoverageRing chatId={chatId} refreshKey={coverageTick} />}
 			<Hint label="Open Notes (⌘⇧N)" side="bottom">
-				<button
-					type="button"
+				<ChipButton
 					data-testid="open-notes-button"
+					variant="quiet"
+					size="sm"
 					aria-label="Open Notes"
-					aria-expanded={notesActive}
+					aria-pressed={notesActive}
 					onClick={(e) => { blurAfterPointerClick(e); onToggleNotes(); }}
-					className={cn(
-						"lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors",
-						notesActive ? "border-border bg-accent text-foreground" : "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
-					)}
+					className="lh-no-drag"
 				>
-					<StickyNoteIcon className="size-3.5 text-primary" aria-hidden />
+					<NotebookPenIcon className="size-3.5 text-primary" aria-hidden />
 					Notes
-				</button>
+				</ChipButton>
 			</Hint>
-			<SessionKindTag kind={kind} />
+			<span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-(--lh-border-subtle)" />
+			{hasRecord && shape !== "practice" && <CoverageRing chatId={chatId} refreshKey={coverageTick} />}
+			{kind === "practice" ? (
+				<span
+					data-testid="phase-chip"
+					data-phase="practice"
+					aria-hidden="true"
+					className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium text-muted-foreground"
+				>
+					<DumbbellIcon className="size-3" />
+					Practice
+				</span>
+			) : shape === "practice" ? (
+				<span
+					data-testid="phase-chip"
+					data-phase="practice"
+					aria-hidden="true"
+					className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium text-muted-foreground"
+				>
+					<DumbbellIcon className="size-3" />
+					Practice
+				</span>
+			) : (
+				<PhaseChip phase={phase ?? "teach"} />
+			)}
 		</TopBar>
 	);
 }

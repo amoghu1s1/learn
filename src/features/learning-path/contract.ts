@@ -100,6 +100,11 @@ export interface LearningPathRecord {
 	readonly updatedAt: string;
 }
 
+export interface LearningPathModuleSummary {
+	readonly idx: number;
+	readonly title: string;
+}
+
 export interface LearningPathNodeRecord {
 	readonly id: string;
 	readonly pathId: string;
@@ -114,6 +119,8 @@ export interface LearningPathNodeRecord {
 	readonly artifactConfig: ArtifactConfig | null;
 	readonly status: NodeStatus;
 	readonly updatedAt: string;
+	/** Unresolved (pending/saved) Mistakes linked to this node; enriched read-only by the store. */
+	readonly unresolvedMistakeCount?: number;
 }
 
 export interface LearningPathChatLink {
@@ -151,6 +158,12 @@ export interface LearningPathListItem extends LearningPathRecord {
 	readonly nodeCount: number;
 	readonly statusCounts: Readonly<Record<NodeStatus, number>>;
 	readonly pendingPivotCount: number;
+	/** Distinct module indexes present in this path (read-only, derived from nodes). */
+	readonly moduleCount?: number;
+	/** Real module titles when present in path metadata/nodes (read-only, derived by the store). */
+	readonly modules?: Array<{ idx: number; title: string }> | LearningPathModuleSummary[];
+	/** Total unresolved Mistakes watchpoints across this path's nodes (read-only). */
+	readonly watchpointCount?: number;
 }
 
 export interface LearningPathDetail extends LearningPathRecord {
@@ -158,6 +171,9 @@ export interface LearningPathDetail extends LearningPathRecord {
 	readonly pivots: LearningPathPivotRecord[];
 	readonly artifacts: LearningPathArtifactRecord[];
 	readonly chatLinks: LearningPathChatLink[];
+	readonly moduleCount?: number;
+	readonly modules?: Array<{ idx: number; title: string }> | LearningPathModuleSummary[];
+	readonly watchpointCount?: number;
 }
 
 export interface ChatLinkContext {
@@ -218,6 +234,9 @@ export interface PathHealthSummary {
 	readonly pathId: string;
 	readonly title: string;
 	readonly totalNodes: number;
+	readonly moduleCount?: number;
+	readonly modules?: Array<{ idx: number; title: string }> | LearningPathModuleSummary[];
+	readonly watchpointCount?: number;
 	readonly statusCounts: Readonly<Record<NodeStatus, number>>;
 	readonly pendingPivotCount: number;
 	readonly practiceRungs: Readonly<Record<string, number>>;
@@ -309,6 +328,13 @@ export const startNodeChatInputSchema = Type.Object({
 	title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
 });
 export type StartNodeChatInput = Static<typeof startNodeChatInputSchema>;
+
+export const linkNodeChatInputSchema = Type.Object({
+	chatId: Type.String({ minLength: 1, maxLength: 128 }),
+	kind: Type.Optional(Type.String({ maxLength: 60 })),
+	title: Type.Optional(Type.String({ maxLength: 300 })),
+});
+export type LinkNodeChatInput = Static<typeof linkNodeChatInputSchema>;
 
 // ─── Tool Input Schemas ─────────────────────────────────────────────────────
 

@@ -145,6 +145,7 @@ export function ReadingsLibraryPage() {
 						type="button"
 						variant="outline"
 						size="sm"
+						className="shrink-0"
 						onClick={() => {
 							setCreateError(null);
 							setCreateOpen(true);
@@ -168,7 +169,7 @@ export function ReadingsLibraryPage() {
 									onChange={(e) => setQuery(e.target.value)}
 									placeholder="Search readings…"
 									aria-label="Search readings"
-									className="h-8 w-full rounded-md border border-border bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+									className="h-8 w-full rounded-md border border-(--lh-border-subtle) bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
 								/>
 							</div>
 						</div>
@@ -207,7 +208,7 @@ export function ReadingsLibraryPage() {
 							Loading readings…
 						</div>
 					) : items.length === 0 ? (
-						<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card/50 px-6 py-12 text-center">
+						<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-(--lh-border-subtle) bg-card px-6 py-12 text-center">
 							<BookOpenIcon className="size-6 text-muted-foreground" />
 							<p className="mt-1 font-ui text-sm font-medium text-foreground">No readings yet</p>
 							<p className="max-w-sm font-ui text-xs text-muted-foreground">
@@ -225,7 +226,7 @@ export function ReadingsLibraryPage() {
 							</Button>
 						</div>
 					) : (
-						<SettingsCard className="border-(--lh-border-subtle) px-0">
+						<SettingsCard className="border-(--lh-border-subtle) px-0 transition-colors hover:border-border">
 							{items.map((item) => {
 								const busy = busyId === item.id;
 								return (
@@ -294,12 +295,12 @@ export function ReadingsLibraryPage() {
 				frame={
 					<div
 						data-testid="generate-reading-dialog"
-						className="w-full max-w-lg overflow-hidden rounded-xl border border-border bg-card p-5 lh-surface-dialog"
+						className="w-full max-w-lg overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card p-5 lh-surface-dialog"
 					/>
 				}
 			>
 				<div className="mb-4 flex items-center justify-between gap-2">
-					<h2 id="generate-reading-title" className="font-serif text-lg font-medium text-foreground">
+					<h2 id="generate-reading-title" className="font-title text-lg font-medium tracking-tight text-foreground">
 						Generate Reading
 					</h2>
 					<Button type="button" variant="ghost" size="icon-xs" aria-label="Close" onClick={() => setCreateOpen(false)}>

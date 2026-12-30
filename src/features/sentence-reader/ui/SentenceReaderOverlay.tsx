@@ -9,19 +9,16 @@
  * typography preferences in `localStorage`.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch } from "@/client/api";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { InlineSvgFigure } from "@/components/artifacts/inline-svg-figure";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import {
-	AlertTriangleIcon,
-	BookOpenIcon,
 	FocusIcon,
 	MessageCircleQuestionIcon,
 	RotateCcwIcon,
-	StickyNoteIcon,
 	TypeIcon,
 	XIcon,
 } from "@/components/icons";
@@ -40,8 +37,6 @@ import {
 	isReaderDyslexiaActive,
 	nextSpotlightMode,
 	parseReaderPrefs,
-	READER_COLUMN_WIDTH_MAX,
-	READER_COLUMN_WIDTH_MIN,
 	READER_DYSLEXIA_PRESET,
 	READER_FONT_FAMILIES,
 	READER_LETTER_SPACING_MAX,
@@ -52,7 +47,6 @@ import {
 	READER_WORD_SPACING_MAX,
 	READER_WORD_SPACING_MIN,
 	splitReaderUnits,
-	SPOTLIGHT_MODES,
 	type ReaderFontFamily,
 	type ReaderPrefs,
 	type ReaderUnit,
@@ -92,9 +86,9 @@ function unrevealedClass(mode: SpotlightMode): string {
 }
 
 function readerFontStyle(prefs: ReaderPrefs): CSSProperties {
+	// No inline width cap here: the stage's prose-width var governs.
 	const style: Record<string, string> = {
 		"--lh-prose-size": `${prefs.fontSize}px`,
-		maxWidth: `${prefs.columnWidth}rem`,
 	};
 	if (prefs.fontFamily && prefs.fontFamily !== "inherit") {
 		style["--font-prose"] = proseFontStack(prefs.fontFamily);
@@ -215,6 +209,16 @@ function ActiveSentenceReader({
 	const units = useMemo(() => splitReaderUnits(request.markdown), [request.markdown]);
 	const total = units.length;
 	const [prefs, setPrefs] = useState<ReaderPrefs>(() => DEFAULT_READER_PREFS);
+	// Twig splits the reveal style (Blur/Hide/Dim) from the spotlight on/off
+	// toggle; the stored pref combines them (`off` = spotlight off), so the
+	// last chosen reveal style is remembered here while spotlight is off.
+	const [revealStyle, setRevealStyle] = useState<Exclude<SpotlightMode, "off">>(() =>
+		DEFAULT_READER_PREFS.spotlightMode === "off" ? "blur" : DEFAULT_READER_PREFS.spotlightMode,
+	);
+	const spotlightOn = prefs.spotlightMode !== "off";
+	const revealValue: Exclude<SpotlightMode, "off"> = spotlightOn
+		? (prefs.spotlightMode as Exclude<SpotlightMode, "off">)
+		: revealStyle;
 	const [activeIndex, setActiveIndex] = useState(0);
 	const [typeMenuOpen, setTypeMenuOpen] = useState(false);
 	const [toast, setToast] = useState<{ message: string; tone: "ok" | "error" } | null>(null);
@@ -236,6 +240,10 @@ function ActiveSentenceReader({
 	useEffect(() => {
 		setPrefs(loadPrefs());
 	}, []);
+
+	useEffect(() => {
+		if (prefs.spotlightMode !== "off") setRevealStyle(prefs.spotlightMode);
+	}, [prefs.spotlightMode]);
 
 	const updatePrefs = useCallback((patch: Partial<ReaderPrefs>) => {
 		setPrefs((prev) => {
@@ -307,6 +315,19 @@ function ActiveSentenceReader({
 		},
 		[total],
 	);
+
+	// Paragraph jumps (Twig's Shift+J/K): land on the next/previous block start.
+	const nextParagraph = useCallback(() => {
+		let j = activeIndex + 1;
+		while (j < total && !units[j]?.startsBlock) j++;
+		if (j < total) goTo(j);
+	}, [activeIndex, total, units, goTo]);
+
+	const prevParagraph = useCallback(() => {
+		let j = activeIndex - 1;
+		while (j > 0 && !units[j]?.startsBlock) j--;
+		goTo(Math.max(j, 0));
+	}, [activeIndex, units, goTo]);
 
 	const focusedUnitText = units[activeIndex]?.markdown.trim() ?? "";
 
@@ -399,6 +420,12 @@ function ActiveSentenceReader({
 			if (key === " " || key === "ArrowDown" || key === "ArrowRight" || (!e.shiftKey && lower === "j")) {
 				e.preventDefault();
 				goTo(activeIndex + 1);
+			} else if (e.shiftKey && lower === "j") {
+				e.preventDefault();
+				nextParagraph();
+			} else if (e.shiftKey && lower === "k") {
+				e.preventDefault();
+				prevParagraph();
 			} else if (key === "ArrowUp" || key === "ArrowLeft" || (!e.shiftKey && lower === "k")) {
 				e.preventDefault();
 				goTo(activeIndex - 1);
@@ -420,7 +447,9 @@ function ActiveSentenceReader({
 				goTo(0);
 			} else if (!e.shiftKey && lower === "s") {
 				e.preventDefault();
-				updatePrefs({ spotlightMode: nextSpotlightMode(prefs.spotlightMode) });
+				const nextMode = nextSpotlightMode(prefs.spotlightMode);
+				updatePrefs({ spotlightMode: nextMode });
+				if (nextMode !== "off") setRevealStyle(nextMode);
 			} else if (!e.shiftKey && lower === "a" && request.chatId) {
 				e.preventDefault();
 				handleAskSideChat();
@@ -469,16 +498,19 @@ function ActiveSentenceReader({
 		>
 			{typeMenuOpen && (
 				<div
+					data-testid="sentence-reader-type-backdrop"
 					aria-hidden
 					className="fixed inset-0 z-10"
+					onPointerDown={(e) => e.stopPropagation()}
+					onMouseDown={(e) => e.stopPropagation()}
 					onClick={(e) => {
 						e.stopPropagation();
 						setTypeMenuOpen(false);
 					}}
 				/>
 			)}
-			<header className="relative z-20 flex flex-wrap items-center gap-2.5 border-b border-border bg-background px-4 py-2 font-ui text-xs text-muted-foreground">
-				<span data-testid="sentence-reader-progress" className="tabular-nums text-foreground">
+			<header className="relative z-20 flex flex-wrap items-center gap-3 border-b border-border bg-background px-4 py-2 text-xs text-muted-foreground">
+				<span data-testid="sentence-reader-progress" className="tabular-nums">
 					{total === 0 ? 0 : activeIndex + 1} / {total}
 				</span>
 				<button
@@ -499,49 +531,58 @@ function ActiveSentenceReader({
 					<span className="max-w-xs truncate font-medium text-foreground">{request.title}</span>
 				)}
 
-				<div className="h-4 w-px bg-border" />
+				<label className="flex items-center gap-1">
+					Reveal
+					<select
+						data-testid="sentence-reader-reveal"
+						aria-label="Reveal"
+						value={revealValue}
+						onChange={(e) => {
+							const next = e.target.value as Exclude<SpotlightMode, "off">;
+							setRevealStyle(next);
+							updatePrefs({ spotlightMode: next });
+						}}
+						className="rounded border border-border bg-background px-1 py-0.5"
+					>
+						{(["blur", "hide", "dim"] as const).map((s) => (
+							<option key={s} value={s}>
+								{SPOTLIGHT_LABEL[s]}
+							</option>
+						))}
+					</select>
+				</label>
+
+				<label className="flex items-center gap-1">
+					Size
+					<input
+						type="range"
+						data-testid="sentence-reader-size"
+						aria-label="Text size"
+						min={FONT_SIZE_MIN}
+						max={FONT_SIZE_MAX}
+						value={prefs.fontSize}
+						onChange={(e) => updatePrefs({ fontSize: Number(e.target.value) })}
+						className="accent-foreground"
+					/>
+					<span className="tabular-nums text-xs text-muted-foreground">{prefs.fontSize}px</span>
+				</label>
 
 				<button
 					type="button"
 					data-testid="sentence-reader-spotlight"
-					title="Cycle spotlight mode (s)"
+					aria-pressed={spotlightOn}
+					title="Focus spotlight (dims earlier sentences)"
 					onClick={(e) => {
 						blurAfterPointerClick(e);
-						updatePrefs({ spotlightMode: nextSpotlightMode(prefs.spotlightMode) });
+						updatePrefs({ spotlightMode: spotlightOn ? "off" : revealValue });
 					}}
-					className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-1 text-foreground transition-colors hover:bg-accent"
+					className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-accent hover:text-foreground ${
+						spotlightOn ? "bg-accent text-foreground" : ""
+					}`}
 				>
 					<FocusIcon className="size-3.5" />
-					Spotlight: {SPOTLIGHT_LABEL[prefs.spotlightMode]}
+					Spotlight {spotlightOn ? "on" : "off"}
 				</button>
-
-				<div className="flex items-center gap-1">
-					<button
-						type="button"
-						aria-label="Decrease text size"
-						disabled={prefs.fontSize <= FONT_SIZE_MIN}
-						onClick={(e) => {
-							blurAfterPointerClick(e);
-							updatePrefs({ fontSize: Math.max(FONT_SIZE_MIN, prefs.fontSize - 2) });
-						}}
-						className="inline-flex size-6 items-center justify-center rounded border border-border text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
-					>
-						-
-					</button>
-					<span className="w-9 text-center tabular-nums text-foreground">{prefs.fontSize}px</span>
-					<button
-						type="button"
-						aria-label="Increase text size"
-						disabled={prefs.fontSize >= FONT_SIZE_MAX}
-						onClick={(e) => {
-							blurAfterPointerClick(e);
-							updatePrefs({ fontSize: Math.min(FONT_SIZE_MAX, prefs.fontSize + 2) });
-						}}
-						className="inline-flex size-6 items-center justify-center rounded border border-border text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
-					>
-						+
-					</button>
-				</div>
 
 				<div className="relative z-20">
 					<button
@@ -549,12 +590,13 @@ function ActiveSentenceReader({
 						data-testid="sentence-reader-type-trigger"
 						aria-expanded={typeMenuOpen}
 						aria-haspopup="dialog"
+						title="Type & dyslexia comfort settings"
 						onClick={(e) => {
 							e.stopPropagation();
 							blurAfterPointerClick(e);
 							setTypeMenuOpen((v) => !v);
 						}}
-						className={`inline-flex items-center gap-1 rounded px-2 py-1 transition-colors hover:bg-accent hover:text-foreground ${
+						className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-accent hover:text-foreground ${
 							typeMenuOpen || hasTypeOverride ? "bg-accent text-foreground" : ""
 						}`}
 					>
@@ -606,27 +648,13 @@ function ActiveSentenceReader({
 								<span className="min-w-0">
 									<span className="block font-medium">Dyslexia-friendly</span>
 									<span className="block text-xs text-muted-foreground">
-										Atkinson · 1.9 line · 0.05em / 0.16em
+										Atkinson · 1.9 line · 0.05em / 0.16em · Spotlight
 									</span>
 								</span>
 								<span className="shrink-0 rounded border border-border px-1.5 py-0.5 font-ui text-xs">
 									{dyslexiaActive ? "On" : "Off"}
 								</span>
 							</button>
-							<label className="flex flex-col gap-1">
-								<span className="text-xs text-muted-foreground">Spotlight mode</span>
-								<select
-									value={prefs.spotlightMode}
-									onChange={(e) => updatePrefs({ spotlightMode: e.target.value as SpotlightMode })}
-									className="h-7 rounded border border-border bg-background px-1.5 text-xs text-foreground"
-								>
-									{SPOTLIGHT_MODES.map((m) => (
-										<option key={m} value={m}>
-											{SPOTLIGHT_LABEL[m]}
-										</option>
-									))}
-								</select>
-							</label>
 							<label className="flex flex-col gap-1">
 								<span className="text-xs text-muted-foreground">Font</span>
 								<select
@@ -642,7 +670,7 @@ function ActiveSentenceReader({
 								</select>
 							</label>
 							<SpacingControl
-								label="Line height"
+								label="Line spacing"
 								testid="sentence-reader-line-height"
 								min={READER_LINE_HEIGHT_MIN}
 								max={READER_LINE_HEIGHT_MAX}
@@ -677,28 +705,9 @@ function ActiveSentenceReader({
 								onChange={(wordSpacing) => updatePrefs({ wordSpacing })}
 								onReset={() => updatePrefs({ wordSpacing: null })}
 							/>
-							<div className="flex flex-col gap-1">
-								<div className="flex items-center justify-between text-xs">
-									<span className="text-muted-foreground">Column width</span>
-									<span className="tabular-nums text-card-foreground">{prefs.columnWidth}rem</span>
-								</div>
-								<input
-									type="range"
-									data-testid="sentence-reader-width"
-									aria-label="Column width"
-									min={READER_COLUMN_WIDTH_MIN}
-									max={READER_COLUMN_WIDTH_MAX}
-									step={2}
-									value={prefs.columnWidth}
-									onChange={(e) => updatePrefs({ columnWidth: Number(e.target.value) })}
-									className="w-full accent-foreground"
-								/>
-							</div>
 						</div>
 					)}
 				</div>
-
-				<div className="h-4 w-px bg-border" />
 
 				{request.chatId && (
 					<button
@@ -709,55 +718,12 @@ function ActiveSentenceReader({
 							handleAskSideChat();
 						}}
 						title="Ask in Side Chat (a)"
-						className="inline-flex items-center gap-1 rounded px-1.5 py-1 hover:bg-accent hover:text-foreground"
+						className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
 					>
 						<MessageCircleQuestionIcon className="size-3.5" />
 						Ask
 					</button>
 				)}
-				<button
-					type="button"
-					data-testid="reader-log-mistake"
-					onClick={(e) => {
-						blurAfterPointerClick(e);
-						handleLogMistake();
-					}}
-					title="Log as Mistake (m)"
-					className="inline-flex items-center gap-1 rounded px-1.5 py-1 hover:bg-accent hover:text-foreground"
-				>
-					<AlertTriangleIcon className="size-3.5" />
-					Mistake
-				</button>
-				{request.chatId && (
-					<button
-						type="button"
-						data-testid="reader-clip-note"
-						onClick={(e) => {
-							blurAfterPointerClick(e);
-							handleClipToNotes();
-						}}
-						title="Clip to Session Notes (n)"
-						className="inline-flex items-center gap-1 rounded px-1.5 py-1 hover:bg-accent hover:text-foreground"
-					>
-						<StickyNoteIcon className="size-3.5" />
-						Note
-					</button>
-				)}
-				<button
-					type="button"
-					data-testid="reader-deep-dive"
-					disabled={deepDiveBusy || !focusedUnitText}
-					onClick={(e) => {
-						blurAfterPointerClick(e);
-						handleDeepDive();
-					}}
-					title="Generate Deep Dive Reading (d)"
-					className="inline-flex items-center gap-1 rounded px-1.5 py-1 hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-				>
-					<BookOpenIcon className="size-3.5" />
-					Deep dive
-				</button>
-
 				{toast && (
 					<span
 						role="status"
@@ -806,7 +772,7 @@ function ActiveSentenceReader({
 			>
 				<div
 					data-spotlight={prefs.spotlightMode}
-					className="mx-auto px-6 py-[28vh]"
+					className="mx-auto max-w-[var(--lh-prose-width,46rem)] px-6 py-[30vh]"
 					style={readerFontStyle(prefs)}
 				>
 					{total === 0 ? (
@@ -817,6 +783,96 @@ function ActiveSentenceReader({
 						groups.map((group) => {
 							const firstUnit = units[group[0]!]!;
 							const groupClass = readerGroupMarginClass(firstUnit);
+							const spotOff = prefs.spotlightMode === "off";
+							type Relation = "before" | "current" | "after";
+							const classFor = (relation: Relation): string =>
+								spotOff
+									? relation === "current"
+										? "rounded bg-accent/60 px-0.5"
+										: ""
+									: relation === "current"
+										? "rounded bg-accent/80 px-1 ring-1 ring-(--lh-accent)/60 text-foreground"
+										: relation === "before"
+											? "opacity-45"
+											: unrevealedClass(prefs.spotlightMode);
+							const joinedMarkdown = (indices: readonly number[]) =>
+								indices.map((i) => units[i]!.markdown).join(firstUnit.inline ? " " : "\n");
+
+							// Inline prose groups render as ONE joined markdown block
+							// (Twig's `groupMarkdown`) so the highlight band stays
+							// continuous — no per-unit spans, no extra gaps. Only the
+							// group containing the current sentence splits into
+							// before/current/after runs, each itself one joined block,
+							// so the current sentence keeps its exact highlight.
+							if (firstUnit.inline && group.length > 1) {
+								const groupMarkdown = joinedMarkdown(group);
+								if (!group.includes(activeIndex)) {
+									const allBefore = activeIndex > group[group.length - 1]!;
+									const relation: Relation = allBefore ? "before" : "after";
+									return (
+										<div key={group[0]} className={groupClass}>
+											<div
+												ref={(el) => {
+													refs.current[group[0]!] = el;
+												}}
+												data-revealed={String(allBefore)}
+												data-unit-kind={firstUnit.kind}
+												onClick={(e) => {
+													if (e.target instanceof HTMLElement && e.target.closest("button, a")) return;
+													e.stopPropagation();
+													goTo(allBefore ? group[group.length - 1]! : group[0]!);
+												}}
+												className={`cursor-pointer transition-[opacity,filter] duration-200 ${classFor(relation)}`}
+											>
+												<MessageResponse mode="static">{groupMarkdown}</MessageResponse>
+											</div>
+										</div>
+									);
+								}
+								const beforeIndices = group.filter((i) => i < activeIndex);
+								const afterIndices = group.filter((i) => i > activeIndex);
+								const runs: { relation: Relation; indices: number[]; target: number }[] = [
+									...(beforeIndices.length > 0
+										? [{ relation: "before" as const, indices: beforeIndices, target: beforeIndices[beforeIndices.length - 1]! }]
+										: []),
+									{ relation: "current" as const, indices: [activeIndex], target: activeIndex },
+									...(afterIndices.length > 0
+										? [{ relation: "after" as const, indices: afterIndices, target: afterIndices[0]! }]
+										: []),
+								];
+								return (
+									<div key={group[0]} className={groupClass}>
+										{runs.map((run, runIndex) => (
+											<Fragment key={run.relation}>
+												{runIndex > 0 ? " " : null}
+												<span
+													ref={
+														run.relation === "current"
+															? (el) => {
+																	refs.current[activeIndex] = el;
+																}
+															: undefined
+													}
+													data-revealed={String(run.relation !== "after")}
+													data-current={run.relation === "current" ? "true" : undefined}
+													data-unit-kind={firstUnit.kind}
+													onClick={(e) => {
+														if (e.target instanceof HTMLElement && e.target.closest("button, a")) return;
+														e.stopPropagation();
+														goTo(run.target);
+													}}
+													className={`cursor-pointer transition-[opacity,filter] duration-200 ${classFor(run.relation)}`}
+												>
+													<MessageResponse mode="static" className="inline [&_p]:inline [&>div]:inline">
+														{joinedMarkdown(run.indices)}
+													</MessageResponse>
+												</span>
+											</Fragment>
+										))}
+									</div>
+								);
+							}
+
 							return (
 								<div key={group[0]} className={groupClass}>
 									{group.map((i) => {
@@ -824,10 +880,9 @@ function ActiveSentenceReader({
 										const isCurrent = i === activeIndex;
 										const isBefore = i < activeIndex;
 										const isUnrevealed = i > activeIndex;
-										const spotOff = prefs.spotlightMode === "off";
 										const stateClass = spotOff
 											? isCurrent
-												? "rounded bg-accent/50 px-1"
+												? "rounded bg-accent/60 px-0.5"
 												: ""
 											: isCurrent
 												? "rounded bg-accent/80 px-1 ring-1 ring-(--lh-accent)/60 text-foreground"
@@ -837,7 +892,6 @@ function ActiveSentenceReader({
 										const cls = [
 											"transition-[opacity,filter] duration-200 cursor-pointer",
 											u.inline ? "inline" : "block",
-											u.inline && i !== group[0] ? "ml-1" : "",
 											stateClass,
 										]
 											.filter(Boolean)
@@ -876,8 +930,8 @@ function ActiveSentenceReader({
 				</div>
 			</div>
 
-			<footer className="border-t border-border bg-background px-4 py-1.5 text-center font-ui text-xs text-muted-foreground">
-				j / Space / ↓ next · k / ↑ back · gg / G jump · s spotlight ({SPOTLIGHT_LABEL[prefs.spotlightMode]}) · {request.chatId ? "a side chat · " : ""}m mistake · {request.chatId ? "n note · " : ""}d deep dive · +/- size · Esc close
+			<footer className="border-t border-border bg-background px-4 py-1.5 text-center text-xs text-muted-foreground">
+				Space / J / ↓ / → next · K / ↑ / ← back · Shift+J/K paragraph · +/- size · s spotlight ({spotlightOn ? "on" : "off"}) · {request.chatId ? "a side chat · " : ""}m mistake · {request.chatId ? "n note · " : ""}d deep dive · gg / G jump · 0 restart · Esc close
 			</footer>
 		</div>
 	);

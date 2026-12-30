@@ -1,5 +1,12 @@
 "use client";
 
+/**
+ * DEPRECATED (outline port): the chat surface no longer mounts this
+ * right-panel tab — the header's Outline popover (components/session-outline.tsx)
+ * replaced it. Kept for its unit tests and the overview model it pins;
+ * delete together with session-overview-* when that cleanup lands.
+ */
+
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useSyncExternalStore, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { CheckIcon, CircleHelpIcon, FilmIcon, MinusIcon, XIcon } from "@/components/icons";
 import { derivedNodeStatus, derivePlanStatuses, type DerivedPlanStatuses, type Phase3, type PlanNodeStatus, type PlanTree } from "@/src/core";

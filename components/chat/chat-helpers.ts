@@ -4,16 +4,53 @@ import { useEffect, useLayoutEffect } from "react";
 import { isProviderKeyRefusal, type ChatInput, type ModelSlotName } from "@/src/core";
 
 /**
- * Width tokens (wave-5 reskin, owner decision): the teaching PROSE spans the
- * full session width with a thin px-6 margin; the composer/question DOCK is
- * deliberately narrower (~46rem centered) per the reference. Same ELEMENT,
- * same place — width polish only.
+ * Width tokens (wave-5 reskin, owner decision): the teaching PROSE and the
+ * composer/question DOCK both cap at the prose width (46rem centered) per
+ * the reference. Same ELEMENT, same place — width polish only.
  */
-export const COLUMN = "lh-transcript-column mx-auto w-full";
-export const DOCK = "lh-chat-dock mx-auto w-full max-w-[var(--lh-prose-width,46rem)] px-4";
+export const COLUMN = "lh-transcript-column mx-auto w-full max-w-[var(--lh-prose-width,46rem)]";
+/** The dock caps at the reference 46rem — deliberately NOT the reading-width
+ *  variable: a wider --lh-prose-width widened the rendered dock far past the
+ *  46rem the minimap math assumed, so the plan marginalia landed on top of
+ *  the question's right-hand options. Adaptive widening past 46rem is applied
+ *  only as the dock's measured inline width (DockOverlay dockW, capped by
+ *  dockContainerMax), never through this class. */
+export const DOCK = "lh-chat-dock mx-auto w-full max-w-[46rem] px-4";
 export const MARGIN_GAP = 16;
 export const MARGIN_MIN_W = 220;
+
+/** Pure fit test for the floating plan minimap, over ACTUAL rendered rects
+ *  (one frame's getBoundingClientRect values, pane-relative or viewport —
+ *  only differences matter): shown only when its measured box clears the
+ *  measured dock's right edge by the gap AND its measured right edge clears
+ *  the pane's right edge by the gap, at a usable minimum width. Overlap is
+ *  impossible whenever this returns false — at any pane width and whatever
+ *  widened the dock (reading width, transcript cap, adaptive layout). */
+export function planMinimapFits(
+	rects: { paneRight: number; dockRight: number; minimapLeft: number; minimapWidth: number },
+	gap = MARGIN_GAP,
+	minWidth = MARGIN_MIN_W,
+): boolean {
+	const { paneRight, dockRight, minimapLeft, minimapWidth } = rects;
+	if (![paneRight, dockRight, minimapLeft, minimapWidth].every(Number.isFinite)) return false;
+	if (minimapWidth < minWidth) return false;
+	return minimapLeft >= dockRight + gap && minimapLeft + minimapWidth <= paneRight - gap;
+}
 export const GRADIENT_H = 96;
+/** Floor for the measured floating-dock reserve before the first report lands. */
+export const MIN_DOCK_RESERVE = 208;
+/** Breathing room kept below the last transcript entry, clear of the dock band. */
+export const TRANSCRIPT_BOTTOM_CLEARANCE = 24;
+
+/**
+ * Bottom spacer that keeps the last message/card clear of the floating
+ * bottom dock (and any prediction banner riding above it): never below the
+ * pre-measurement floor, always the measured reserve plus clearance.
+ */
+export function transcriptBottomSpacer(dockReserve: number): number {
+	const measured = Number.isFinite(dockReserve) && dockReserve > 0 ? dockReserve : 0;
+	return Math.max(measured, MIN_DOCK_RESERVE) + TRANSCRIPT_BOTTOM_CLEARANCE;
+}
 export const COLLAPSE_DIST = 96;
 export const EXPAND_DIST = 16;
 

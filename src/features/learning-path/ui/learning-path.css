@@ -1,5 +1,168 @@
 /* Learning Paths Studio — Twig Design System topology & distribution rules.
- * 100% Learn runtime tokens, zero hardcoded hex, zero fixed-position overlays. */
+ * 100% Learn runtime tokens, zero hardcoded hex, zero fixed-position overlays.
+ * Ported from Twig plugins/learning-path/src/styles.css (src/ui/library-view.ts,
+ * path-studio.ts, topology-map.ts, node-inspector.ts); editorial/studio heading
+ * sizes live in CSS classes below (.lp-editorial-title 25px, .lp-studio-title 20px). */
+
+.lp-editorial-title {
+	margin: 0;
+	font-family: var(--font-title, serif);
+	font-size: 25px;
+	line-height: 1.2;
+	letter-spacing: -0.015em;
+	font-weight: 400;
+	color: var(--lh-ink-strong, var(--foreground));
+}
+
+.lp-studio-title {
+	margin: 0;
+	font-family: var(--font-title, serif);
+	font-size: 20px;
+	line-height: 1.25;
+	font-weight: 400;
+	color: var(--lh-ink-strong, var(--foreground));
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}
+
+.lp-lib-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 12px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--lh-border-subtle, var(--border));
+}
+
+.lp-lib-title-col {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.lp-path-card {
+	display: flex;
+	flex-direction: column;
+	border-radius: 12px;
+	overflow: hidden;
+	border: 1px solid var(--lh-border-subtle, var(--border));
+	background: var(--card);
+	box-shadow: var(--lh-inset-top);
+	color: var(--foreground);
+	transition: border-color 120ms var(--lh-ease-out, ease);
+}
+
+.lp-path-card:hover {
+	border-color: var(--lh-accent, var(--ring));
+}
+
+.lp-path-card-main {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 16px;
+	text-align: left;
+	background: transparent;
+	border: none;
+	color: inherit;
+	cursor: pointer;
+	flex: 1;
+	min-width: 0;
+}
+
+.lp-card-top,
+.lp-card-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.lp-card-title {
+	margin: 0;
+	font-family: var(--font-title, serif);
+	font-size: 16px;
+	line-height: 1.25;
+	color: var(--lh-ink-strong, var(--foreground));
+}
+
+.lp-card-goal {
+	margin: 0;
+	font-size: 12.5px;
+	color: var(--muted-foreground);
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.lp-card-foot {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	padding: 8px 12px;
+	border-top: 1px solid var(--lh-border-subtle, var(--border));
+	background: var(--lh-surface-sunken, var(--muted));
+}
+
+.lp-empty-card {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 28px;
+	border-radius: 12px;
+	border: 1px solid var(--lh-border-subtle, var(--border));
+	background: var(--card);
+	box-shadow: var(--lh-inset-top);
+}
+
+.lp-empty-filter {
+	padding: 16px;
+	border-radius: 8px;
+	border: 1px dashed var(--lh-border-subtle, var(--border));
+	background: var(--lh-surface-sunken, var(--background));
+}
+
+.lp-pill {
+	display: inline-block;
+	vertical-align: middle;
+	padding: 4px 8px;
+	border-radius: 999px;
+	white-space: nowrap;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-family: var(--font-mono, monospace);
+	font-size: 11px;
+	font-weight: 600;
+	border: 1px solid var(--lh-border-subtle, var(--border));
+	background: var(--lh-surface-sunken, var(--muted));
+	color: var(--foreground);
+}
+
+.lp-pill-neutral {
+	color: var(--foreground);
+	background: var(--card);
+}
+
+.lp-pill-subtle {
+	color: var(--muted-foreground);
+}
+
+.lp-pill-warning {
+	color: var(--lh-warning);
+	border-color: color-mix(in oklab, var(--lh-warning) 45%, var(--border));
+}
+
+.lp-pill-error {
+	color: var(--lh-error, var(--destructive));
+	border-color: color-mix(in oklab, var(--lh-error, var(--destructive)) 45%, var(--border));
+}
 
 .lp-dist-strip {
 	display: flex;
@@ -21,6 +184,25 @@
 
 .lp-dist-seg.is-unstarted {
 	background: var(--lh-border-subtle, var(--border));
+}
+
+.lp-studio-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--lh-border-subtle, var(--border));
+}
+
+.lp-studio-header-left,
+.lp-studio-header-right {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
 }
 
 .lp-topology-canvas {
@@ -79,8 +261,8 @@
 }
 
 .lp-module-col {
-	flex: 0 0 260px;
-	min-width: 248px;
+	flex: 1 1 240px;
+	min-width: 232px;
 	max-width: 280px;
 	display: flex;
 	flex-direction: column;
@@ -95,15 +277,28 @@
 	border-bottom: 1px solid var(--lh-border-subtle, var(--border));
 }
 
-.lp-module-nodes {
+.lp-module-idx {
+	color: var(--muted-foreground);
+	font-weight: 700;
+}
+
+.lp-module-title {
+	margin: 0;
+	font-size: 12.5px;
+	font-weight: 700;
+	flex: 1;
+	min-width: 0;
+	color: var(--foreground);
+}
+
+.lp-module-nodes,
+.lp-lanes-stack {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
 }
 
 .lp-lanes-stack {
-	display: flex;
-	flex-direction: column;
 	gap: 16px;
 }
 
@@ -148,8 +343,8 @@
 }
 
 .lp-node-card.is-selected {
-	border-color: var(--lh-accent, var(--ring));
-	box-shadow: 0 0 0 1px color-mix(in oklab, var(--lh-accent, var(--ring)) 40%, transparent);
+	border-color: var(--lh-line-strong, var(--foreground));
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--lh-accent, var(--ring)) 45%, transparent);
 }
 
 .lp-node-card.has-pivot {
@@ -160,7 +355,38 @@
 	opacity: 0.36;
 }
 
+.lp-node-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+}
+
+.lp-node-card-title {
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.lp-node-card-anchor {
+	color: var(--muted-foreground);
+	font-size: 11px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lp-node-card-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding-top: 4px;
+}
+
 .lp-prog-dot {
+	font-family: var(--font-mono, monospace);
+	font-size: 11px;
 	color: var(--muted-foreground);
 }
 
@@ -172,9 +398,64 @@
 	color: var(--lh-success);
 }
 
+.lp-studio-dock {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 16px;
+	border-radius: 12px;
+	width: 420px;
+	max-width: 100%;
+	min-width: 0;
+	border: 1px solid var(--lh-border-subtle, var(--border));
+	background: var(--card);
+	box-shadow: var(--lh-inset-top);
+}
+
+@media (max-width: 1100px) {
+	.lp-studio-dock {
+		width: 100%;
+	}
+}
+
+.lp-dock-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--lh-border-subtle, var(--border));
+}
+
+.lp-dock-content {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+
+.lp-anchor-box,
+.lp-callout {
+	padding: 12px;
+	border-radius: 8px;
+	border: 1px solid var(--lh-border-subtle, var(--border));
+	background: var(--lh-surface-sunken, var(--background));
+}
+
+.lp-pivot-banner {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px;
+	border-radius: 8px;
+	border: 1px solid var(--lh-warning);
+	background: color-mix(in oklab, var(--lh-warning) 10%, var(--card));
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.lp-node-card,
-	.lp-edge {
+	.lp-edge,
+	.lp-path-card {
 		transition: none;
 	}
 }

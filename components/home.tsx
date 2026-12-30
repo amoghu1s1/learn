@@ -14,7 +14,7 @@ import { DictationBar, joinDictation, useDictation } from "@/components/dictatio
 import { useFieldCycle } from "@/components/field-cycle";
 import { useInteractionLayers, useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./input-focus";
-import { SidebarToggle, SidebarToggleSpacer } from "@/components/sidebar";
+import { SidebarToggle } from "@/components/sidebar";
 import { StatsBar } from "@/components/stats-bar";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { Composer } from "@/components/composer";
@@ -128,7 +128,6 @@ export function Home({
 	const panelRef = useRef<HTMLElement>(null);
 	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === "/", viewKey: "/", bodyRef, frameRef, panelRef, panelView: ["home"] });
 	const chromeStyle = useSurfaceChromeStyle(surfaceTarget);
-	const [folderFilterSlot, setFolderFilterSlot] = useState<HTMLElement | null>(null);
 	const [topic, setTopic] = useState("");
 	/* The topic MIRROR ("nothing gets lost" round, 2026-10-01 — same
 	 * mechanics as the chat composer, owner's consistency ruling): a
@@ -313,7 +312,6 @@ export function Home({
 			<main className="absolute inset-0">
 				{rendering ? (
 					<GraphView
-						folderFilterSlot={folderFilterSlot}
 						chainSelectOpen={chainSelectOpen}
 						practiceSelection={pickedIds}
 						onPracticeSelectionChange={setPracticeProps}
@@ -390,11 +388,12 @@ export function Home({
 					    session yet, so the LEFT side renders nothing (wave 7 sweep)
 					    while the RIGHT keeps the strong-slot control (fix wave: the
 					    pills write /api/settings/models). */}
+					<div className="lh-glass mt-2 rounded-xl border pb-2">
 					<StatsBar
 						dictationSlot={<DictationBar dictation={dictation} disabled={busy} />}
 						turns={[] as TurnUsage[]}
 						leadingSlot={kinds.length > 1 ? (
-							<div className="lh-glass flex items-center gap-0.5 rounded-full border p-0.5" data-testid="home-mode-switch">
+							<div className="lh-glass flex items-center gap-0.5 rounded-md border p-0.5" data-testid="home-mode-switch">
 								{kinds.map((kind) => (
 									<button
 										key={kind.id}
@@ -403,7 +402,7 @@ export function Home({
 										aria-pressed={mode === kind.id}
 										onClick={() => setMode(kind.id)}
 										className={
-											"flex min-w-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs uppercase tracking-wider transition-colors " +
+											"flex min-w-0 items-center gap-1 rounded-sm px-2 py-0.5 font-ui text-xs font-medium transition-colors " +
 											(mode === kind.id
 												? "bg-accent text-foreground"
 												: "text-muted-foreground hover:text-foreground")
@@ -416,22 +415,10 @@ export function Home({
 							</div>
 						) : undefined}
 					/>
+					</div>
 				</div>
 			</div>}
 
-			{/* Match the header's geometry and paint order over the composer,
-			    without raising the trigger above native graph overlays. */}
-			{rendering && onGraph && (
-				<div className={TOP_ROW}>
-					<SidebarToggleSpacer />
-					{/* The switcher paints in host chrome. Reserve the same width
-					    here so the graph's filter remains in its own body layer. */}
-					{homeRecords.length > 1 && <div aria-hidden="true" className={`${RECORD_SLOT} invisible`}>
-						<div className={RECORD_TRIGGER}><RecordSwitcherLabel label={record.label} /></div>
-					</div>}
-					<div ref={setFolderFilterSlot} data-testid="graph-folder-filter-slot" className="pointer-events-auto empty:hidden" />
-				</div>
-			)}
 			</div>
 			<SurfaceRegion target={surfaceTarget} />
 			</div>

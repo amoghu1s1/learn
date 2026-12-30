@@ -161,6 +161,7 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 			onKeyDown={event => {
 				if (event.altKey || event.ctrlKey || event.metaKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
 				event.preventDefault(); event.stopPropagation(); resize(geometry.width + (event.key === "ArrowLeft" ? 16 : -16));
-			}} />
+			}}
+			onDoubleClick={() => { if (region.current) resize(22 * rootRem(region.current.ownerDocument)); }} />
 	</aside></>;
 }

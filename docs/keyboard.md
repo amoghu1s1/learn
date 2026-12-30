@@ -25,7 +25,7 @@ in-app cheat sheet. See [Getting started](getting-started.md) for setup.
 | Toggle all your thinking in the session | Mod+T |
 | Toggle all Why explanations and Recall/Explain Answer disclosures in the session | Mod+Y |
 | Toggle all agent thinking in the session | Unbound |
-| Open Session Structure | Unbound |
+| Open Session Outline | Unbound |
 | Find in session / search graph or chains view | Mod+F |
 | Shortcut cheat sheet | ? |
 
@@ -135,11 +135,9 @@ shortcut alone.
 Chrome reserves **Mod+W** for closing the browser tab; use the right-panel tab's
 X or rebind the action to an available chord in **Settings → Keyboard**.
 
-Bind **Open Session Structure** in **Settings → Keyboard** to open the tab and
-focus its first control from a teaching session, including from another right-panel tab.
-If the **Session structure** tab itself is focused, **Arrow Down** enters the outline. In the outline,
-**Up/Down** and **Home/End** move between controls, and **Enter/Space** activate
-the focused control. Tab keeps its existing behavior.
+Bind **Open Session Outline** in **Settings → Keyboard** to open the Outline
+popover (strands, headings, and answered cards) from a teaching or practice
+session; its filter field takes focus. **Escape** closes it.
 
 ## Keyboard layouts
 

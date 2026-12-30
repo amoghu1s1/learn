@@ -7,6 +7,7 @@ import {
 	createArtifactInputSchema,
 	createNodeInputSchema,
 	createPathInputSchema,
+	linkNodeChatInputSchema,
 	resolvePivotInputSchema,
 	startNodeChatInputSchema,
 	updateNodeInputSchema,
@@ -250,6 +251,29 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 				return c.json({ error: "Learning path node not found" }, 404);
 			}
 			return c.json({ commandCenter: cc }, 200);
+		})
+		.post("/:id/nodes/:nodeId/chats", async (c) => {
+			const body = await c.req.json().catch(() => null);
+			if (!body || !Value.Check(linkNodeChatInputSchema, body)) {
+				return c.json({ error: "Invalid link-chat payload" }, 400);
+			}
+			const store = await resolveStore();
+			const node = store.getNode(c.req.param("nodeId"));
+			if (!node || node.pathId !== c.req.param("id")) {
+				return c.json({ error: "Learning path node not found" }, 404);
+			}
+			const link = store.linkChat(body.chatId, node.pathId, node.id);
+			return c.json({ link }, 201);
+		})
+		.delete("/:id/nodes/:nodeId/chats/:chatId", async (c) => {
+			const store = await resolveStore();
+			const node = store.getNode(c.req.param("nodeId"));
+			if (!node || node.pathId !== c.req.param("id")) {
+				return c.json({ error: "Learning path node not found" }, 404);
+			}
+			const deleted = store.unlinkChat(c.req.param("chatId"), c.req.param("id"), c.req.param("nodeId"));
+			if (!deleted) return c.json({ error: "Chat link not found" }, 404);
+			return c.json({ ok: true }, 200);
 		})
 		.post("/:id/nodes/:nodeId/start-chat", async (c) => {
 			const body = await c.req.json().catch(() => null);

@@ -258,7 +258,7 @@ export function MistakesPage() {
 						<CircleXIcon className="size-4 shrink-0 text-primary" />
 						<span className="truncate">Mistakes</span>
 					</span>
-					<div className="flex items-center gap-2">
+					<div className="flex shrink-0 items-center gap-1.5">
 						{selectedIds.size > 0 && (
 							<Button type="button" variant="default" size="sm" onClick={startDrill}>
 								<DumbbellIcon className="size-3.5" />
@@ -281,10 +281,10 @@ export function MistakesPage() {
 							type="button"
 							onClick={() => setSelectedSubject("__all__")}
 							className={cn(
-								"flex w-full items-center justify-between rounded-md px-2 py-1.5 font-prose text-sm transition-colors",
+								"flex w-full items-center justify-between rounded-md px-2 py-1.5 font-ui text-sm transition-colors",
 								selectedSubject === "__all__"
 									? "bg-accent font-medium text-foreground"
-									: "text-muted-foreground hover:bg-accent hover:text-foreground",
+									: "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
 							)}
 						>
 							<span className="truncate">All subjects</span>
@@ -320,14 +320,14 @@ export function MistakesPage() {
 											type="button"
 											onClick={() => setSelectedSubject(subject.name)}
 											className={cn(
-												"flex min-w-0 flex-1 items-center justify-between rounded-md px-2 py-1.5 font-prose text-sm transition-colors",
+												"flex min-w-0 flex-1 items-center justify-between rounded-md px-2 py-1.5 font-ui text-sm transition-colors",
 												selectedSubject === subject.name
 													? "bg-accent font-medium text-foreground"
-													: "text-muted-foreground hover:bg-accent hover:text-foreground",
+													: "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
 											)}
 										>
 											<span className="truncate">{subject.name}</span>
-											<span className="font-mono text-xs text-muted-foreground">{subject.count}</span>
+											<span className="font-mono text-xs text-muted-foreground tabular-nums">{subject.count}</span>
 										</button>
 										<Button
 											type="button"
@@ -368,7 +368,7 @@ export function MistakesPage() {
 										onChange={(e) => setQuery(e.target.value)}
 										placeholder="Search mistakes…"
 										aria-label="Search mistakes"
-										className="h-8 w-full rounded-md border border-border bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+										className="h-8 w-full rounded-md border border-(--lh-border-subtle) bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
 									/>
 								</div>
 
@@ -386,7 +386,7 @@ export function MistakesPage() {
 									aria-label="Filter by subject"
 									value={selectedSubject}
 									onChange={(e) => setSelectedSubject(e.target.value)}
-									className="h-8 rounded-md border border-border bg-background px-2 font-ui text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
+									className="h-8 rounded-md border border-(--lh-border-subtle) bg-background px-2 font-ui text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
 								>
 									<option value="__all__">All subjects</option>
 									{subjects.map((s) => (
@@ -432,7 +432,7 @@ export function MistakesPage() {
 								Loading mistakes…
 							</div>
 						) : items.length === 0 ? (
-							<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card/50 px-6 py-12 text-center">
+							<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-(--lh-border-subtle) bg-card px-6 py-12 text-center">
 								<CircleXIcon className="size-6 text-muted-foreground" />
 								<p className="mt-1 font-ui text-sm font-medium text-foreground">No mistakes yet</p>
 								<p className="max-w-md font-ui text-xs text-muted-foreground">
@@ -452,7 +452,7 @@ export function MistakesPage() {
 									const isEditing = editingId === m.id;
 									const busy = busyId === m.id;
 									return (
-										<article key={m.id} data-mistake-row={m.id} className="px-4 py-3.5">
+										<article key={m.id} data-mistake-row={m.id} className="px-4 py-3.5 transition-colors hover:bg-accent/60">
 											{isEditing ? (
 												<div className="space-y-2.5 font-ui text-xs">
 													<div className="grid gap-2 sm:grid-cols-3">
@@ -552,7 +552,7 @@ export function MistakesPage() {
 																	{statusBadgeLabel(m.status)}
 																</span>
 															</div>
-															<div className="flex items-center gap-1">
+															<div className="flex shrink-0 items-center gap-1.5">
 																{m.status === "pending" && (
 																	<>
 																		<Button type="button" variant="outline" size="xs" disabled={busy} onClick={() => void updateStatus(m.id, "dismissed")}>
