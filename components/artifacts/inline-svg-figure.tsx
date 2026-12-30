@@ -4,21 +4,25 @@
  * THE shared inline-SVG figure:
  * a hand-drawn ```svg figure in themed ink, at natural width, inert inside
  * SvgImage, with hover corner actions (copy source, full-screen, invert,
- * PNG download, and — when explicitly allowed in chat context — escalate
- * to the teacher via `visual` or `demo`).
+ * PNG download, silent in-place Fix, and — when explicitly allowed in chat
+ * context — escalate to an interactive `demo`).
  *
  * Display-only: `prepareSvgFigure` and the invert backing never mutate the
  * stored source; the fallback shows the source untouched when the figure
- * cannot be drawn.
+ * cannot be drawn. Fix is the one exception: it patches the persisted
+ * message server-side (see below) and swaps locally at once.
  *
  * Seams:
  * - `incomplete` (streaming fence): spinner, no source leak mid-stream.
  * - `renderFallback`: the caller's source view (md-blocks injects CodeFence;
  *   others default to a plain <pre>).
- * - `allowEscalation`: Fix (`visual`) / Make interactive (`demo`) buttons
- *   render only when the caller allows them AND ChatActionsContext is present.
- *   Zero automatic background LLM repair spend: both escalate cleanly via a
- *   teacher steer.
+ * - `allowEscalation`: Fix / Make interactive (`demo`) buttons render only
+ *   when the caller allows them AND ChatActionsContext AND
+ *   SvgEscalationContext are present. Fix repairs silently in place via
+ *   POST /api/chats/:id/repair-svg (visualMaker loop; never injects a chat
+ *   message, never blocked by an open question/dock) located by the
+ *   enclosing SidePassage messageId/partId when present. Demo escalates
+ *   cleanly via a teacher steer.
  * - Auto-collapse: when a subsequent `demo` or `visual` tool settles after an
  *   escalation matching this figure's `figureHint`, the original inline SVG
  *   collapses behind a quiet disclosure toggle.
@@ -61,12 +65,14 @@ import {
 	matchSettledEscalation,
 	type SvgEscalationKind,
 } from "@/components/svg-escalation";
+import { useSidePassage } from "@/src/features/side-chats/ui/SidePassageContext";
 
 /** All corner controls share the touch-visible treatment from copy-corner:
  *  partly visible on touch viewports, hover-revealed from `sm` up. */
 const CORNER_BUTTON_TOUCH = CORNER_BUTTON_TOUCH_CLASS;
 
 const ESCALATION_COOLDOWN_MS = 1500;
+const REPAIR_SUCCESS_BADGE_MS = 2000;
 
 function decodeNumericCodePoint(match: string, raw: string, radix: number): string {
 	const cp = Number.parseInt(raw, radix);
@@ -121,7 +127,7 @@ export function InlineSvgFigure({
 	incomplete?: boolean;
 	/** Corner actions master switch (inControl still wins). */
 	showControls?: boolean;
-	/** Fix (`visual`) / Make interactive (`demo`) escalation buttons, gated on ChatActionsContext. */
+	/** Silent Fix / Make interactive (`demo`) buttons, gated on ChatActionsContext + SvgEscalationContext. */
 	allowEscalation?: boolean;
 	/** Source view for the couldn't-draw fallback; defaults to plain <pre>. */
 	renderFallback?: (source: string) => ReactNode;
@@ -132,7 +138,21 @@ export function InlineSvgFigure({
 	const { resolvedMode } = useAppearance();
 	const overlay = useSessionMermaid();
 	const actions = useContext(ChatActionsContext);
+	const passage = useSidePassage();
 	const escalation = useContext(SvgEscalationContext);
+	// Silent in-place repair state: swaps the SVG locally the instant the
+	// backend finishes patching the persisted message, then clears once the
+	// synced prop catches up.
+	const [repairedSource, setRepairedSource] = useState<string | null>(null);
+	const [repairStatus, setRepairStatus] = useState<"idle" | "repairing" | "fixed" | "error">("idle");
+	const [repairError, setRepairError] = useState<string | null>(null);
+	const [repairNeedsSetup, setRepairNeedsSetup] = useState(false);
+	const repairAbortRef = useRef<AbortController | null>(null);
+	const repairTimerRef = useRef<number | undefined>(undefined);
+	useEffect(() => {
+		setRepairedSource(null);
+	}, [source]);
+	const activeSource = repairedSource ?? source;
 	// The svg the browser refused to draw (a new source gets a fresh try).
 	const [refused, setRefused] = useState<string | null>(null);
 	// Display-only invert (local state): rescues figures with hardcoded
@@ -145,33 +165,94 @@ export function InlineSvgFigure({
 	const [expandedAfterUpgrade, setExpandedAfterUpgrade] = useState(false);
 	const cooldownTimerRef = useRef<number | undefined>(undefined);
 	useEffect(() => () => {
+		repairAbortRef.current?.abort();
+		window.clearTimeout(repairTimerRef.current);
 		window.clearTimeout(cooldownTimerRef.current);
 	}, []);
 	// Inside a button or link (a quiz option), the figure is part of that
 	// control: no corner buttons nested in it, a click goes to the control.
 	const [inControl, setInControl] = useState(false);
 	const displayInk = ink === null ? null : inverted ? (resolvedMode === "light" ? FIGURE_LIGHT_INK : FIGURE_STAGE_INK) : ink;
-	const svg = useMemo(() => (incomplete || displayInk === null ? null : prepareSvgFigure(source, displayInk)), [incomplete, displayInk, source]);
+	const svg = useMemo(() => (incomplete || displayInk === null ? null : prepareSvgFigure(activeSource, displayInk)), [incomplete, displayInk, activeSource]);
 	const naturalSize = useMemo(() => (svg ? chartSize(svg) : null), [svg]);
 	useEffect(() => {
 		setInControl(!!holderRef.current?.closest("button, a, [role='button']"));
 	}, [svg !== null]);
-	const hint = useMemo(() => figureHint(source), [source]);
+	const hint = useMemo(() => figureHint(activeSource), [activeSource]);
 
 	const upgradedKind = useMemo(
 		() => matchSettledEscalation(hint, escalation?.settledUpgrades),
 		[hint, escalation?.settledUpgrades],
 	);
 
-	const showEscalation = allowEscalation && !!actions;
+	const showEscalation = allowEscalation && !!actions && escalation !== null;
 	const escalationBlocked = escalation !== null && !escalation.canSendText;
 	const blockedLabel = escalation?.blockedReason ?? "Unavailable right now";
-	const canFix = showEscalation && (escalation === null || escalation.hasVisualTool);
-	const canDemo = showEscalation && (escalation === null || escalation.hasDemoTool);
+	const canDemo = showEscalation && !!escalation?.hasDemoTool;
+	// Silent Fix is server-side patching, not a chat send: it stays enabled
+	// while a question/dock blocks sendText, and needs no visual tool — only
+	// a chat to patch. It waits only for a still-streaming passage.
+	const passageStreaming = passage !== null && !passage.enabled;
+	const fixDisabled = repairStatus === "repairing" || passageStreaming;
+	const fixLabel =
+		repairStatus === "repairing"
+			? "Fixing figure…"
+			: repairStatus === "fixed"
+				? "Figure fixed"
+				: passageStreaming
+					? "Wait for this response to finish first"
+					: "Fix figure in place";
+
+	const triggerSilentFix = () => {
+		if (!actions?.chatId || fixDisabled) return;
+		repairAbortRef.current?.abort();
+		const controller = new AbortController();
+		repairAbortRef.current = controller;
+		window.clearTimeout(repairTimerRef.current);
+		setRepairStatus("repairing");
+		setRepairError(null);
+		setRepairNeedsSetup(false);
+		void fetch(`/api/chats/${encodeURIComponent(actions.chatId)}/repair-svg`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				input: {
+					source: activeSource,
+					...(passage?.messageId ? { messageId: passage.messageId } : {}),
+					...(passage?.partId ? { partId: passage.partId } : {}),
+				},
+			}),
+			signal: controller.signal,
+		})
+			.then(async (res) => {
+				const data = (await res.json().catch(() => null)) as
+					| { ok?: boolean; svg?: string; error?: string; code?: string }
+					| null;
+				if (controller.signal.aborted) return;
+				if (!res.ok || !data?.ok || typeof data.svg !== "string" || !data.svg.trim()) {
+					const needsSetup = data?.code === "models_not_configured" || data?.code === "provider_key_missing";
+					setRepairNeedsSetup(needsSetup);
+					setRepairError(data?.error || `Could not fix figure (HTTP ${res.status}).`);
+					setRepairStatus("error");
+					return;
+				}
+				setRefused(null);
+				setRepairedSource(data.svg);
+				setRepairStatus("fixed");
+				repairTimerRef.current = window.setTimeout(() => {
+					setRepairStatus((curr) => (curr === "fixed" ? "idle" : curr));
+				}, REPAIR_SUCCESS_BADGE_MS);
+			})
+			.catch((err) => {
+				if (controller.signal.aborted) return;
+				setRepairError(err instanceof Error ? err.message : "Could not fix figure.");
+				setRepairStatus("error");
+			});
+	};
 
 	const triggerEscalation = (kind: SvgEscalationKind) => {
 		if (!actions || escalationBlocked || sentKind !== null) return;
-		const prompt = buildSvgEscalationPrompt(kind, hint, source);
+		const prompt = buildSvgEscalationPrompt(kind, hint, activeSource);
 		if (escalation?.onEscalate) {
 			escalation.onEscalate(kind, prompt, hint);
 		} else if (actions.steer) {
@@ -192,36 +273,46 @@ export function InlineSvgFigure({
 				<div data-testid="md-svg-source" className={className}>
 					<div className="mb-1 flex items-center justify-between gap-2">
 						<p className="text-xs text-muted-foreground">This figure couldn&apos;t be drawn. Its source:</p>
-						{canFix && (
+						{showEscalation && (
 							<button
 								type="button"
 								data-testid="md-svg-fix"
-								aria-label="Fix with precise visual"
-								disabled={escalationBlocked || sentKind !== null}
+								aria-label={fixLabel}
+								disabled={fixDisabled}
 								onClick={(e) => {
 									blurAfterPointerClick(e);
-									triggerEscalation("visual");
+									triggerSilentFix();
 								}}
-								className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-0.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+								className="inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2 py-0.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
 							>
-								{sentKind === "visual" ? (
+								{repairStatus === "repairing" ? (
 									<>
-										<CheckIcon className="size-3" />
-										<span>Requested</span>
+										<BrailleSpinner label="Fixing figure" />
+										<span>Fixing…</span>
 									</>
 								) : (
 									<>
 										<WrenchIcon className="size-3" />
-										<span>Fix</span>
+										<span>Fix figure</span>
 									</>
 								)}
 							</button>
 						)}
 					</div>
+					{repairError && (
+						<div data-testid="md-svg-repair-error" role="alert" className="mb-2 flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 font-ui text-xs text-foreground">
+							<span className="min-w-0 flex-1">{repairError}</span>
+							{repairNeedsSetup && actions && (
+								<button type="button" onClick={actions.openSetup} className="shrink-0 font-medium underline underline-offset-2">
+									Configure models
+								</button>
+							)}
+						</div>
+					)}
 					{renderFallback ? (
-						renderFallback(source)
+						renderFallback(activeSource)
 					) : (
-						<pre className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs">{source}</pre>
+						<pre className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs">{activeSource}</pre>
 					)}
 				</div>
 			);
@@ -235,7 +326,10 @@ export function InlineSvgFigure({
 				>
 					<div
 						ref={holderRef}
-						className="flex w-full justify-center transition-opacity duration-200"
+						className={cn(
+							"flex w-full justify-center transition-opacity duration-200",
+							repairStatus === "repairing" && "opacity-45",
+						)}
 					>
 						{svg ? (
 							<SvgImage svg={svg} className="block h-auto w-full" onError={() => setRefused(svg)} />
@@ -245,10 +339,23 @@ export function InlineSvgFigure({
 							</div>
 						)}
 					</div>
+					{repairStatus === "repairing" && (
+						<div
+							data-testid="md-svg-repairing"
+							role="status"
+							aria-live="polite"
+							className="pointer-events-none absolute inset-0 flex items-center justify-center"
+						>
+							<span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/90 px-3 py-1 font-ui text-xs font-medium text-foreground shadow-sm backdrop-blur-sm">
+								<BrailleSpinner label="Fixing figure" />
+								<span>Fixing figure…</span>
+							</span>
+						</div>
+					)}
 				</div>
 				{svg && showControls && !inControl && (
 					<div data-testid="md-svg-actions" className="mt-1.5 flex items-center justify-end gap-0.5">
-						<CopyCorner getText={() => source} label="Copy figure source" touchVisible />
+						<CopyCorner getText={() => activeSource} label="Copy figure source" touchVisible />
 						{overlay && (
 							<Hint label="Open full-screen" side="bottom">
 								<button
@@ -260,7 +367,7 @@ export function InlineSvgFigure({
 										blurAfterPointerClick(e);
 										// The full-screen stage is white: dark ink there; the
 										// invert state rides along like the visual card's.
-										const staged = prepareSvgFigure(source, FIGURE_STAGE_INK);
+										const staged = prepareSvgFigure(activeSource, FIGURE_STAGE_INK);
 										if (staged) overlay.openFigure(staged, inverted);
 									}}
 								>
@@ -294,7 +401,7 @@ export function InlineSvgFigure({
 									// Export on the white stage ink so the PNG reads the same
 									// in every theme; svgImageSource applies the same
 									// display-only repairs SvgImage uses (xmlns/bare &).
-									const staged = prepareSvgFigure(source, FIGURE_STAGE_INK);
+									const staged = prepareSvgFigure(activeSource, FIGURE_STAGE_INK);
 									if (!staged) return;
 									void svgToPng(svgImageSource(staged), 2, figureExportSize(naturalSize))
 										.then((blob) => downloadFile("figure.png", blob, "image/png"))
@@ -306,20 +413,22 @@ export function InlineSvgFigure({
 								<DownloadIcon className="size-3.5" />
 							</button>
 						</Hint>
-						{canFix && (
-							<Hint label={escalationBlocked ? blockedLabel : sentKind === "visual" ? "Requested visual" : "Fix with precise visual"} side="bottom">
+						{showEscalation && (
+							<Hint label={fixLabel} side="bottom">
 								<button
 									type="button"
-									aria-label="Fix with precise visual"
+									aria-label={fixLabel}
 									data-testid="md-svg-fix"
-									disabled={escalationBlocked || sentKind !== null}
+									disabled={fixDisabled}
 									className={cn(CORNER_BUTTON_TOUCH, "disabled:cursor-not-allowed disabled:opacity-40")}
 									onClick={(e) => {
 										blurAfterPointerClick(e);
-										triggerEscalation("visual");
+										triggerSilentFix();
 									}}
 								>
-									{sentKind === "visual" ? (
+									{repairStatus === "repairing" ? (
+										<BrailleSpinner label="Fixing figure" className="text-foreground" />
+									) : repairStatus === "fixed" ? (
 										<CheckIcon className="size-3.5" />
 									) : (
 										<WrenchIcon className="size-3.5" />
@@ -350,6 +459,34 @@ export function InlineSvgFigure({
 						)}
 					</div>
 				)}
+			{repairError && (
+				<div
+					data-testid="md-svg-repair-error"
+					role="alert"
+					className="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 font-ui text-xs text-foreground"
+				>
+					<span className="min-w-0 flex-1">{repairError}</span>
+					<div className="flex shrink-0 items-center gap-2">
+						{repairNeedsSetup && actions && (
+							<button type="button" onClick={actions.openSetup} className="font-medium underline underline-offset-2">
+								Configure models
+							</button>
+						)}
+						<button
+							type="button"
+							aria-label="Dismiss figure repair error"
+							onClick={() => {
+								setRepairError(null);
+								setRepairNeedsSetup(false);
+								setRepairStatus("idle");
+							}}
+							className="text-muted-foreground hover:text-foreground"
+						>
+							Dismiss
+						</button>
+					</div>
+				</div>
+			)}
 			</div>
 		);
 	};

@@ -17,7 +17,6 @@
  */
 
 import {
-	createContext,
 	memo,
 	useContext,
 	useEffect,
@@ -25,7 +24,6 @@ import {
 	useRef,
 	useState,
 	type KeyboardEvent as ReactKeyboardEvent,
-	type ReactNode,
 } from "react";
 import { Block, type BlockProps } from "streamdown";
 import {
@@ -50,6 +48,9 @@ import { SvgEscalationContext } from "@/components/svg-escalation";
 import { Button } from "@/components/ui/button";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { cn } from "@/lib/utils";
+import { SidePassageContext, type SidePassageValue } from "./SidePassageContext.tsx";
+
+export { SidePassage, useSidePassage } from "./SidePassageContext.tsx";
 import { requestOpenLogMistake } from "../../mistakes/ui/mistake-events.ts";
 import { appendToSessionNotes } from "../../session-notes/ui/documents.ts";
 import type { SideChatAnchor, SideChatMessage, SideChatTier } from "../contract.ts";
@@ -62,41 +63,9 @@ import {
 } from "./SideChatStore.tsx";
 
 // ─── the passage seam ────────────────────────────────────────────────────────
-
-interface SidePassageValue {
-	messageId: string;
-	partId: string;
-	/** False while the passage is still streaming (not yet in the record). */
-	enabled: boolean;
-}
-
-const SidePassageContext = createContext<SidePassageValue | null>(null);
-
-/** Read the enclosing persisted teacher prose passage (messageId/partId), or null. */
-export function useSidePassage(): SidePassageValue | null {
-	return useContext(SidePassageContext);
-}
-
-/**
- * Marks one teacher prose part for its blocks (`ChatTranscript` wraps the part's
- * `MessageResponse` in this and passes `BlockComponent={SideAskBlock}`).
- */
-export function SidePassage({
-	messageId,
-	partId,
-	enabled,
-	children,
-}: SidePassageValue & { children: ReactNode }) {
-	const value = useMemo(
-		() => ({ messageId, partId, enabled }),
-		[messageId, partId, enabled],
-	);
-	return (
-		<SidePassageContext.Provider value={value}>
-			{children}
-		</SidePassageContext.Provider>
-	);
-}
+// SidePassageContext / useSidePassage / SidePassage live in
+// ./SidePassageContext.tsx (re-exported above) so the inline-SVG figure can
+// read the passage without importing this module (import cycle).
 
 /**
  * One markdown block of teacher prose: the block itself, the hover pill

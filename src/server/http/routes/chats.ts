@@ -23,6 +23,7 @@ import * as chatArtifactUiRoute from "../../routes/chats/[id]/artifact-ui/route.
 import * as chatDismissRoute from "../../routes/chats/[id]/dismiss/route.ts";
 import * as chatImageRoute from "../../routes/chats/[id]/images/[snapshotId]/route.ts";
 import * as chatMarkdownRoute from "../../routes/chats/[id]/markdown/route.ts";
+import * as chatRepairSvgRoute from "../../routes/chats/[id]/repair-svg/route.ts";
 import * as chatByIdRoute from "../../routes/chats/[id]/route.ts";
 import * as chatSettingsRoute from "../../routes/chats/[id]/settings/route.ts";
 import * as chatSteerRoute from "../../routes/chats/[id]/steer/route.ts";
@@ -125,6 +126,9 @@ chatsRoutes.patch("/api/chats/:id/practice", async (c) => {
 	stores.chatStore.savePracticeMeta?.(id, next);
 	return c.json({ practiceMeta: next });
 });
+chatsRoutes.post("/api/chats/:id/repair-svg", (c) =>
+	chatRepairSvgRoute.POST(c.req.raw, { params: Promise.resolve({ id: c.req.param("id") }) }),
+);
 chatsRoutes.post("/api/chats/:id/steer", (c) =>
 	chatSteerRoute.POST(c.req.raw, { params: Promise.resolve({ id: c.req.param("id") }) }),
 );
