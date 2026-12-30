@@ -45,8 +45,13 @@ export function QuestionDisclosure({ label, text }: { label: "Why" | "Answer"; t
 				<TranscriptChevron />
 			</button>
 			{open && (
-				<div className="mt-1.5 rounded-lg bg-muted py-2 text-sm text-foreground/50">
-					<span className="font-medium text-muted-foreground">{`${label}: `}</span>
+				// Twig's panel (border, px-3, muted/60). The --lh-prose-*/--font-prose
+				// pins keep the markdown at this box's text-sm UI scale: unpinned, .lh-prose's
+				// reading tokens (session prose size/leading/spacing, possibly a mono reading
+				// font) dwarfed the label and read as monospace, and the label's trailing
+				// space at that mismatched size glued "Why:" to the first word (mr-1 gap now).
+				<div className="mt-1.5 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-foreground/80 [--font-prose:var(--font-ui)] [--lh-prose-size:var(--text-sm)] [--lh-prose-leading:1.4] [--lh-prose-letter-spacing:normal] [--lh-prose-word-spacing:normal]">
+					<span className="mr-1 font-medium text-muted-foreground">{`${label}:`}</span>
 					{/* Keep the first paragraph next to its label; later paragraphs remain separate. */}
 					<ToolContentResponse className="inline [&>p:first-child]:inline [&>p:first-child]:m-0">{text}</ToolContentResponse>
 				</div>
