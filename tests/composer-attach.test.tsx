@@ -199,6 +199,7 @@ describe("composer attach button", () => {
 		assert.ok(input, "inline folder input appears");
 		assert.equal(input.getAttribute("placeholder"), "/path/to/folder or ~/folder");
 		assert.match(f.doc.querySelector('[data-testid="attachment-popup"]')!.textContent ?? "", /Settings → File access/);
+		assert.match(f.doc.querySelector('[data-testid="attachment-popup"]')!.textContent ?? "", /No folder picker available/);
 		input.value = "~/projects/lh";
 		await f.clickMenu("attachment-folder-insert");
 		assert.ok(f.value.includes(quoteFilePath("~/projects/lh/")), f.value);

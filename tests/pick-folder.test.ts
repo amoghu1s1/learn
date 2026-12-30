@@ -37,11 +37,14 @@ function linuxDeps(dir: string, extra: NodeJS.ProcessEnv = {}): NonNullable<Para
 }
 
 describe("pickerCandidates", () => {
-	it("orders Linux pickers zenity, kdialog, yad with the expanded home for kdialog", () => {
+	it("orders Linux pickers zenity, kdialog, yad, then the python3 Gtk fallback, with the expanded home for kdialog", () => {
 		const candidates = pickerCandidates("linux", "/home/tester");
-		assert.deepEqual(candidates.map((c) => c.file), ["zenity", "kdialog", "yad"]);
+		assert.deepEqual(candidates.map((c) => c.file), ["zenity", "kdialog", "yad", "python3"]);
 		assert.deepEqual(candidates[0]!.args, ["--file-selection", "--directory", "--title=Reference folder"]);
 		assert.deepEqual(candidates[1]!.args, ["--getexistingdirectory", "/home/tester"]);
+		assert.equal(candidates[3]!.args[0], "-c");
+		assert.match(candidates[3]!.args[1]!, /FileChooserNative/);
+		assert.match(candidates[3]!.args[1]!, /SELECT_FOLDER/);
 	});
 
 	it("uses osascript with the Reference folder prompt on macOS and nothing elsewhere", () => {
@@ -85,6 +88,16 @@ describe("pickFolder", () => {
 	it("falls through a missing zenity to kdialog", async () => {
 		const dir = await fakeBinDir({ kdialog: "printf '%s\\n' '/srv/kdialog-pick'" });
 		assert.deepEqual(await pickFolder(linuxDeps(dir)), { ok: true, path: "/srv/kdialog-pick/" });
+	});
+
+	it("falls through missing zenity/kdialog/yad to the python3 Gtk picker", async () => {
+		const dir = await fakeBinDir({ python3: "printf '%s\\n' '/srv/gtk-pick'" });
+		assert.deepEqual(await pickFolder(linuxDeps(dir)), { ok: true, path: "/srv/gtk-pick/" });
+	});
+
+	it("reports unavailable when the Gtk picker reports its toolkit unavailable", async () => {
+		const dir = await fakeBinDir({ python3: "echo 'lh-picker-unavailable: Gtk3 unavailable' >&2; exit 3" });
+		assert.deepEqual(await pickFolder(linuxDeps(dir)), { ok: false, unavailable: true });
 	});
 
 	it("treats zenity cancel (non-zero, empty output) as cancelled without trying later pickers", async () => {

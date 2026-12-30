@@ -70,6 +70,7 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 	const [folderMode, setFolderMode] = useState<"menu" | "type">("menu");
 	const [folderPath, setFolderPath] = useState("");
 	const [folderError, setFolderError] = useState("");
+	const [folderNotice, setFolderNotice] = useState("");
 	const [pickingFolder, setPickingFolder] = useState(false);
 	const [uploading, setUploading] = useState(false);
 	const [placement, setPlacement] = useState<ReturnType<typeof attachmentPopupPlacement> | null>(null);
@@ -78,6 +79,7 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 		setMenuOpen(false);
 		setNotice("");
 		setFolderError("");
+		setFolderNotice("");
 	};
 	const insertFolderPath = (raw: string) => {
 		const trimmed = raw.trim();
@@ -120,8 +122,10 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 				return;
 			}
 			setFolderMode("type");
+			setFolderNotice("No folder picker available on this system — type the folder path instead.");
 		} catch {
 			setFolderMode("type");
+			setFolderNotice("No folder picker available on this system — type the folder path instead.");
 		} finally {
 			setPickingFolder(false);
 		}
@@ -216,6 +220,7 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 						setNotice("");
 						setFolderMode("menu");
 						setFolderError("");
+						setFolderNotice("");
 						setMenuOpen(true);
 					}}
 					className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-40"
@@ -273,6 +278,7 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 					</div>
 				) : (
 					<div>
+						{folderNotice && <p className="mb-1.5 text-muted-foreground">{folderNotice}</p>}
 						<label htmlFor="attachment-folder-path" className="mb-1.5 block text-foreground">Folder path</label>
 						<div className="flex items-center gap-1.5">
 							<input

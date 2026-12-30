@@ -48,6 +48,31 @@ export interface PickFolderDeps {
 const DISPLAY_FAILURE = /cannot open display|failed to (?:open|start)[^\n]*display|can(?:not|'t) open display|no protocol specified|unable to (?:open|initialise|initialize)[^\n]*display/i;
 const GUI_ENV_KEYS = ["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] as const;
 
+/** Last-resort Linux picker for systems with python3+Gtk but none of
+ *  zenity/kdialog/yad: a Gtk3 folder chooser printing the chosen path.
+ *  Gtk import/display failures print `lh-picker-unavailable` to stderr so
+ *  pickFolder falls through to { unavailable: true } (typed-path fallback)
+ *  instead of mistaking the failure for a user cancel. */
+export const GTK_PICKER_SCRIPT = [
+	"import sys",
+	"try:",
+	"    import gi",
+	"    gi.require_version('Gtk', '3.0')",
+	"    from gi.repository import Gtk",
+	"except Exception:",
+	"    print('lh-picker-unavailable: Gtk3 unavailable', file=sys.stderr)",
+	"    sys.exit(3)",
+	"dialog = Gtk.FileChooserNative.new('Reference folder', None, Gtk.FileChooserAction.SELECT_FOLDER, '_Select', None)",
+	"if dialog.run() == Gtk.ResponseType.ACCEPT:",
+	"    selected = dialog.get_filename()",
+	"    if selected:",
+	"        print(selected)",
+	"        sys.exit(0)",
+	"sys.exit(1)",
+].join("\n");
+
+const PICKER_UNAVAILABLE = /lh-picker-unavailable/;
+
 /** Ordered native pickers per platform. kdialog gets the expanded home
  *  dir: execFile never expands "~". */
 export function pickerCandidates(platform: string, homeDir: string = os.homedir()): PickerCandidate[] {
@@ -59,6 +84,7 @@ export function pickerCandidates(platform: string, homeDir: string = os.homedir(
 			{ file: "zenity", args: ["--file-selection", "--directory", "--title=Reference folder"] },
 			{ file: "kdialog", args: ["--getexistingdirectory", homeDir] },
 			{ file: "yad", args: ["--file", "--directory"] },
+			{ file: "python3", args: ["-c", GTK_PICKER_SCRIPT] },
 		];
 	}
 	return [];
@@ -173,6 +199,7 @@ export async function pickFolder(deps: PickFolderDeps = {}): Promise<PickFolderR
 		if (picked) return { ok: true, path: picked };
 		if (outcome.stdout.trim()) continue; // Unusable output: try the next picker.
 		if (outcome.errorCode === "ENOENT") continue;
+		if (PICKER_UNAVAILABLE.test(outcome.stderr)) continue; // Picker binary ran but its toolkit/display is unusable: try next, else unavailable.
 		if (outcome.code === 0) return { ok: false, cancelled: true };
 		if (DISPLAY_FAILURE.test(outcome.stderr)) continue; // Picker ran, but no display: try next, else unavailable.
 		return { ok: false, cancelled: true }; // Non-zero + empty output is every picker's cancel convention.
