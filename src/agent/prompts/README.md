@@ -1,53 +1,29 @@
-# Prompt composition
+# LearnHarness Rewritten Prompts (Human-Readable Prose Edition)
 
-The runtime composes prompts for **prober**, **teacher** and **practice** agents. The source of truth is [`listSourceSegments` / `effectivePromptSegments`](../prompt-segments.ts); [`composeInstructions`](../teacher-agent.ts) selects effective text, trims each segment, drops empty segments and joins them with `\n\n---\n\n`. Non-fragment documentation such as this README never enters the prompt.
+Rewritten versions of all 23 modular prompt segments from [`amosblomqvist/learnharness`](https://github.com/amosblomqvist/learnharness) (`src/agent/prompts/`), grounded in:
 
-## Composition order
+1. **LearnHarness's canonical teaching theory** (`docs/teaching-methodology.md`): two knowledge states, unconditional truths first (Principle i), motivated discovery (Principle ii), minimal-tree planning, one reasoning step at a time with individual checks, and retrieval-focused practice sessions.
+2. **Clark, Martin, and Mahowald (2026)**, *Why is AI-generated language so hard to understand?* (arXiv:2610.29162v1), countering RLVR-driven information-density compression ("Claudish") in multi-turn sessions.
 
-| Agent | Segments, in order |
-|---|---|
-| Prober | [`system-prompt.md`](../system-prompt.md) → sorted `prober/` fragments → sorted `shared/` fragments |
-| Teacher | `system-prompt.md` → sorted `teacher/` fragments → sorted `shared/` fragments |
-| Practice | sorted `practice/` fragments → the curated shared appendix below; **no teaching base** |
-| Side questions | [`side-chat/00-base.md`](side-chat/00-base.md) → shared `10-voice.md`, `15-accuracy.md`, `40-formatting.md` → final side-only [`90-style.md`](side-chat/90-style.md); composed by [`src/agent/side-chat.ts`](../side-chat.ts), not by the segment loader |
+## Why the Original Prompts Produced Dense, Compressed Tutor Output
 
-Directory discovery accepts only filenames matching `^\d+-[\w.-]+\.md$` and sorts them lexicographically by filename. Keep numeric prefixes consistently padded when order matters. The teaching base supplies the agent's purpose/philosophy; voice, accuracy, mental-model, question, confidence, file and formatting guidance are separate shared fragments. The teacher's method and planning/teaching doctrine live in its own directory; probing doctrine lives in `prober/`.
+Reading the original repository revealed two compounding causes:
 
-The side-question base is not an editable segment (it is not listed in Settings); its shared appendix honors enabled overrides by the same keys the other agents use.
+1. **Explicitly dry, compressed voice instructions.** The original `shared/10-voice.md` instructed a *"Dry register"* where *"Everything in this section deletes a default. Nothing replaces it"* and *"Warmth, where there is any, is craftsmanship."* Frontier models interpret this alongside RLVR length pressure as a license for terse, choppy shorthand.
+2. **Prompt-mirroring.** The prompt files themselves used heavy em-dash interruptions separating subjects from verbs, dropped optional *"that"* signposts, inanimate subjects paired with animate verbs (*"the check fires"*, *"A wrong root corrupts everything hung off it"*, *"A claim is not a progress signal"*), stacked noun chains (*"wrong-method-suggesting surfaces"*), and Claudish idioms (*"load-bearing ideas"*, *"load-bearing moves"*). Over long multi-turn teaching sessions, models mirror and amplify the prompt's own compression style.
 
-Practice has its own base and doctrine. Its shared appendix is explicitly allowlisted in the loader: `10-voice.md`, `15-accuracy.md`, `16-mental-model.md`, `17-learning-evidence.md`, `18-saved-session-evidence.md`, `35-side-conversations.md` and `40-formatting.md`, in sorted order. Other shared fragments do **not** automatically enter practice. Adding a new shared fragment includes it in prober/teacher discovery, but not practice unless the allowlist changes.
+## What Changed (and What Stayed Strictly Intact)
 
-`17-learning-evidence.md` distinguishes graph coverage from current reasoning for all three main agents. `18-saved-session-evidence.md`, including any override at that key, enters their prompts only when the shared `query_sessions` and `grep_sessions` tool gate is open. Neither fragment enters side-chat or worker prompts.
+### Improved
+- **Warm, grounded mentor register (`shared/10-voice.md`):** Keeps LearnHarness's strict anti-sycophancy, zero fake praise, and plain-spoken honesty about wrong answers, while replacing the chilly "dry register" with warm, patient, conversational mentoring.
+- **Explicit anti-compression prose rules (`shared/10-voice.md`, reinforced in `teacher/20-teaching.md` and `side-chat/90-style.md`):** Instructs the model to keep optional *"that"*/*which* signposts, keep subjects close to verbs, use literal verbs for inanimate subjects, break up 3+ stacked noun compounds, unpack ad-hoc denominal verbs, and avoid compressed jargon.
+- **De-compressed prompt prose across all 23 segments:** Every segment was rewritten for smooth, natural Uniform Information Density and consistent gender-neutral phrasing (*"the learner"* / *"they"* instead of mixing *"he/him"* and *"they"*).
 
-## Overrides and defaults
+### Preserved 100% Verbatim
+- Every tool name, parameter, and contract (`quiz`, `explain`, `ask_user_question`, `probe_done`, `plan_init`, `nodeId`, `type: "predict" | "check"`, `research`, `pdf`, `demo`, `visual`, `show_image`, `find`, `ls`, `grep`, `read`, `list_sessions`, `list_propositions`, `grep_sessions`, `query_sessions`, `problem`, `conclude`, `statement`, `modelSolution`, `target`, `dontKnow: true`, `thinking`, `thinkingWhileReading`, `confidence`, `<lesson>`, `> [!IMPORTANT]`, LaTeX and JSON escaping rules).
+- Every pedagogical invariant from `docs/teaching-methodology.md` and `practice/10-doctrine.md` (Principles i & ii, minimal tree, one step + one check, UI collapse rules, inactivity constraint, Recall/Discrimination/Composition modes, R0–R5 hint ladder, pause law after `conclude`, interleaving, and fresh-surface retests).
 
-Source files are the default instructions. User override files mirror segment keys under [`PROMPTS_OVERRIDE_DIR`](../../../config.ts), normally `data/prompts/` (relocated by `LH_DATA_DIR`):
+## How to Use These in LearnHarness
 
-```text
-system-prompt.md
-prober/<fragment>.md
-teacher/<fragment>.md
-practice/<fragment>.md
-shared/<fragment>.md
-```
-
-An override is effective only when **both** its `settings.json` → `agent.prompts[segmentPath]` switch is `true` **and** its file can be read. Absent/off switches and missing/unreadable files use source text. File presence alone does not enable anything. An enabled empty override contributes no text after trimming; it does not fall back to source.
-
-The normal turn handler passes the resolved switch map, so composition reads source/override text fresh for each newly constructed agent. Bare agents that omit `promptSwitches` and have no session memory tools use the source-only compositions cached at module initialization. Editing a file does not rewrite an already-running agent's instructions. There are no factory-enabled overrides.
-
-The available segment list always comes from current source discovery. An override for a removed source segment stops composing but is not automatically deleted from disk. Shared segments use the same key across all agents that include them. Path grammar is defined in [`src/core/prompt-segments.ts`](../../core/prompt-segments.ts); override CRUD lives in [`src/store/prompt-overrides.ts`](../../store/prompt-overrides.ts), exposed by the settings prompt routes/UI. The agent-side reader is separate so agents do not import store adapters.
-
-## Phases and tool contracts
-
-- Teaching sessions start with the prober. A successful `probe_done` call **and matching result** select the teacher on later turns; a bare/refused call does not. The teacher plans and teaches with its own tool registry. The displayed plan → teach boundary is the first tagged `quiz`/`explain` call, not simply `plan_init`.
-- Practice sessions use the practice prompt from turn one. `problem` commits a solution before posing; `conclude` reveals it. The doctrine requires a pause after conclusion until the learner explicitly moves on. This is a conversational agent, not the retired problem-set generation/grading pipeline.
-- Prompt instructions are not a substitute for structural validation. For example, `plan_init` can rewrite the map, and the conclude pause is doctrine rather than a terminating execute result. Read the actual registry and schemas before describing a behavior as enforced.
-
-See [architecture](../../../docs/architecture.md#teaching-and-practice) for runtime phases, registry differences and pause mechanics; [teaching methodology](../../../docs/teaching-methodology.md) for the method. Background workers and extraction have their own instructions in their implementation modules; this loader is not a catalog of every prompt in the application.
-
-## Editing fragments
-
-- Put agent-specific doctrine in that agent's directory. Use `shared/` only for guidance appropriate to every agent that composes it; check practice's explicit allowlist.
-- Match tool names and input fields to the actual schemas in `src/agent/tools.ts` and `src/agent/tools/`. Agents share history, not identical toolsets: prober `probe`/`recall` and teacher `quiz`/`explain` deliberately differ. Do not imply a tool is available merely because another phase uses it.
-- Keep always-in-context text concise. Avoid duplicating the base, other fragments, tool schemas or runtime reference documentation.
-- Verify composition/override behavior against `tests/prompt-overrides.test.ts` and the agent-flow tests when changing loader behavior. Prompt assets must remain included in standalone packaging (`scripts/build-server.mjs`).
+- **As prompt overrides (recommended for A/B testing):** Copy the five folders (`shared/`, `teacher/`, `prober/`, `practice/`, `side-chat/`) into your LearnHarness prompt override directory (`data/prompts/`, or wherever `LH_DATA_DIR` points), and toggle the segments on in **Settings → Agent → Prompts** (note: `side-chat/00-base.md` and `side-chat/90-style.md` are loaded directly from source rather than overrides).
+- **Direct repo replacement:** Drop the five folders straight into `src/agent/prompts/` in your LearnHarness checkout.
