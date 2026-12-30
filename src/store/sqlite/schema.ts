@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 4;
 
 export interface SqliteMigration {
 	readonly version: number;
@@ -270,9 +270,120 @@ CREATE TRIGGER IF NOT EXISTS trg_chats_fts_ad AFTER DELETE ON chats BEGIN
 END;
 `;
 
+const SCHEMA_V3_SQL = `
+CREATE TABLE IF NOT EXISTS mistakes (
+  id                  TEXT PRIMARY KEY,
+  status              TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','saved','dismissed','deleted')),
+  source_kind         TEXT NOT NULL CHECK (source_kind IN ('practice','teach','manual')),
+  chat_id             TEXT REFERENCES chats(id) ON DELETE SET NULL,
+  origin_tool_call_id TEXT,
+  path_node_id        TEXT,
+  subject             TEXT NOT NULL DEFAULT 'General',
+  concept             TEXT NOT NULL,
+  cause               TEXT NOT NULL CHECK (cause IN ('Misconception','Mix-up','Never learned','Forgot','Didn''t apply','Wrong steps','Better method')),
+  why_happened        TEXT NOT NULL,
+  how_to_avoid        TEXT NOT NULL,
+  problem_statement   TEXT,
+  node_ids_json       TEXT,
+  topic               TEXT,
+  miss_class          TEXT,
+  rung                TEXT,
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL,
+  deleted_at          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_mistakes_status_subject ON mistakes(status, subject);
+CREATE INDEX IF NOT EXISTS idx_mistakes_path_node ON mistakes(path_node_id);
+CREATE INDEX IF NOT EXISTS idx_mistakes_chat ON mistakes(chat_id);
+
+CREATE TABLE IF NOT EXISTS mistake_subjects (
+  name  TEXT PRIMARY KEY,
+  icon  TEXT,
+  color TEXT
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS mistakes_fts USING fts5(
+  mistake_id UNINDEXED,
+  subject,
+  concept,
+  cause,
+  why_happened,
+  how_to_avoid,
+  problem_statement,
+  topic,
+  tokenize = 'porter unicode61'
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_mistakes_fts_ai AFTER INSERT ON mistakes BEGIN
+  INSERT INTO mistakes_fts (mistake_id, subject, concept, cause, why_happened, how_to_avoid, problem_statement, topic)
+  VALUES (NEW.id, NEW.subject, NEW.concept, NEW.cause, NEW.why_happened, NEW.how_to_avoid, COALESCE(NEW.problem_statement, ''), COALESCE(NEW.topic, ''));
+END;
+CREATE TRIGGER IF NOT EXISTS trg_mistakes_fts_au AFTER UPDATE OF subject, concept, cause, why_happened, how_to_avoid, problem_statement, topic ON mistakes BEGIN
+  DELETE FROM mistakes_fts WHERE mistake_id = OLD.id;
+  INSERT INTO mistakes_fts (mistake_id, subject, concept, cause, why_happened, how_to_avoid, problem_statement, topic)
+  VALUES (NEW.id, NEW.subject, NEW.concept, NEW.cause, NEW.why_happened, NEW.how_to_avoid, COALESCE(NEW.problem_statement, ''), COALESCE(NEW.topic, ''));
+END;
+CREATE TRIGGER IF NOT EXISTS trg_mistakes_fts_ad AFTER DELETE ON mistakes BEGIN
+  DELETE FROM mistakes_fts WHERE mistake_id = OLD.id;
+END;
+`;
+
+const SCHEMA_V4_SQL = `
+CREATE TABLE IF NOT EXISTS readings (
+  id             TEXT PRIMARY KEY,
+  kind           TEXT NOT NULL CHECK (kind IN ('primer','overview','deep-dive','recap','node')),
+  title          TEXT NOT NULL,
+  status         TEXT NOT NULL DEFAULT 'generating' CHECK (status IN ('generating','ready','failed')),
+  chat_id        TEXT REFERENCES chats(id) ON DELETE SET NULL,
+  path_node_id   TEXT,
+  mistake_id     TEXT,
+  snapshot_json  TEXT NOT NULL,
+  content_md     TEXT NOT NULL DEFAULT '',
+  error_text     TEXT,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_readings_chat_id ON readings(chat_id);
+CREATE INDEX IF NOT EXISTS idx_readings_path_node_id ON readings(path_node_id);
+CREATE INDEX IF NOT EXISTS idx_readings_kind ON readings(kind);
+CREATE INDEX IF NOT EXISTS idx_readings_updated_at ON readings(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS reading_discussions (
+  id             TEXT PRIMARY KEY,
+  reading_id     TEXT NOT NULL REFERENCES readings(id) ON DELETE CASCADE,
+  passage_quote  TEXT NOT NULL,
+  messages_json  TEXT NOT NULL DEFAULT '[]',
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reading_discussions_reading_id ON reading_discussions(reading_id);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS readings_fts USING fts5(
+  reading_id UNINDEXED,
+  title,
+  content_md,
+  tokenize = 'porter unicode61'
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_readings_fts_ai AFTER INSERT ON readings BEGIN
+  INSERT INTO readings_fts (reading_id, title, content_md)
+  VALUES (NEW.id, NEW.title, NEW.content_md);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_readings_fts_au AFTER UPDATE OF title, content_md ON readings BEGIN
+  DELETE FROM readings_fts WHERE reading_id = OLD.id;
+  INSERT INTO readings_fts (reading_id, title, content_md)
+  VALUES (NEW.id, NEW.title, NEW.content_md);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_readings_fts_ad AFTER DELETE ON readings BEGIN
+  DELETE FROM readings_fts WHERE reading_id = OLD.id;
+END;
+`;
+
 export const MIGRATIONS: readonly SqliteMigration[] = [
 	{ version: 1, name: "initial_schema_and_fts5", sql: SCHEMA_V1_SQL },
 	{ version: 2, name: "practice_meta_and_architect_kind", sql: SCHEMA_V2_SQL, disableForeignKeys: true },
+	{ version: 3, name: "mistakes_and_fts5", sql: SCHEMA_V3_SQL },
+	{ version: 4, name: "readings_discussions_and_fts5", sql: SCHEMA_V4_SQL },
 ];
 
 /** Apply pending schema migrations in order, tracked by `PRAGMA user_version`. */

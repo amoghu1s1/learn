@@ -9,6 +9,7 @@ import { Home } from "@/components/home";
 import { NewSession } from "@/components/new-session";
 import { ChatFromSeed } from "@/components/chat";
 import { Link } from "@/components/navigation";
+import { FEATURE_ROUTES } from "@/src/features/client-registry";
 import type { AppearanceSettings, ChatKind, PracticeSessionMeta, Theme } from "@/src/core";
 
 export interface ThemeBoot {
@@ -237,6 +238,11 @@ export function App() {
 									{(params) => <ChatRoute id={params.id} />}
 								</Route>
 								<Route path="/settings">{() => <Redirect to="/chat/new" />}</Route>
+								{FEATURE_ROUTES.map(({ path, Component }) => (
+									<Route key={path} path={path}>
+										{(params) => <Component {...params} />}
+									</Route>
+								))}
 								<Route>{() => <NotFound />}</Route>
 							</Switch>
 						</AppShell>

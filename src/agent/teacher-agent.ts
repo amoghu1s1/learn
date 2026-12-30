@@ -150,6 +150,12 @@ export interface AgentBuildOptions {
 	/** Tests may pass a bare tool registry to drive deterministic flows.
 	 *  An explicit registry is NEVER toggle-filtered — the caller owns it. */
 	tools?: Record<string, AgentTool<any>>;
+	/** Additional feature-contributed chat-scoped tools merged alongside
+	 *  the core toolset (wired from SERVER_FEATURES by chat-handler). */
+	extraTools?: Record<string, AgentTool<any>>;
+	/** Additional dynamic feature-contributed system prompt snippets
+	 *  (wired from SERVER_FEATURES by chat-handler). */
+	extraSystemPrompt?: string;
 	/** Per-user tool settings from chat-handler. An explicit false hides
 	 *  the affected builtin; the main-session memory tools share one switch. */
 	toolToggles?: EnabledTools;
@@ -332,6 +338,9 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const memory = opts.tools === undefined && opts.chatId && opts.toolToggles?.[QUERY_SESSIONS_TOOL] !== false
 		? opts.sessionMemory : undefined;
 	const evidenceTools = memory ? sessionEvidenceDefaults(kind, true).map(tool => tool.create(memory)) : [];
+	const extraFeatureTools = opts.tools === undefined && opts.extraTools
+		? Object.values(opts.extraTools)
+		: [];
 	const builtinTools = [
 		...tools.map((tool) => tool.name === "read" && tool.execute === readTool.execute
 			? { ...tool, execute: createReadTool(engine.model).execute as AgentTool<any>["execute"] }
@@ -340,12 +349,16 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 			? [withArgumentHeal(sendToUserTool)]
 			: []),
 		...evidenceTools,
+		...extraFeatureTools,
 	];
 	const composedPrompt = opts.promptSwitches || memory
 		? composeInstructions(kind, opts.promptSwitches, evidenceTools.length === SESSION_EVIDENCE_DEFAULTS.length)
 		: composedInstructions[kind]!;
 	const basePrompt = narrationGuard ? `${composedPrompt}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : composedPrompt;
-	const systemPrompt = extraSystemPrompt ? `${basePrompt}\n\n---\n\n${extraSystemPrompt}` : basePrompt;
+	const extraParts = [basePrompt, extraSystemPrompt, opts.extraSystemPrompt]
+		.map((part) => (typeof part === "string" ? part.trim() : ""))
+		.filter(Boolean);
+	const systemPrompt = extraParts.join("\n\n---\n\n");
 	// Debug recorder (owner, 2026-10-04): raw provider events when
 	// LH_PROVIDER_EVENTS=1 and the caller handed a chatId; undefined is
 	// the normal no-observer path (tests, env-off).

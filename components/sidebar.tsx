@@ -34,6 +34,7 @@ import { isInteractionScopeEligible } from "@/components/input-focus";
 import { InteractionLayersProvider, useInteractionLayers, useOptionalInteractionLayers } from "@/components/interaction-layers";
 import { RecordingSign } from "@/components/recording-sign";
 import { FilePathDropZone } from "@/components/file-path-drop-zone";
+import { FEATURE_SIDEBAR_NAV_ITEMS } from "@/src/features/client-registry";
 
 /**
  * Toggleable sidebar — NOT a modal drawer: no backdrop, no focus theft. It
@@ -806,6 +807,25 @@ function SessionsSidebar() {
 						<span className="min-w-0 truncate">Practice</span>
 						<span className="sr-only">create a new practice session</span>
 					</button>
+					{FEATURE_SIDEBAR_NAV_ITEMS.map((item) => {
+						const Icon = item.icon;
+						const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+						return (
+							<Link
+								key={item.id}
+								href={item.href}
+								data-testid={`nav-${item.id}`}
+								title={item.label}
+								className={cn(
+									"flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+									active ? "bg-accent text-foreground" : "text-muted-foreground",
+								)}
+							>
+								<Icon className="size-3 shrink-0" />
+								<span className="min-w-0 truncate">{item.label}</span>
+							</Link>
+						);
+					})}
 				</div>
 
 				<div className="mx-3 mb-2 flex items-center gap-2">

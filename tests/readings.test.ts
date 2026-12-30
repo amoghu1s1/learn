@@ -1,0 +1,424 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import {
+	createAssistantMessageEventStream,
+	createFauxCore,
+	fauxAssistantMessage,
+	fauxText,
+} from "@earendil-works/pi-ai";
+import { Hono } from "hono";
+
+import { applySchema, SCHEMA_VERSION } from "../src/store/sqlite/schema.ts";
+import type { PiEngine } from "../src/agent/models.ts";
+import {
+	createReadingTools,
+	createReadingsRoutes,
+	createSqliteReadingsStore,
+	runPassageDiscussionReply,
+	runReadingGeneration,
+	SUGGEST_READING_ACK,
+	SUGGEST_READING_TOOL,
+	type SuggestReadingOfferPayload,
+} from "../src/features/readings/index.ts";
+
+function makeMemoryDb(): DatabaseSync {
+	const db = new DatabaseSync(":memory:");
+	db.exec("PRAGMA foreign_keys = ON");
+	applySchema(db);
+	return db;
+}
+
+function insertChat(db: DatabaseSync, id: string, title: string): void {
+	const now = "2026-01-01T00:00:00.000Z";
+	db.prepare(
+		"INSERT INTO chats (id, title, kind, created_at, updated_at) VALUES (?, ?, 'teach', ?, ?)",
+	).run(id, title, now, now);
+}
+
+function insertMistake(db: DatabaseSync, id: string, concept: string): void {
+	const now = "2026-01-01T00:00:00.000Z";
+	db.prepare(
+		`INSERT INTO mistakes (
+			id, status, source_kind, subject, concept, cause,
+			why_happened, how_to_avoid, problem_statement, topic, created_at, updated_at
+		) VALUES (?, 'saved', 'practice', 'Calculus', ?, 'Misconception',
+			'I forgot the inner derivative.', 'Always differentiate the inner function.',
+			'Differentiate sin(x^2).', 'Chain rule', ?, ?)`,
+	).run(id, concept, now, now);
+}
+
+function mockEngine(replyText: string): PiEngine {
+	return {
+		model: createFauxCore({}).getModel(),
+		streamFn: () => {
+			const stream = createAssistantMessageEventStream();
+			const msg = fauxAssistantMessage([fauxText(replyText)]);
+			queueMicrotask(() => stream.end(msg));
+			return stream;
+		},
+	};
+}
+
+function graphRowCounts(db: DatabaseSync) {
+	const count = (table: string) =>
+		Number((db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get() as { c: number }).c);
+	return {
+		nodes: count("graph_nodes"),
+		chains: count("graph_chains"),
+		checkpoints: count("graph_checkpoints"),
+		coverage: count("graph_coverage"),
+	};
+}
+
+describe("readings vertical slice (Phase 7C-1)", () => {
+	it("creates Migration v4 schema objects, CHECK constraints, and indexes", () => {
+		const db = makeMemoryDb();
+		try {
+			assert.equal(SCHEMA_VERSION, 4);
+			const tables = (
+				db
+					.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('readings', 'reading_discussions', 'readings_fts')")
+					.all() as Array<{ name: string }>
+			).map((r) => r.name);
+			assert.deepEqual(tables.sort(), ["reading_discussions", "readings", "readings_fts"]);
+
+			const indexes = (
+				db
+					.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'readings'")
+					.all() as Array<{ name: string }>
+			).map((r) => r.name);
+			assert.ok(indexes.includes("idx_readings_chat_id"));
+			assert.ok(indexes.includes("idx_readings_path_node_id"));
+			assert.ok(indexes.includes("idx_readings_kind"));
+			assert.ok(indexes.includes("idx_readings_updated_at"));
+
+			// Invalid kind rejected
+			assert.throws(() => {
+				db.prepare(
+					`INSERT INTO readings (id, kind, title, status, snapshot_json, created_at, updated_at)
+					 VALUES ('bad-kind', 'invalid', 'Bad', 'ready', '{}', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+				).run();
+			});
+
+			// Invalid status rejected
+			assert.throws(() => {
+				db.prepare(
+					`INSERT INTO readings (id, kind, title, status, snapshot_json, created_at, updated_at)
+					 VALUES ('bad-status', 'primer', 'Bad', 'queued', '{}', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+				).run();
+			});
+		} finally {
+			db.close();
+		}
+	});
+
+	it("supports full CRUD, chat_id ON DELETE SET NULL, and reading_discussions ON DELETE CASCADE", () => {
+		const db = makeMemoryDb();
+		try {
+			insertChat(db, "chat-1", "Chain Rule Lesson");
+			const store = createSqliteReadingsStore(db);
+
+			const created = store.create({
+				id: "rdg-1",
+				kind: "deep-dive",
+				title: "Deep dive: Chain rule",
+				status: "ready",
+				chatId: "chat-1",
+				pathNodeId: "node-chain",
+				mistakeId: "mst-1",
+				snapshot: {
+					kind: "deep-dive",
+					capturedAt: "2026-01-01T00:00:00.000Z",
+					sessionTitle: "Chain Rule Lesson",
+				},
+				contentMd: "The chain rule decomposes derivatives of composite functions.",
+			});
+
+			assert.equal(created.id, "rdg-1");
+			assert.equal(created.chatId, "chat-1");
+			assert.equal(created.status, "ready");
+
+			const updated = store.update("rdg-1", {
+				title: "Deep dive: Chain rule intuition",
+				contentMd: "Updated explanation with Jacobian intuition.",
+			});
+			assert.equal(updated?.title, "Deep dive: Chain rule intuition");
+			assert.match(updated?.contentMd ?? "", /Jacobian/);
+
+			const disc = store.createDiscussion({
+				id: "disc-1",
+				readingId: "rdg-1",
+				passageQuote: "Jacobian intuition",
+				messages: [
+					{
+						id: "m-1",
+						role: "user",
+						content: "How does this generalize to R^n?",
+						createdAt: "2026-01-01T00:01:00.000Z",
+					},
+				],
+			});
+			assert.equal(disc.messages.length, 1);
+
+			const appended = store.appendDiscussionMessage("disc-1", {
+				role: "assistant",
+				content: "It becomes matrix multiplication of Jacobian matrices.",
+			});
+			assert.equal(appended?.messages.length, 2);
+
+			// Deleting chat sets readings.chat_id = NULL without deleting the reading.
+			db.prepare("DELETE FROM chats WHERE id = 'chat-1'").run();
+			const afterChatDelete = store.get("rdg-1");
+			assert.ok(afterChatDelete);
+			assert.equal(afterChatDelete.chatId, null);
+			assert.equal(afterChatDelete.snapshot.sessionTitle, "Chain Rule Lesson");
+
+			// Deleting reading cascades to reading_discussions.
+			assert.equal(store.delete("rdg-1"), true);
+			assert.equal(store.get("rdg-1"), null);
+			assert.equal(store.getDiscussion("disc-1"), null);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("freezes ReadingSnapshot at creation so later mutations never shift stored context", () => {
+		const db = makeMemoryDb();
+		try {
+			const store = createSqliteReadingsStore(db);
+			const mutableSnapshot = {
+				kind: "primer" as const,
+				capturedAt: "2026-01-01T00:00:00.000Z",
+				sessionTitle: "Original Title",
+				upcoming: ["Eigenvalues"],
+			};
+
+			const created = store.create({
+				id: "rdg-freeze",
+				kind: "primer",
+				title: "Linear Algebra Primer",
+				status: "ready",
+				snapshot: mutableSnapshot,
+				contentMd: "Vectors and linear maps.",
+			});
+
+			// Mutate original object after create
+			mutableSnapshot.sessionTitle = "MUTATED";
+			mutableSnapshot.upcoming.push("SVD");
+
+			const reloaded = store.get(created.id);
+			assert.equal(reloaded?.snapshot.sessionTitle, "Original Title");
+			assert.deepEqual(reloaded?.snapshot.upcoming, ["Eigenvalues"]);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("keeps readings_fts synchronized on insert, update, and delete", () => {
+		const db = makeMemoryDb();
+		try {
+			const store = createSqliteReadingsStore(db);
+			store.create({
+				id: "rdg-fts-1",
+				kind: "overview",
+				title: "Fourier Transform Overview",
+				status: "ready",
+				snapshot: { kind: "overview", capturedAt: "2026-01-01T00:00:00.000Z" },
+				contentMd: "Decomposing signals into orthogonal sinusoids.",
+			});
+
+			const initial = store.search("sinusoids");
+			assert.equal(initial.length, 1);
+			assert.equal(initial[0]?.id, "rdg-fts-1");
+
+			store.update("rdg-fts-1", { contentMd: "Decomposing signals via Laplace contours." });
+			assert.equal(store.search("sinusoids").length, 0);
+			assert.equal(store.search("Laplace").length, 1);
+
+			store.delete("rdg-fts-1");
+			assert.equal(store.search("Laplace").length, 0);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("keeps suggest_reading consent-gated (returns offer payload; zero generation or DB writes)", async () => {
+		const db = makeMemoryDb();
+		try {
+			const tools = createReadingTools({
+				chatId: "chat-42",
+				hasPlanNode: (nodeId) => nodeId === "chain-rule",
+			});
+			const suggestTool = tools[SUGGEST_READING_TOOL];
+			assert.ok(suggestTool);
+
+			const res = await suggestTool.execute(
+				"tc-1",
+				{
+					kind: "deep-dive",
+					planNodeId: "chain-rule",
+					title: "Where the chain rule comes from",
+					why: "A visual tangent-line view beyond the main lesson.",
+				},
+				new AbortController().signal,
+				() => undefined,
+			);
+
+			const details = res.details as SuggestReadingOfferPayload;
+			assert.equal(details.offered, true);
+			assert.equal(details.generated, false);
+			assert.equal(details.chatId, "chat-42");
+			assert.equal(details.kind, "deep-dive");
+			assert.equal(details.planNodeId, "chain-rule");
+			assert.match(JSON.stringify(res.content), new RegExp(SUGGEST_READING_ACK.slice(0, 30)));
+
+			// Zero rows created in readings.
+			const count = Number((db.prepare("SELECT COUNT(*) AS c FROM readings").get() as { c: number }).c);
+			assert.equal(count, 0);
+
+			// Invalid planNodeId rejected cleanly.
+			const badRes = await suggestTool.execute(
+				"tc-2",
+				{
+					kind: "deep-dive",
+					planNodeId: "nonexistent",
+					title: "Missing node",
+					why: "Should fail validation.",
+				},
+				new AbortController().signal,
+				() => undefined,
+			);
+			assert.match(JSON.stringify(badRes.content), /not found/);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("enforces the Doctrine Fence: reading generation & passage discussion never write to Knowledge Graph tables", async () => {
+		const db = makeMemoryDb();
+		try {
+			const store = createSqliteReadingsStore(db);
+			const before = graphRowCounts(db);
+
+			const created = store.create({
+				id: "rdg-fence",
+				kind: "deep-dive",
+				title: "Chain rule deep dive",
+				status: "generating",
+				snapshot: { kind: "deep-dive", capturedAt: "2026-01-01T00:00:00.000Z", topic: "Chain rule" },
+			});
+
+			const generated = await runReadingGeneration(created.id, {
+				store,
+				engine: mockEngine("The chain rule multiplies outer and inner local rates of change."),
+			});
+			assert.equal(generated?.status, "ready");
+			assert.match(generated?.contentMd ?? "", /local rates of change/);
+
+			const disc = store.createDiscussion({
+				id: "disc-fence",
+				readingId: created.id,
+				passageQuote: "local rates of change",
+			});
+			const updatedDisc = await runPassageDiscussionReply(generated!, disc, "Why multiply instead of add?", {
+				store,
+				engine: mockEngine("Because scaling compounds sequentially through composed functions."),
+			});
+			assert.equal(updatedDisc?.messages.length, 1);
+			assert.equal(updatedDisc?.messages[0]?.role, "assistant");
+
+			const after = graphRowCounts(db);
+			assert.deepEqual(after, before);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("serves /api/readings routes for mistakeId, pathNodeId, chatId, search, delete, and passage discussions", async () => {
+		const db = makeMemoryDb();
+		try {
+			insertChat(db, "chat-api", "Calculus Session");
+			insertMistake(db, "mst-api", "Chain rule inner derivative");
+			const store = createSqliteReadingsStore(db);
+			const app = new Hono();
+			app.route(
+				"/api/readings",
+				createReadingsRoutes({
+					engine: mockEngine("Generated reading body with clear worked examples."),
+					getContext: async () => ({
+						db,
+						store,
+						getChat: (chatId) =>
+							chatId === "chat-api" ? { title: "Calculus Session", messages: [] } : null,
+						resolveEngine: () => mockEngine("Fallback engine."),
+					}),
+				}),
+			);
+
+			// Generate deep-dive from mistakeId
+			const resMistake = await app.request("/api/readings", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ mistakeId: "mst-api" }),
+			});
+			assert.equal(resMistake.status, 201);
+			const mistakeBody = (await resMistake.json()) as { reading: { id: string; kind: string; status: string; snapshot: { mistake?: { concept: string } } } };
+			assert.equal(mistakeBody.reading.kind, "deep-dive");
+			assert.equal(mistakeBody.reading.status, "ready");
+			assert.equal(mistakeBody.reading.snapshot.mistake?.concept, "Chain rule inner derivative");
+
+			// Mutate mistake after reading creation; frozen snapshot stays unchanged
+			db.prepare("UPDATE mistakes SET concept = 'Renamed concept' WHERE id = 'mst-api'").run();
+			const resGet = await app.request(`/api/readings/${mistakeBody.reading.id}`);
+			const getBody = (await resGet.json()) as { reading: { snapshot: { mistake?: { concept: string } } } };
+			assert.equal(getBody.reading.snapshot.mistake?.concept, "Chain rule inner derivative");
+
+			// Generate primer from pathNodeId
+			const resPrimer = await app.request("/api/readings", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ pathNodeId: "pn-limits", topic: "Epsilon-delta limits" }),
+			});
+			assert.equal(resPrimer.status, 201);
+			const primerBody = (await resPrimer.json()) as { reading: { id: string; kind: string; pathNodeId: string } };
+			assert.equal(primerBody.reading.kind, "primer");
+			assert.equal(primerBody.reading.pathNodeId, "pn-limits");
+
+			// FTS5 search via GET /api/readings?q=...
+			const resSearch = await app.request("/api/readings?q=worked");
+			assert.equal(resSearch.status, 200);
+			const searchBody = (await resSearch.json()) as { items: Array<{ id: string }> };
+			assert.ok(searchBody.items.length >= 2);
+
+			// Create passage discussion & follow-up message
+			const resDisc = await app.request(`/api/readings/${mistakeBody.reading.id}/discussions`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ passageQuote: "worked examples", question: "Give another example?" }),
+			});
+			assert.equal(resDisc.status, 201);
+			const discBody = (await resDisc.json()) as { discussion: { id: string; messages: Array<{ role: string }> } };
+			assert.equal(discBody.discussion.messages.length, 2);
+
+			const resMsg = await app.request(
+				`/api/readings/${mistakeBody.reading.id}/discussions/${discBody.discussion.id}/messages`,
+				{
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ content: "And what about sin(3x)?" }),
+				},
+			);
+			assert.equal(resMsg.status, 201);
+			const msgBody = (await resMsg.json()) as { discussion: { messages: Array<{ role: string }> } };
+			assert.equal(msgBody.discussion.messages.length, 4);
+
+			// Delete reading cascades discussions
+			const resDel = await app.request(`/api/readings/${mistakeBody.reading.id}`, { method: "DELETE" });
+			assert.equal(resDel.status, 200);
+			assert.equal(store.getDiscussion(discBody.discussion.id), null);
+		} finally {
+			db.close();
+		}
+	});
+});

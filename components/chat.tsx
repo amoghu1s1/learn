@@ -10,6 +10,7 @@ import { parseSessionSeed } from "./session-seed";
 import { visibleQueuedSteers } from "@/components/session-core";
 import { SetupDialog } from "@/components/setup-dialog";
 import { ZeroKeysPill } from "@/components/setup-cta";
+import { LogMistakeDialog } from "@/src/features/mistakes/ui/LogMistakeDialog";
 import { Conversation } from "@/components/ai-elements/conversation";
 import { DictationBar } from "@/components/dictation";
 import { JobsContext, SavedDispatchReturnsContext } from "@/components/jobs-context";
@@ -282,6 +283,7 @@ export function Chat({
 				</JobsContext.Provider>
 			</SessionMermaidContext.Provider>
 			<SetupDialog open={c.setupOpen} onClose={() => c.setSetupOpen(false)} onDone={() => c.setSetupOpen(false)} />
+			<LogMistakeDialog />
 		</ChatSessionProvider>
 	);
 }

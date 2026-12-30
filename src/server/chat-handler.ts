@@ -77,6 +77,7 @@ import {
 } from "../core/input-events.ts";
 import { steerDelivered } from "../core/contracts.ts";
 import type { CallUsage, ChatRecord } from "../core/contracts.ts";
+import { SERVER_FEATURES } from "../features/server-registry.ts";
 
 /**
  * One chat turn over the server-owned native record. Framework-free (plain
@@ -648,9 +649,31 @@ export async function handleChatInput(
 	};
 	const inputStart = nativeAcp ? nativeInputStart() : 0;
 	const requiredBatch = nativeAcp ? nativeAnswerBatch(record.messages, input, appends) : undefined;
+	const featureChatKind = agentSessionKind(nativeKind).id;
+	const featureNodeExists = (nodeId: string) =>
+		stores.chatStore.getChat(chatId)?.tree?.nodes.some((n) => n.id === nodeId) ?? false;
+	const featureGetMessages = () => stores.chatStore.getChat(chatId)?.messages ?? record.messages;
+	const featureChatTools = Object.assign(
+		{},
+		...SERVER_FEATURES.map((feature) =>
+			feature.chatTools?.({
+				chatId,
+				kind: featureChatKind,
+				nodeExists: featureNodeExists,
+				getMessages: featureGetMessages,
+			}) ?? {},
+		),
+	);
+	const featureChatPrompts = SERVER_FEATURES
+		.map((feature) => feature.chatPrompt?.({ chatId, kind: featureChatKind }))
+		.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+		.map((s) => s.trim());
+	const featureChatPrompt = featureChatPrompts.length > 0 ? featureChatPrompts.join("\n\n---\n\n") : undefined;
 	const agentOpts: AgentBuildOptions = {
 		engine,
 		callPurpose,
+		...(Object.keys(featureChatTools).length > 0 ? { extraTools: featureChatTools } : {}),
+		...(featureChatPrompt ? { extraSystemPrompt: featureChatPrompt } : {}),
 		...(nativeAcp ? {
 			acpResume: {
 				resume: stores.chatStore.getChat(chatId)?.antigravityResume,

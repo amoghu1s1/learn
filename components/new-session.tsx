@@ -293,6 +293,24 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 		textRef.current = v;
 		setText(v);
 	};
+	useEffect(() => {
+		if (mode !== "practice" || typeof window === "undefined") return;
+		const ids = new URLSearchParams(window.location.search).get("mistakeIds")?.trim();
+		if (!ids) return;
+		let cancelled = false;
+		void fetch(`/api/mistakes/drill-prompt?ids=${encodeURIComponent(ids)}`)
+			.then((r) => (r.ok ? (r.json() as Promise<{ prompt?: string }>) : null))
+			.then((data) => {
+				if (cancelled || !data?.prompt?.trim()) return;
+				if (!textRef.current.trim()) applyText(data.prompt);
+			})
+			.catch(() => {
+				/* unreachable mistakes API leaves the draft empty and usable */
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [mode]);
 	const [busy, setBusy] = useState(false);
 	const startingRef = useRef<AbortController | null>(null);
 	useLayoutEffect(() => () => startingRef.current?.abort(), []);

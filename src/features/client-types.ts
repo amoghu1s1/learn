@@ -1,4 +1,17 @@
 import type { ComponentType, ReactNode } from "react";
+import type { SvgIcon } from "../../components/icons.tsx";
+
+export interface FeatureRouteDefinition {
+	readonly path: string;
+	readonly Component: ComponentType<any>;
+}
+
+export interface FeatureSidebarNavItem {
+	readonly id: string;
+	readonly label: string;
+	readonly href: string;
+	readonly icon: SvgIcon;
+}
 
 /**
  * Minimal static client-side feature contract (Rule of 2: only add a hook
@@ -58,4 +71,6 @@ export interface ClientFeature {
 	readonly toolRenderers?: Readonly<Record<string, ComponentType<ToolPartRenderProps>>>;
 	readonly selectionActions?: readonly SelectionActionDefinition[];
 	readonly shortcuts?: readonly FeatureShortcutDefinition[];
+	readonly routes?: readonly FeatureRouteDefinition[];
+	readonly sidebarNavItems?: readonly FeatureSidebarNavItem[];
 }

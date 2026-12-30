@@ -1,6 +1,8 @@
 import type { ServerFeature } from "./server-types.ts";
 import { codingQuestionsServer } from "./coding-questions/index.ts";
 import { sessionNotesServer } from "./session-notes/index.ts";
+import { mistakesServer } from "./mistakes/index.ts";
+import { readingsServer } from "./readings/index.ts";
 
 /**
  * Static server-side feature registry.
@@ -9,4 +11,6 @@ import { sessionNotesServer } from "./session-notes/index.ts";
 export const SERVER_FEATURES: readonly ServerFeature[] = [
 	codingQuestionsServer,
 	sessionNotesServer,
+	mistakesServer,
+	readingsServer,
 ];

@@ -1,13 +1,16 @@
 import type { ComponentType } from "react";
 import type {
 	ClientFeature,
+	FeatureRouteDefinition,
 	FeatureShortcutDefinition,
+	FeatureSidebarNavItem,
 	QuestionRendererEntry,
 	RightPanelTabDefinition,
 	SelectionActionDefinition,
 	ToolPartRenderProps,
 } from "./client-types.ts";
 import { codingQuestionsClient } from "./coding-questions/ui/index.ts";
+import { mistakesClient } from "./mistakes/ui/client.ts";
 import { sessionNotesClient } from "./session-notes/ui/index.ts";
 
 /**
@@ -16,6 +19,7 @@ import { sessionNotesClient } from "./session-notes/ui/index.ts";
  */
 export const CLIENT_FEATURES: readonly ClientFeature[] = [
 	codingQuestionsClient,
+	mistakesClient,
 	sessionNotesClient,
 ];
 
@@ -39,3 +43,9 @@ export const ALL_SELECTION_ACTIONS: readonly SelectionActionDefinition[] =
 
 export const ALL_FEATURE_SHORTCUTS: readonly FeatureShortcutDefinition[] =
 	CLIENT_FEATURES.flatMap((feature) => feature.shortcuts ?? []);
+
+export const FEATURE_ROUTES: readonly FeatureRouteDefinition[] =
+	CLIENT_FEATURES.flatMap((feature) => feature.routes ?? []);
+
+export const FEATURE_SIDEBAR_NAV_ITEMS: readonly FeatureSidebarNavItem[] =
+	CLIENT_FEATURES.flatMap((feature) => feature.sidebarNavItems ?? []);

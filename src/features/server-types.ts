@@ -1,5 +1,19 @@
 import type { Hono } from "hono";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { ChatKind } from "../core/contracts/chat.ts";
+import type { LhMessage } from "../core/native-messages.ts";
+
+export interface FeatureChatToolContext {
+	readonly chatId: string;
+	readonly kind: ChatKind;
+	readonly nodeExists: (id: string) => boolean;
+	readonly getMessages: () => readonly LhMessage[];
+}
+
+export interface FeatureChatPromptContext {
+	readonly chatId: string;
+	readonly kind: ChatKind;
+}
 
 /**
  * Minimal static server-side feature contract (Rule of 2: only add a hook
@@ -13,6 +27,10 @@ export interface ServerFeature {
 	teacherTools?: (ctx: { nodeExists: (id: string) => boolean }) => Record<string, AgentTool<any>>;
 	/** Optional Pi tools added to practice sessions. */
 	practiceTools?: () => Record<string, AgentTool<any>>;
+	/** Optional chat-scoped Pi tools added across chat kinds (e.g. Mistakes, Readings, Learning Paths). */
+	chatTools?: (ctx: FeatureChatToolContext) => Record<string, AgentTool<any>>;
+	/** Optional dynamic chat-scoped system-prompt snippet appended for a given chat. */
+	chatPrompt?: (ctx: FeatureChatPromptContext) => string | null;
 	/** Optional system-prompt snippets appended to teacher / practice agents. */
 	prompts?: {
 		teacher?: string;
