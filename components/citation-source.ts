@@ -24,8 +24,8 @@ function injectStyles(): void {
 	const style = document.createElement("style");
 	style.id = STYLE_ID;
 	style.textContent = `
-::highlight(lh-citation-comment) { background-color: color-mix(in oklab, var(--primary) 30%, transparent); }
-::highlight(lh-citation) { background-color: color-mix(in oklab, var(--primary) 45%, transparent); }`;
+::highlight(lh-citation-comment) { background-color: color-mix(in oklab, var(--lh-accent) 22%, transparent); }
+::highlight(lh-citation) { background-color: color-mix(in oklab, var(--lh-accent) 34%, transparent); }`;
 	document.head.appendChild(style);
 }
 

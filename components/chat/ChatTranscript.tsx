@@ -363,7 +363,12 @@ export const ChatTranscript = memo(function ChatTranscript({
 									partId={part.id ?? `${sourceId}-t0`}
 									enabled={!streaming && !sourceId.startsWith("c_")}
 								>
-									<MessageResponse streaming={streaming} BlockComponent={SideAskBlock}>
+									<MessageResponse
+										streaming={streaming}
+										mode="streaming"
+										parseIncompleteMarkdown={streaming}
+										BlockComponent={SideAskBlock}
+									>
 										{part.text}
 									</MessageResponse>
 								</SidePassage>
