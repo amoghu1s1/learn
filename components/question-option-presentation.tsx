@@ -14,7 +14,7 @@ export const ANSWERED_OPTION_LIST = "flex flex-col gap-1.5 text-sm";
 export function QuestionOptionMark({ multiple, selected, letter }: { multiple: boolean; selected: boolean; letter?: string }) {
 	return <span className={cn(QC_OPTION_MARK, multiple ? "rounded-sm" : "rounded-full",
 		selected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40")}>
-		{letter ? <span data-option-letter={letter} className={cn(QC_OPTION_LETTER, !selected && "text-muted-foreground/70")}>{letter}</span>
+		{letter ? <span data-option-letter={letter} className={cn(QC_OPTION_LETTER, !selected && "text-muted-foreground")}>{letter}</span>
 			: selected && <span className={cn(multiple ? "text-base leading-none" : "size-1.5 rounded-full bg-current")}>{multiple ? "✓" : ""}</span>}
 	</span>;
 }
@@ -40,7 +40,7 @@ export function AnsweredOptionRow({ selected, correct, letter, children, classNa
 		selected && correct === false && "border-error/60 bg-error/10",
 		selected && correct === undefined && "border-primary bg-accent",
 		!selected && correct === true && "border-success/40", className)}>
-		{letter && <span data-option-letter={letter} className="w-3 shrink-0 text-center text-xs font-medium text-muted-foreground/70">{letter}</span>}
+		{letter && <span data-option-letter={letter} className="w-3 shrink-0 text-center text-xs font-medium text-muted-foreground">{letter}</span>}
 		{correct !== undefined && <span aria-hidden data-mark={correct ? "check" : selected ? "x" : undefined}
 			className={cn("flex shrink-0 items-center", correct && "text-success", selected && !correct && "text-error")}>
 			{(correct || selected) && <GlyphMark kind={correct ? "check" : "x"} className="size-3.5" />}

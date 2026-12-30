@@ -132,6 +132,10 @@ export interface CanvasColors {
 	edge: string;
 	label: string;
 	hoverText: string;
+	/** Optional page background hex for cluster-label contrast halos. */
+	background?: string;
+	/** Optional drafting dot-matrix color hex (defaults to edge). */
+	dot?: string;
 	clusterLightness: ClusterLightness;
 }
 
@@ -314,7 +318,7 @@ const ZOOM_EASE_MS = 45; // wheel-zoom glide: exponential-ease time constant (~2
 
 /** Extra pickable radius (px) beyond the disc — the whole halo is
  *  hit-testable (the old flicker fix, minus the picking shader). */
-const PICKING_PAD = 10;
+export const PICKING_PAD = 10;
 
 /** Click vs drag threshold: pointer travel under this many px is a click. */
 const CLICK_SLOP = 4;
@@ -350,7 +354,8 @@ export function boxBlurRound(
 	radius: number,
 ): void {
 	if (radius <= 0) {
-		dst.set(src);
+		const len = w * h * 4;
+		dst.set(src.length > len ? src.subarray(0, len) : src);
 		return;
 	}
 	const div = radius * 2 + 1;
@@ -495,6 +500,46 @@ export function arrowGeometry(
 }
 
 
+/** Compute the 1-hop logical neighborhood of `focusId`: direct incident edges
+ *  and neighbors, automatically traversing through any invisible implication
+ *  junction (`arg_*`) so multi-premise chains illuminate as a complete unit.
+ *  Pure — exported for tests. */
+export function computeFocusNeighborhood(
+	focusId: string,
+	edges: readonly CanvasEdge[],
+	visible: ReadonlySet<string> | null = null,
+): { nodes: Set<string>; edges: CanvasEdge[] } {
+	const isVisible = (id: string) => !visible || visible.has(id);
+	const nodes = new Set<string>();
+	const incident: CanvasEdge[] = [];
+	if (!isVisible(focusId)) return { nodes, edges: incident };
+	nodes.add(focusId);
+
+	const impJunctions = new Set<string>();
+	for (const e of edges) {
+		if (!isVisible(e.from) || !isVisible(e.to)) continue;
+		if (e.from === focusId || e.to === focusId) {
+			incident.push(e);
+			nodes.add(e.from);
+			nodes.add(e.to);
+			if (isImpNodeId(e.from)) impJunctions.add(e.from);
+			if (isImpNodeId(e.to)) impJunctions.add(e.to);
+		}
+	}
+	if (impJunctions.size > 0) {
+		const seen = new Set(incident);
+		for (const e of edges) {
+			if (seen.has(e) || !isVisible(e.from) || !isVisible(e.to)) continue;
+			if (impJunctions.has(e.from) || impJunctions.has(e.to)) {
+				incident.push(e);
+				nodes.add(e.from);
+				nodes.add(e.to);
+			}
+		}
+	}
+	return { nodes, edges: incident };
+}
+
 /** Nearest node within maxDist of a screen point (linear scan — µs at
  *  our scale; a spatial grid only earns its keep past ~10k nodes). */
 export function pickNearest<T extends { id: string; x: number; y: number }>(
@@ -507,6 +552,40 @@ export function pickNearest<T extends { id: string; x: number; y: number }>(
 	let bestD = maxDist * maxDist; // compare squared distances
 	for (const n of nodes) {
 		const d = (n.x - px) ** 2 + (n.y - py) ** 2;
+		if (d < bestD) {
+			bestD = d;
+			best = n;
+		}
+	}
+	return best;
+}
+
+/** Nearest visible non-imp node to screen pointer `(px, py)` by inverting
+ *  once to world space (`wx = (px - tx) / k`, `wy = (py - ty) / k`) and
+ *  scanning directly in world coordinates against `(maxDist / k) ** 2` with
+ *  zero per-call allocations. */
+export function pickNearestWorld<T extends { id: string; x: number; y: number }>(
+	nodes: readonly T[],
+	px: number,
+	py: number,
+	tx: number,
+	ty: number,
+	k: number,
+	nodeSize: number,
+	visible: ReadonlySet<string> | null,
+): T | null {
+	if (k <= 0) return null;
+	const wx = (px - tx) / k;
+	const wy = (py - ty) / k;
+	const maxDist = nodeSize * k + PICKING_PAD;
+	let best: T | null = null;
+	let bestD = (maxDist / k) ** 2;
+	for (const n of nodes) {
+		if (visible && !visible.has(n.id)) continue;
+		if (isImpNodeId(n.id)) continue; // pure geometry — never picked
+		const dx = n.x - wx;
+		const dy = n.y - wy;
+		const d = dx * dx + dy * dy;
 		if (d < bestD) {
 			bestD = d;
 			best = n;
@@ -596,6 +675,11 @@ export class GraphCanvasRenderer {
 	 *  callbacks already see the NEW size in clientWidth/Height). */
 	private viewW = 0;
 	private viewH = 0;
+	/** Cached canvas bounding rect for eventPos (invalidated on resize & scroll). */
+	private canvasRect: DOMRect | null = null;
+	private onScrollInvalidateRect = (): void => {
+		this.canvasRect = null;
+	};
 	/** The k that frames the whole graph — the label-gate's "1×". */
 	private kFit = 1;
 	/** World-space bounds of the current nodes — fit() and the resize-time
@@ -634,6 +718,9 @@ export class GraphCanvasRenderer {
 	// Hover transition: fade 0 = resting, 1 = fully hovered; the animating
 	// flag keeps the loop scheduled until the fade settles (then rAF stops).
 	private hoverId: string | null = null;
+	/** Currently selected node id (from graph-view's open detail card),
+	 *  drawn with a persistent selection ring and 1-hop neighborhood focus. */
+	private selectedId: string | null = null;
 	/** The node the glow is drawn on. OUTLIVES hoverId on hover-out so the
 	 *  fade has something to draw (hoverId nulls instantly; without this
 	 *  the glow popped off in one frame instead of fading). Cleared when
@@ -663,6 +750,10 @@ export class GraphCanvasRenderer {
 	private shaftsPath: Path2D = new Path2D();
 	private headsPath: Path2D = new Path2D();
 	private regionCanvas: HTMLCanvasElement | null = null;
+	/** Reusable premultiplied blur scratch buffers for buildRegions(). */
+	private regionBufA: Float32Array = new Float32Array(0);
+	private regionBufB: Float32Array = new Float32Array(0);
+	private regionBufTmp: Float32Array = new Float32Array(0);
 	/** World rect the bitmap covers (drawImage target coords). */
 	private regionRect: { minX: number; minY: number; w: number; h: number } | null = null;
 	/** Region labels: cluster centroid + hue, computed at splat build. */
@@ -674,6 +765,7 @@ export class GraphCanvasRenderer {
 	private regionBuiltVersion = -1;
 	private frameCount = 0; // draw counter for the live-sim splat throttle
 	private labelLines = new Map<string, string[]>();
+	private maxLabelLines = 1;
 	private worldLabelFont = "";
 	private world: WorldSizes = { nodeR: 0, glowOuter: 0, labelSize: 0, labelGap: 0 };
 
@@ -719,6 +811,7 @@ export class GraphCanvasRenderer {
 		// preventDefault: the native menu on a full-bleed custom canvas is
 		// never useful; the caller decides what (if anything) opens.
 		canvas.addEventListener("contextmenu", this.onContextMenu);
+		window.addEventListener("scroll", this.onScrollInvalidateRect, { capture: true, passive: true });
 
 		// The persisted camera: replace the default with wherever the user
 		// left the graph. Applied through the zoom behavior so d3's internal
@@ -895,6 +988,14 @@ export class GraphCanvasRenderer {
 		this.markDirty();
 	}
 
+	/** Highlight the currently selected node with a persistent ring and
+	 *  1-hop neighborhood focus while its detail card is open. */
+	setSelectedId(selectedId: string | null): void {
+		if (this.selectedId === selectedId) return;
+		this.selectedId = selectedId;
+		this.markDirty();
+	}
+
 	/** Frame the whole graph (padding included). Keeps the camera on later
 	 *  setData calls — call fit() only for an explicit re-frame (the
 	 *  first-ever open; afterwards the caller-persisted camera wins). */
@@ -936,7 +1037,12 @@ export class GraphCanvasRenderer {
 		this.canvas.removeEventListener("pointerup", this.onPointerUp);
 		this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
 		this.canvas.removeEventListener("contextmenu", this.onContextMenu);
+		window.removeEventListener("scroll", this.onScrollInvalidateRect, { capture: true });
+		this.canvasRect = null;
 		this.canvas.style.cursor = "";
+		this.regionBufA = new Float32Array(0);
+		this.regionBufB = new Float32Array(0);
+		this.regionBufTmp = new Float32Array(0);
 	}
 
 	// ── Event handlers (state mutation only — never draw) ──
@@ -1077,29 +1183,24 @@ export class GraphCanvasRenderer {
 	// ── Internals ──
 
 	private eventPos(e: { clientX: number; clientY: number }): Pt {
-		const rect = this.canvas.getBoundingClientRect();
+		if (!this.canvasRect) this.canvasRect = this.canvas.getBoundingClientRect();
+		const rect = this.canvasRect;
 		return { x: e.clientX - rect.left, y: e.clientY - rect.top };
 	}
 
 	private pickAt(px: number, py: number): CanvasNode | null {
 		if (!this.data || !this.settings) return null;
-		// Screen positions, filtered to visible nodes.
 		const { x: tx, y: ty, k } = this.transform;
-		// Discs scale with the camera now: their screen radius is
-		// nodeSize × k/kFit; the halo pad stays a constant screen pad.
-		// nodeSize is world units now (2026-09-15): the on-screen hit radius
-		// is the disc's world radius × the camera zoom, plus the constant
-		// screen pad — the whole halo stays hit-testable.
-		const maxDist = this.settings.nodeSize * k + PICKING_PAD;
-		const projected: { id: string; x: number; y: number }[] = [];
-		for (const n of this.data.nodes) {
-			if (this.visible && !this.visible.has(n.id)) continue;
-			if (isImpNodeId(n.id)) continue; // pure geometry — never picked
-			projected.push({ id: n.id, x: n.x * k + tx, y: n.y * k + ty });
-		}
-		const hit = pickNearest(projected, px, py, maxDist);
-		if (!hit) return null;
-		return this.nodeById.get(hit.id) ?? null;
+		return pickNearestWorld(
+			this.data.nodes,
+			px,
+			py,
+			tx,
+			ty,
+			k,
+			this.settings.nodeSize,
+			this.visible,
+		);
 	}
 
 	private setHover(nodeId: string | null): void {
@@ -1241,6 +1342,7 @@ export class GraphCanvasRenderer {
 		this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		this.viewW = w;
 		this.viewH = h;
+		this.canvasRect = null;
 	}
 
 	/** Derive ALL world geometry from data + visibility + settings.
@@ -1323,9 +1425,15 @@ export class GraphCanvasRenderer {
 		const prevFont = ctx.font;
 		ctx.font = this.worldLabelFont;
 		const maxW = LABEL_MAX_WIDTH * (settings.labelSize / LABEL_SIZE);
+		let maxLines = 1;
 		for (const n of data.nodes) {
-			if (isVisible(n.id) && !isImpNodeId(n.id)) this.labelLines.set(n.id, wrapLabel(ctx, n.label, maxW));
+			if (isVisible(n.id) && !isImpNodeId(n.id)) {
+				const lines = wrapLabel(ctx, n.label, maxW);
+				this.labelLines.set(n.id, lines);
+				if (lines.length > maxLines) maxLines = lines.length;
+			}
 		}
+		this.maxLabelLines = maxLines;
 		ctx.font = prevFont;
 	}
 
@@ -1591,7 +1699,16 @@ export class GraphCanvasRenderer {
 			const blurPx = tuning.blur > 0 ? Math.max(1, Math.round(blurW / cell)) : 0;
 			const img = rctx.getImageData(0, 0, bw, bh);
 			const n = bw * bh * 4;
-			const a = new Float32Array(n);
+			if (this.regionBufA.length < n) {
+				this.regionBufA = new Float32Array(n);
+				this.regionBufB = new Float32Array(n);
+				this.regionBufTmp = new Float32Array(n);
+			} else if (this.regionBufA.length > n) {
+				this.regionBufA.fill(0, n);
+				this.regionBufB.fill(0, n);
+				this.regionBufTmp.fill(0, n);
+			}
+			const a = this.regionBufA.length === n ? this.regionBufA : this.regionBufA.subarray(0, n);
 			for (let i = 0; i < n; i += 4) {
 				const alpha = img.data[i + 3]! / 255;
 				a[i] = img.data[i]! * alpha;
@@ -1599,8 +1716,8 @@ export class GraphCanvasRenderer {
 				a[i + 2] = img.data[i + 2]! * alpha;
 				a[i + 3] = img.data[i + 3]!;
 			}
-			const b = new Float32Array(n);
-			const tmp = new Float32Array(n); // scratch inside each round only
+			const b = this.regionBufB.length === n ? this.regionBufB : this.regionBufB.subarray(0, n);
+			const tmp = this.regionBufTmp.length === n ? this.regionBufTmp : this.regionBufTmp.subarray(0, n);
 			boxBlurRound(a, tmp, b, bw, bh, blurPx); // a → b
 			boxBlurRound(b, tmp, a, bw, bh, blurPx); // b → a
 			boxBlurRound(a, tmp, b, bw, bh, blurPx); // a → b (result)
@@ -1657,6 +1774,28 @@ export class GraphCanvasRenderer {
 		if (!this.nodesPath) return;
 
 		const { x: tx, y: ty, k } = this.transform;
+
+		// 0. Subtle zoom-aware dot-matrix drafting field (screen-aligned 1px dots
+		//    anchored to a power-of-2 world lattice so pitch stays calm 16–32px).
+		if (w > 0 && h > 0 && k > 0 && typeof ctx.fillRect === "function") {
+			const worldStep = 2 ** Math.ceil(Math.log2(Math.max(18 / k, 1e-4)));
+			const screenStep = worldStep * k;
+			if (screenStep >= 12) {
+				const startX = Math.floor(-tx / k / worldStep) * worldStep;
+				const endX = (w - tx) / k;
+				const startY = Math.floor(-ty / k / worldStep) * worldStep;
+				const endY = (h - ty) / k;
+				const dotAlpha = Math.min(0.085, 0.055 * Math.min(1, screenStep / 20));
+				ctx.fillStyle = rgbaFromHex(data.colors.dot ?? data.colors.edge, dotAlpha);
+				for (let wx = startX; wx <= endX; wx += worldStep) {
+					const sx = Math.round(wx * k + tx);
+					for (let wy = startY; wy <= endY; wy += worldStep) {
+						ctx.fillRect(sx, Math.round(wy * k + ty), 1, 1);
+					}
+				}
+			}
+		}
+
 		// THE camera: one transform, then everything is world coordinates.
 		ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
 
@@ -1664,6 +1803,32 @@ export class GraphCanvasRenderer {
 		const nodeAlpha = labelAlpha(ratio, settings.labelZoom);
 		const regionAlpha = 1 - nodeAlpha;
 		const { nodeR, glowOuter } = this.world;
+		// Visible world viewport bounds with label margin so off-screen labels skip fillText.
+		const labelMarginX = LABEL_MAX_WIDTH * (settings.labelSize / LABEL_SIZE) * 0.5 + nodeR;
+		const labelMarginY =
+			nodeR + this.world.labelGap + this.maxLabelLines * this.world.labelSize * LABEL_LINE_HEIGHT;
+		const vMinX = -tx / k - labelMarginX;
+		const vMaxX = (w - tx) / k + labelMarginX;
+		const vMinY = -ty / k - labelMarginY;
+		const vMaxY = (h - ty) / k + labelMarginY;
+
+		// Active focus: hovered node smoothly fades in/out with hoverFade,
+		// falling back to selected node at full focus while its card is open.
+		const selectedNode =
+			this.selectedId && (!this.visible || this.visible.has(this.selectedId))
+				? (this.nodeById.get(this.selectedId) ?? null)
+				: null;
+		const hoveredNode =
+			this.hoverNode && this.hoverFade > 0.02 && (!this.visible || this.visible.has(this.hoverNode.id))
+				? this.hoverNode
+				: null;
+		const focusNode = hoveredNode ?? selectedNode;
+		const focusStrength = hoveredNode ? this.hoverFade : selectedNode ? 1 : 0;
+		const focusNeighborhood =
+			focusNode && focusStrength > 0.02
+				? computeFocusNeighborhood(focusNode.id, data.edges, this.visible)
+				: null;
+		const baseDimAlpha = focusNeighborhood ? 1 - 0.72 * focusStrength : 1;
 
 		// 1. Cluster regions: one tiny world-space bitmap blit. The upscale
 		//    blur is the region softness; adjacent cluster tints blend
@@ -1675,89 +1840,156 @@ export class GraphCanvasRenderer {
 			ctx.drawImage(this.regionCanvas, minX, minY, w, h);
 		}
 
-		// 3. Edges: shafts + arrowheads from cached paths; width constant on
-		// screen (÷ k), geometry in world units (scales with the graph).
-		// Supports shafts: a second, thinner stroke (owner, 2026-09-29) —
-		// heads share the one fill at full geometry (shaft-only ruling).
-		// A true 0-width stroke is undefined on canvas: the ratio's 0 end
-		// floors to a hairline (0.5px on screen — hiding is the toggle's).
+		// 3. Edges: shafts + arrowheads from cached paths; dimmed when a node's
+		//    1-hop neighborhood is in focus.
 		if (settings.edgeWidth > 0) {
+			ctx.save();
+			if (baseDimAlpha < 1) ctx.globalAlpha = baseDimAlpha;
 			ctx.strokeStyle = data.colors.edge;
 			ctx.fillStyle = data.colors.edge;
 			ctx.lineWidth = settings.edgeWidth / k;
 			ctx.lineCap = "round";
 			ctx.stroke(this.shaftsPath);
 			ctx.fill(this.headsPath);
+			ctx.restore();
 		}
 
-		// 4. Nodes: one cached Path2D, one fill.
+		// 4. Nodes: one cached Path2D, one fill (dimmed during neighborhood focus).
+		ctx.save();
+		if (baseDimAlpha < 1) ctx.globalAlpha = baseDimAlpha;
 		ctx.fillStyle = data.colors.node;
 		ctx.fill(this.nodesPath);
+		ctx.restore();
+
+		// 5. Focused 1-hop neighborhood overlay: illuminate incident edges and
+		//    direct neighbor discs above the dimmed field.
+		if (focusNeighborhood && focusStrength > 0.02) {
+			if (settings.edgeWidth > 0 && focusNeighborhood.edges.length > 0) {
+				ctx.save();
+				ctx.globalAlpha = 0.8 * focusStrength;
+				ctx.strokeStyle = data.colors.hoverText;
+				ctx.fillStyle = data.colors.hoverText;
+				ctx.lineWidth = (Math.max(settings.edgeWidth, 1) * 1.25) / k;
+				ctx.lineCap = "round";
+				const arrowLen = settings.arrowLength;
+				for (const e of focusNeighborhood.edges) {
+					const a = this.nodeById.get(e.from);
+					const b = this.nodeById.get(e.to);
+					if (!a || !b) continue;
+					const intoImp = isImpNodeId(e.to);
+					const outOfImp = isImpNodeId(e.from);
+					const g = arrowGeometry(a, b, outOfImp ? 0 : nodeR, intoImp ? 0 : nodeR, arrowLen);
+					if (!g) continue;
+					ctx.beginPath();
+					ctx.moveTo(g.shaftFrom.x, g.shaftFrom.y);
+					if (intoImp) {
+						ctx.lineTo(g.tip.x, g.tip.y);
+						ctx.stroke();
+					} else {
+						ctx.lineTo(g.shaftTo.x, g.shaftTo.y);
+						ctx.stroke();
+						ctx.beginPath();
+						ctx.moveTo(g.tip.x, g.tip.y);
+						ctx.lineTo(g.left.x, g.left.y);
+						ctx.lineTo(g.right.x, g.right.y);
+						ctx.closePath();
+						ctx.fill();
+					}
+				}
+				ctx.restore();
+			}
+			ctx.save();
+			ctx.globalAlpha = focusStrength;
+			ctx.fillStyle = data.colors.node;
+			ctx.beginPath();
+			for (const id of focusNeighborhood.nodes) {
+				if (isImpNodeId(id)) continue;
+				const n = this.nodeById.get(id);
+				if (!n) continue;
+				ctx.moveTo(n.x + nodeR, n.y);
+				ctx.arc(n.x, n.y, nodeR, 0, Math.PI * 2);
+			}
+			ctx.fill();
+			ctx.restore();
+		}
 
 		// 6. Node labels — one global gate, faded together. World-scaled
 		// with the graph (they grow as you zoom in, Obsidian-style).
 		if (nodeAlpha > 0.01) {
 			ctx.save();
-			ctx.globalAlpha = nodeAlpha;
 			ctx.font = this.worldLabelFont;
 			for (const [id, lines] of this.labelLines) {
 				const n = this.nodeById.get(id);
 				if (!n) continue;
-				drawNameLines(ctx, n.x, n.y, lines, this.world, data.colors.label);
+				if (n.x < vMinX || n.x > vMaxX || n.y < vMinY || n.y > vMaxY) continue;
+				const inFocus = focusNeighborhood ? focusNeighborhood.nodes.has(id) : true;
+				ctx.globalAlpha = inFocus ? nodeAlpha : nodeAlpha * baseDimAlpha;
+				drawNameLines(ctx, n.x, n.y, lines, this.world, inFocus && focusNeighborhood ? data.colors.hoverText : data.colors.label);
 			}
 			ctx.restore();
 		}
 
-		// 7. Hover glow (topmost): halo in the node's color + the brightened
+		// 7a. Persistent selection ring (while node-detail-card is open).
+		if (selectedNode) {
+			ctx.save();
+			ctx.strokeStyle = data.colors.hoverText;
+			ctx.lineWidth = 1.75 / k;
+			ctx.beginPath();
+			ctx.arc(selectedNode.x, selectedNode.y, nodeR + 3.5 / k, 0, Math.PI * 2);
+			ctx.stroke();
+			ctx.font = this.worldLabelFont;
+			drawNameLines(ctx, selectedNode.x, selectedNode.y, this.labelLines.get(selectedNode.id) ?? [], this.world, data.colors.hoverText);
+			ctx.restore();
+		}
+
+		// 7b. Hover glow (topmost): halo in the node's color + the brightened
 		// name, both on the SAME fade factor. World units like everything
 		// else. Shows even when labels are zoomed out (hover is its own
 		// affordance, not a label).
-		if (this.hoverNode && this.hoverFade > 0.02) {
-			const n = this.visible && !this.visible.has(this.hoverNode.id)
-				? null // filtered out by search — no glow on hidden nodes
-				: this.hoverNode;
-			if (n) {
-				const glow = ctx.createRadialGradient(n.x, n.y, nodeR, n.x, n.y, glowOuter);
-				glow.addColorStop(0, rgbaFromHex(data.colors.node, GLOW_ALPHA * this.hoverFade));
-				glow.addColorStop(1, rgbaFromHex(data.colors.node, 0));
-				ctx.fillStyle = glow;
-				ctx.beginPath();
-				ctx.arc(n.x, n.y, glowOuter, 0, Math.PI * 2);
-				ctx.arc(n.x, n.y, nodeR, 0, Math.PI * 2, true);
-				ctx.fill("evenodd");
-				ctx.save();
-				ctx.globalAlpha = this.hoverFade;
-				ctx.font = this.worldLabelFont;
-				drawNameLines(ctx, n.x, n.y, this.labelLines.get(n.id) ?? [], this.world, data.colors.hoverText);
-				ctx.restore();
-			}
+		if (hoveredNode) {
+			const n = hoveredNode;
+			const glow = ctx.createRadialGradient(n.x, n.y, nodeR, n.x, n.y, glowOuter);
+			glow.addColorStop(0, rgbaFromHex(data.colors.node, GLOW_ALPHA * this.hoverFade));
+			glow.addColorStop(1, rgbaFromHex(data.colors.node, 0));
+			ctx.fillStyle = glow;
+			ctx.beginPath();
+			ctx.arc(n.x, n.y, glowOuter, 0, Math.PI * 2);
+			ctx.arc(n.x, n.y, nodeR, 0, Math.PI * 2, true);
+			ctx.fill("evenodd");
+			ctx.save();
+			ctx.globalAlpha = this.hoverFade;
+			ctx.font = this.worldLabelFont;
+			drawNameLines(ctx, n.x, n.y, this.labelLines.get(n.id) ?? [], this.world, data.colors.hoverText);
+			ctx.restore();
 		}
 
-		// 8. Cluster region labels — THE TOPMOST layer (user 2026-09-16:
-		// node labels and hover names drew over them before; region labels
-		// must never be occluded by content). Inverse-gated on THE zoom
-		// control (visible zoomed-out, fading as node labels come in).
-		// Viewer-relative by design (UI, not graph content): drawn at the
-		// world centroid with a font of clusterLabelSize / k — a constant
-		// size on screen at any zoom (user-tunable since 2026-09-16).
-		// Wave 7: labels are session names / file paths — pre-wrapped at
-		// the geometry build (cap + ellipsis), drawn centered on the
-		// centroid line by line.
+		// 8. Cluster region labels — THE TOPMOST layer (inverse-gated on zoom).
 		if (settings.clusterLabels && regionAlpha > 0.01) {
 			ctx.save();
 			ctx.globalAlpha = regionAlpha;
 			ctx.font = `${LABEL_WEIGHT} ${settings.clusterLabelSize / k}px ${data.fontFamily}`;
 			ctx.textAlign = "center";
 			ctx.textBaseline = "middle";
-			// Screen px ÷ k = world units — the lines stay evenly spaced
-			// at a constant on-screen pitch at any zoom.
+			ctx.lineJoin = "round";
+			ctx.lineWidth = 3.5 / k;
+			const haloStroke = rgbaFromHex(data.colors.background ?? "#141413", 0.85);
 			const lineH = (settings.clusterLabelSize * REGION_LABEL_LINE_HEIGHT) / k;
+			const rmMarginX = (REGION_LABEL_MAX_WIDTH * 0.5) / k;
+			const rmMarginY = (REGION_LABEL_MAX_LINES * lineH) * 0.5;
+			const rMinX = -tx / k - rmMarginX;
+			const rMaxX = (w - tx) / k + rmMarginX;
+			const rMinY = -ty / k - rmMarginY;
+			const rMaxY = (h - ty) / k + rmMarginY;
 			for (const rm of this.regionMeta) {
 				if (!rm.lines) continue;
-				ctx.fillStyle = `hsla(${rm.hue}, 55%, ${data.colors.clusterLightness.label}%, 0.85)`;
+				if (rm.cx < rMinX || rm.cx > rMaxX || rm.cy < rMinY || rm.cy > rMaxY) continue;
+				ctx.strokeStyle = haloStroke;
+				ctx.fillStyle = `hsla(${rm.hue}, 55%, ${data.colors.clusterLightness.label}%, 0.9)`;
 				const firstOffset = (-(rm.lines.length - 1) / 2) * lineH;
 				for (let i = 0; i < rm.lines.length; i++) {
-					ctx.fillText(rm.lines[i]!, rm.cx, rm.cy + firstOffset + i * lineH);
+					const ly = rm.cy + firstOffset + i * lineH;
+					if (typeof ctx.strokeText === "function") ctx.strokeText(rm.lines[i]!, rm.cx, ly);
+					ctx.fillText(rm.lines[i]!, rm.cx, ly);
 				}
 			}
 			ctx.restore();

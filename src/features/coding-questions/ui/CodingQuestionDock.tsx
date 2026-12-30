@@ -236,7 +236,7 @@ export function CodingQuestionDock({
 					<div
 						className={
 							showThinking
-								? "rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
+								? "rounded-xl border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
 								: undefined
 						}
 					>
@@ -255,7 +255,7 @@ export function CodingQuestionDock({
 											void handleSubmit();
 										}
 									}}
-									className="field-sizing-content lh-input max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground/70"
+									className="field-sizing-content lh-input max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground"
 									placeholder="Your thinking"
 								/>
 							</>
@@ -278,7 +278,7 @@ export function CodingQuestionDock({
 								>
 									{testing ? "Running…" : "Run tests"}
 								</Button>
-								<Button type="submit" disabled={!canSubmit} className="h-9 rounded-[6px] px-3.5 text-sm font-medium">
+								<Button type="submit" disabled={!canSubmit} className="h-9 rounded-md px-3.5 text-sm font-medium">
 									{submitting ? "Submitting…" : "Submit answer"}
 								</Button>
 							</div>

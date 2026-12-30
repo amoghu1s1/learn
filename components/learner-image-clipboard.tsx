@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useReducer, useState } from "react";
-import { XIcon } from "lucide-react";
+import { XIcon } from "@/components/icons";
 import { claimClipboardImages, ClipboardImageDraft, type ClipboardImage } from "./clipboard-images";
 import type { CaptureClipboardSubmission } from "./submission-adapters";
 import { useOptionalInteractionLayers } from "./interaction-layers";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { StickyNoteIcon } from "lucide-react";
+import { StickyNoteIcon } from "@/components/icons";
 import type { StickToBottomContext } from "use-stick-to-bottom";
 import { useRouter } from "@/components/navigation";
 import { useChatSession } from "@/components/session";

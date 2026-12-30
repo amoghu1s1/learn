@@ -1,14 +1,15 @@
 "use client";
 
-import { useContext, useState } from "react";
-import { ChatActionsContext } from "@/components/chat";
-import { DownloadIcon, MaximizeIcon } from "lucide-react";
+import { MaximizeIcon } from "@/components/icons";
 import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { Toggle } from "@/components/settings/controls";
-import { useSessionMermaid } from "@/components/session-overlay";
-import { downloadFile } from "@/components/artifacts/download";
+import { chartSize, useSessionMermaid } from "@/components/session-overlay";
+import { downloadFile, svgToPng } from "@/components/artifacts/download";
+import { DownloadMenu } from "@/components/artifacts/download-menu";
 import { DispatchCard, showsToolDispatch } from "@/components/artifacts/dispatch-card";
-import { SvgImage } from "@/components/artifacts/svg-image";
+import { SvgImage, svgImageSource } from "@/components/artifacts/svg-image";
+import { useArtifactInvert } from "@/components/artifacts/use-artifact-invert";
+import { figureExportSize } from "@/components/svg-figure";
 import { embedLearnerImage, type ArtifactPartProps, type VisualResult } from "@/src/core";
 import { useImageSnapshot } from "./use-image-snapshot";
 
@@ -55,22 +56,10 @@ export function VisualOutputCard({
 	const snapshot = useImageSnapshot(result?.image?.snapshotId);
 	const svg = result?.image && snapshot.image ? embedLearnerImage(result.svg, snapshot.image) : result?.svg ?? "";
 	const overlay = useSessionMermaid();
-	const actions = useContext(ChatActionsContext);
-	// Brightness inversion (owner, 2026-10-07): the switch state PERSISTS on
-	// the steer record (details.ui.inverted) — seeded here, written through
-	// the silent artifact-ui route on toggle; without a chat page (tests,
-	// previews) it stays local-only. The toggled state also feeds the
-	// fullscreen overlay (openFigure).
-	const [inverted, setInverted] = useState(initialInverted);
-	const toggleInverted = (next: boolean) => {
-		setInverted(next);
-		if (!actions?.chatId || !messageId) return;
-		void fetch(`/api/chats/${actions.chatId}/artifact-ui`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ input: { messageId, inverted: next } }),
-		}).catch(() => {});
-	};
+	// Brightness inversion: persisted on the steer record (details.ui.inverted)
+	// via useArtifactInvert, which keeps the toggle active immediately and
+	// retries once turn-settled / record-changed lands a mid-turn steer.
+	const { inverted, toggleInverted } = useArtifactInvert(messageId, initialInverted);
 	const natural = result && typeof result.svg === "string" ? svgNaturalWidth(result.svg) : null;
 	if (!result || typeof result.svg !== "string") {
 		return (
@@ -153,16 +142,22 @@ export function VisualOutputCard({
 							discIcon={<InvertDiscIcon className="size-3" />}
 						/>
 					)}
-					<button
-						type="button"
-						aria-label="Download figure as SVG"
-						title="Download as SVG"
-						onClick={() => downloadFile("figure.svg", svg, "image/svg+xml")}
-						data-testid="visual-download"
-						className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						<DownloadIcon className="size-3.5" />
-					</button>
+					<DownloadMenu
+						ariaLabel="Download figure"
+						testid="visual-download"
+						safe={{
+							label: "Image (.png)",
+							hint: "A flat white-paper picture of the figure",
+							testid: "visual-download-safe",
+							run: async () => downloadFile("figure.png", await svgToPng(svgImageSource(svg), 2, figureExportSize(chartSize(svg))), "image/png"),
+						}}
+						source={{
+							label: "Source — untrusted code (.svg)",
+							hint: "Raw generated SVG; can run code when opened on its own",
+							testid: "visual-download-source",
+							run: () => downloadFile("figure.source.svg", svg, "text/plain"),
+						}}
+					/>
 					{overlay && (
 						<button
 							type="button"

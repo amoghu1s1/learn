@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { EllipsisVerticalIcon } from "lucide-react";
+import { EllipsisVerticalIcon } from "@/components/icons";
 import { MenuShell } from "./menu-shell";
 import { isInteractionElementVisible, useOptionalInteractionLayers } from "./interaction-layers";
 import { Button } from "./ui/button";
@@ -181,7 +181,7 @@ export function TranscriptEntryActions({ children, atAnchor = false, dockNeighbo
 			<EllipsisVerticalIcon aria-hidden className="size-3.5" />
 		</Button>}
 		{showMenu && <MenuShell anchorRef={trigger} menuId={menuId} menuLabel="Transcript actions" testid="transcript-action-menu" preferredSide="down" fitViewport
-			menuClass="w-56 rounded-xl border border-border bg-popover p-1 text-xs shadow-lg"
+			menuClass="w-56 rounded-xl border border-border bg-popover p-1 text-xs lh-surface-pop"
 			onClose={reason => { setOpen(false); if (reason === "escape") trigger.current?.focus({ preventScroll: true }); return "closed"; }}>
 			{overflow.map(({ key, button, label, disabled, dockOnly }) => <button key={key} type="button" role="menuitem" data-transcript-menu-action={key} disabled={disabled}
 				className="flex w-full rounded-md px-2 py-2 text-start" onClick={event => {

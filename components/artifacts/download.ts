@@ -19,14 +19,43 @@ export function slugFilename(title: string): string {
 	return slug || "demo";
 }
 
-/** Save text (or bytes) as a downloaded file. The blob URL is revoked right
- *  after the click — Chromium keeps the download alive past the revoke. */
-export function downloadFile(name: string, content: string | Uint8Array<ArrayBuffer>, mime: string): void {
-	const blob = new Blob([content], { type: mime });
+/** Save text, bytes (or an already-built blob) as a downloaded file. The
+ *  blob URL is revoked shortly after the click — Chromium keeps the download
+ *  alive past the revoke. */
+export function downloadFile(name: string, content: string | Uint8Array<ArrayBuffer> | Blob, mime: string): void {
+	const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement("a");
 	a.href = url;
 	a.download = name;
 	a.click();
-	URL.revokeObjectURL(url);
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const MAX_CANVAS_DIM = 4096;
+
+/** Rasterize a figure to PNG in the browser (the safe default figure export).
+ *  The SVG is decoded as an <img> — no script, no external fetches — then
+ *  drawn to a canvas at `scale`× its intrinsic size (fallbackSize or 900px
+ *  wide when it declares none), clamped to MAX_CANVAS_DIM per side. */
+export async function svgToPng(svgSource: string, scale = 2, fallbackSize?: { w: number; h: number }): Promise<Blob> {
+	const img = new Image();
+	img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgSource)}`;
+	await img.decode();
+	const hasExplicitDimensions = /<svg\b[^>]*\swidth\s*=/i.test(svgSource) && /<svg\b[^>]*\sheight\s*=/i.test(svgSource);
+	const width = (hasExplicitDimensions ? img.naturalWidth : 0) || fallbackSize?.w || img.naturalWidth || 900;
+	const height = (hasExplicitDimensions ? img.naturalHeight : 0) || fallbackSize?.h || img.naturalHeight || Math.round(width * 0.75);
+	const maxSide = Math.max(width * scale, height * scale);
+	const effectiveScale = maxSide > MAX_CANVAS_DIM ? (MAX_CANVAS_DIM / Math.max(width, height)) : scale;
+	const canvas = document.createElement("canvas");
+	canvas.width = Math.max(1, Math.round(width * effectiveScale));
+	canvas.height = Math.max(1, Math.round(height * effectiveScale));
+	const ctx = canvas.getContext("2d");
+	if (!ctx) throw new Error("canvas unavailable");
+	ctx.fillStyle = "#ffffff";
+	ctx.fillRect(0, 0, canvas.width, canvas.height);
+	ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+	return new Promise((resolve, reject) =>
+		canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("PNG encoding failed"))), "image/png"),
+	);
 }

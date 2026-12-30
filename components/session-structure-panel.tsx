@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useSyncExternalStore, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { CheckIcon, CircleHelpIcon, FilmIcon, MinusIcon, XIcon } from "lucide-react";
+import { CheckIcon, CircleHelpIcon, FilmIcon, MinusIcon, XIcon } from "@/components/icons";
 import { derivedNodeStatus, derivePlanStatuses, type DerivedPlanStatuses, type Phase3, type PlanNodeStatus, type PlanTree } from "@/src/core";
 import { cn } from "@/lib/utils";
 import { OverlayScrollArea } from "./overlay-scroll";
@@ -192,7 +192,7 @@ function entryList(entries: readonly OverviewEntry[], phase: Phase3, filters: St
 // Match the Plan's rectangular boxes, reading font, and status inks.
 function PlanNodeLabel({ title, status, onClick }: { title: string; status: PlanNodeStatus; onClick?: () => void }) {
 	const boxClass = cn("lh-structure-plan-box relative block w-fit min-w-24 max-w-full border px-4 py-2 text-center wrap-anywhere", reading,
-		status === "upcoming" ? "bg-card text-muted-foreground/80" : "bg-background/50 text-line-strong", status === "current" && "font-medium");
+		status === "upcoming" ? "bg-card text-muted-foreground" : "bg-background/50 text-line-strong", status === "current" && "font-medium");
 	return <h3>{onClick ? <button type="button" data-overview-control="" aria-label={`${title}: Go to this visit`}
 		className={cn(boxClass, "cursor-pointer transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}
 		onClick={onClick}>{title}</button> : <span className={boxClass}>{title}</span>}</h3>;

@@ -175,10 +175,10 @@ describe("sanitizeUserSettings", () => {
 		assert.deepEqual(junk.appearance?.colors, { error: null });
 	});
 
-	it("appearance: the light-mode wave's mode/lightBackground are no longer read", () => {
+	it("appearance: keeps mode and background while dropping deprecated lightBackground", () => {
 		const out = sanitizeUserSettings({ appearance: { mode: "light", lightBackground: "#eeeeee", background: "#101010" } });
 		assert.ok(out);
-		assert.deepEqual(out.appearance, { background: "#101010" });
+		assert.deepEqual(out.appearance, { mode: "light", background: "#101010" });
 	});
 
 	it("empty strings/whitespace fontFamily → null (Source Sans 3); wrong-type → null too (the default)", () => {

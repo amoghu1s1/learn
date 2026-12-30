@@ -210,7 +210,7 @@ describe("ChainTableBody — clusters (the outermost layer)", () => {
 		assert.ok(html.includes("Ethics lesson"), "chat label");
 		assert.ok(html.includes("ethics"), "exact basename minus extension");
 		assert.ok(!html.includes("notes/raw/ethics.md"), "import path is not a display name");
-		assert.ok(html.includes("lucide-book"), "the closed book icon");
+		assert.ok(html.includes('data-icon="book"'), "the closed book icon");
 		assert.ok(!html.includes('data-testid="chain-row-c1"'), "no chain row when collapsed");
 		assert.ok(!html.includes("Premise one"), "no chips when collapsed");
 	});
@@ -240,9 +240,9 @@ describe("ChainTableBody — clusters (the outermost layer)", () => {
 });
 
 describe("ChainTableBody — THE shared TopBar + the lines law (owner, round 2)", () => {
-	it("the body renders the standardized top bar: h-15, lh-drag, select-none, NO title (serif = session name, always), close X", () => {
+	it("the body renders the standardized top bar: h-15, select-none, NO title (serif = session name, always), close X", () => {
 		const html = render();
-		assert.ok(html.includes("lh-drag"), "the window-drag band");
+		assert.ok(!html.includes("lh-drag"), "no Electron window-drag band");
 		assert.ok(html.includes("select-none"), "dragging never highlights the bar");
 		assert.ok(html.includes("h-15"), "the standard height");
 		assert.ok(!html.includes(">Chains<"), "NO title (owner round 11): the serif register always names a session");
@@ -379,10 +379,10 @@ describe("ChainTableBody — the sortable table headers", () => {
 		assert.ok(html.includes('data-testid="sort-props"'));
 		assert.ok(html.includes('data-testid="sort-created"'));
 		assert.ok(html.includes('aria-sort="ascending"'), "default name A→Z");
-		// the small chevron (size-3 lucide) marks the ACTIVE header only —
+		// the small chevron (size-3) marks the ACTIVE header only —
 		// no giant text triangles (owner, round 2)
-		assert.ok(html.includes('lucide-chevron-up size-3'), "small up chevron on active name");
-		assert.ok(html.includes('lucide-chevron-down') === false, "no down chevron while ascending");
+		assert.match(html, /data-icon="chevron-up"[^>]*class="size-3"/, "small up chevron on active name");
+		assert.ok(!html.includes('data-icon="chevron-down"'), "no down chevron while ascending");
 	});
 
 	it("descending state shows on the active header only", () => {
@@ -390,7 +390,7 @@ describe("ChainTableBody — the sortable table headers", () => {
 		assert.ok(html.includes('data-testid="sort-created"'));
 		assert.ok(html.includes('aria-sort="descending"'));
 		assert.ok(html.includes('aria-sort="none"'), "the inactive column");
-		assert.ok(html.includes('lucide-chevron-down size-3'), "small down chevron");
+		assert.match(html, /data-icon="chevron-down"[^>]*class="size-3"/, "small down chevron");
 	});
 
 	it("Props sort orders cluster rows AND chains within (largest-first by default)", () => {
@@ -426,7 +426,7 @@ describe("ChainTableBody — the floating selection bar (never shifts layout)", 
 		const del = html.match(/<button[^>]*data-testid="chain-delete"[^>]*>/)?.[0] ?? "";
 		assert.match(del, /border-destructive\/50/); // the destructive pair
 		assert.match(del, /aria-label="Delete selected sources and folders"/);
-		assert.ok(html.includes("lucide-trash-2"), "the trash icon");
+		assert.ok(html.includes('data-icon="trash-2"'), "the trash icon");
 		// the fence is before Delete in the DOM (right end of the bar)
 		assert.ok(html.indexOf('chain-danger-divider"') < html.indexOf('chain-delete"'));
 	});

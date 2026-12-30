@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EllipsisIcon, X } from "lucide-react";
+import { EllipsisIcon, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { MenuShell } from "./menu-shell";
 import { useInteractionLayers } from "./interaction-layers";
@@ -110,7 +110,7 @@ export function RightPanelTabs({ state, entries, active }: { state: RightPanelSt
 		{fit.hidden.length > 0 && <>
 			<Button ref={more} type="button" size="icon" variant="ghost" data-right-panel-more="" aria-label="More right panel tabs" title="More right panel tabs"
 				aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><EllipsisIcon className="size-4" aria-hidden="true" /></Button>
-			{menuOpen && <MenuShell anchorRef={more} preferredSide="down" align="right" testid="right-panel-more-menu" menuClass="lh-no-drag w-64 rounded-xl border border-border bg-popover p-1 shadow-lg"
+			{menuOpen && <MenuShell anchorRef={more} preferredSide="down" align="right" testid="right-panel-more-menu" menuClass="lh-no-drag w-64 rounded-xl border border-border bg-popover p-1 lh-surface-pop"
 				onClose={reason => { setMenuOpen(false); if (reason === "escape") more.current?.focus(); return "closed"; }}>
 				<div role="menu" aria-label="More right panel tabs">
 					{entries.filter(entry => !fit.visible.has(entry.id)).map(entry => <button key={entry.id} type="button" role="menuitem" title={entry.title}

@@ -2,7 +2,7 @@
 
 import { mouseFocusedControl } from "./enter-submits";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { ChevronDownIcon, ChevronUpIcon, SearchIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, SearchIcon, XIcon } from "@/components/icons";
 import { kbdEventForAction, stepSessionMatch } from "@/src/core";
 import {
 	sameSessionRange, sessionFindRanges, sessionRangeIdentity, type SessionRangeIdentity,

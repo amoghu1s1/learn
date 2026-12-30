@@ -1,7 +1,7 @@
 "use client";
 
 import type { RefObject } from "react";
-import { ListTreeIcon, StickyNoteIcon, WaypointsIcon } from "lucide-react";
+import { ListTreeIcon, StickyNoteIcon, WaypointsIcon } from "@/components/icons";
 import { TopBar } from "@/components/top-bar";
 import { RightPanelRevealButton } from "@/components/right-panel";
 import { TopBarRecordingSign } from "@/components/recording-sign";

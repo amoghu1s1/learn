@@ -75,7 +75,7 @@ export function ConfidenceControl({ label, ariaLabel, title, value, disabled, on
 	onChange: (value: number) => void; onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 }) {
 	return <div className={QC_CONFIDENCE_ROW}>
-		<span className={cn(QC_CONFIDENCE_LABEL, disabled ? "text-muted-foreground/50" : "text-muted-foreground")}>{label}</span>
+		<span className={cn(QC_CONFIDENCE_LABEL, disabled ? "text-muted-foreground" : "text-muted-foreground")}>{label}</span>
 		<div className={cn(QC_CONFIDENCE_TRACK, disabled && "opacity-40")} data-testid="confidence-track">
 			{/* The positioned input follows the rail in DOM order so its thumb paints
 			    above it. The inset is exactly half the thumb's 16px diameter. */}
@@ -94,7 +94,7 @@ export function ConfidenceControl({ label, ariaLabel, title, value, disabled, on
 					"[&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-current",
 				)} />
 		</div>
-		<span data-testid="confidence-value" className={cn(QC_CONFIDENCE_VALUE, disabled && "text-muted-foreground/50")}>
+		<span data-testid="confidence-value" className={cn(QC_CONFIDENCE_VALUE, disabled && "text-muted-foreground")}>
 			{disabled ? "—" : `${value}%`}
 		</span>
 	</div>;

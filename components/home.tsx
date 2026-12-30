@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { usePathname, useRouter } from "@/components/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./page-surfaces";
 import { RightPanelRegion, RightPanelRevealButton } from "./right-panel";
-import { ChevronDownIcon, DumbbellIcon } from "lucide-react";
+import { ChevronDownIcon, DumbbellIcon } from "@/components/icons";
 import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
 import { SetupDialog } from "@/components/setup-dialog";
@@ -82,7 +82,7 @@ function RecordSwitcher({ records, current, onPick }: { records: readonly HomeRe
 			preferredSide="down"
 			align="left"
 			onClose={(reason) => { setOpen(false); if (reason === "escape") triggerRef.current?.focus(); return "closed"; }}
-			menuClass="flex w-56 flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs shadow-xl"
+			menuClass="flex w-56 flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs lh-surface-pop"
 		>
 			<div id="home-record-options" role="group" aria-label="Shown record" className="contents">
 			{records.map((record) => (
@@ -367,7 +367,7 @@ export function Home({
 						)}
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
-					<div data-attachment-composer="" className="rounded-2xl border bg-card shadow-lg">
+					<div data-attachment-composer="" className="rounded-2xl border bg-card lh-surface-pop">
 						<Composer
 							inputRef={topicInputRef}
 							value={topic}
@@ -403,7 +403,7 @@ export function Home({
 										aria-pressed={mode === kind.id}
 										onClick={() => setMode(kind.id)}
 										className={
-											"flex min-w-0 items-center gap-1 rounded-sm px-2 py-0.5 text-[11px] uppercase tracking-wider transition-colors " +
+											"flex min-w-0 items-center gap-1 rounded-sm px-2 py-0.5 text-xs uppercase tracking-wider transition-colors " +
 											(mode === kind.id
 												? "bg-accent text-foreground"
 												: "text-muted-foreground hover:text-foreground")

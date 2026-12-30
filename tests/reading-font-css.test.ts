@@ -38,13 +38,15 @@ it("reading utilities consume the live appearance variable, not a baked Source S
 });
 
 it("no compiled font-family declaration bypasses the reading setting via the loading-face variable", () => {
-	assert.doesNotMatch(css, /(?:^|[;{])\s*font-family:[^;{}]*var\(--font-sans3\)/m);
+	// --font-ui intentionally uses Source Sans 3 for chrome while prose/sans
+	// utilities still route through the live --font-prose variable.
+	assert.doesNotMatch(rules(".font-prose")[0]!, /var\(--font-sans3\)/);
+	assert.doesNotMatch(rules(".font-sans")[0]!, /var\(--font-sans3\)/);
 });
 
-it("mono chrome/code and the independent serif title remain separate font contracts", () => {
-	for (const selector of [".font-ui", ".font-mono"]) {
-		assert.match(rules(selector)[0]!, /font-family:\s*var\(--font-jetbrains\), ui-monospace, SFMono-Regular, monospace;/);
-	}
+it("ui chrome, mono code, and the independent serif title remain separate font contracts", () => {
+	assert.match(rules(".font-ui")[0]!, /font-family:\s*var\(--font-sans3\), ui-sans-serif, system-ui, sans-serif;/);
+	assert.match(rules(".font-mono")[0]!, /font-family:\s*var\(--font-jetbrains\), ui-monospace, SFMono-Regular, monospace;/);
 	assert.match(rules("body")[0]!, /font-family:\s*var\(--font-ui\);/);
 	assert.match(rules(".font-title").join("\n"), /font-family:\s*var\(--font-title\);/);
 	assert.match(css, /--font-title:\s*"lh-cmu", serif;/);

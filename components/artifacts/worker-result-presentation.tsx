@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon } from "@/components/icons";
 import { Hint } from "@/components/ui/hint";
 import { TranscriptChevron, TranscriptSummary } from "@/components/transcript-entry";
 

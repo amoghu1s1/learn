@@ -30,7 +30,7 @@ const render = (props: Partial<typeof base> = {}) => renderToStaticMarkup(<Chain
 it("source inventory includes unextracted chats and zero-graph imported books; only real folders use folder icons", () => {
 	const html = render({ expandedClusters: new Set(["f1", "f2"]) });
 	assert.match(html, /Not yet extracted/); assert.match(html, /Named book/); assert.doesNotMatch(html, /original.pdf/);
-	assert.match(html, /lucide-book/); assert.match(html, /lucide-folder/);
+	assert.match(html, /data-icon="book"/); assert.match(html, /data-icon="folder"/);
 	assert.match(html, /data-testid="add-source-folder"/); assert.match(html, /data-testid="source-root-drop"/);
 	assert.doesNotMatch(html, /Top level/);
 	assert.match(html, /data-testid="folder-thread-f1"[^>]*style="left:37px"/);
@@ -46,7 +46,7 @@ it("nested folders aggregate unique graph member counts, keep three-column sorti
 	const html = render({ nodes, expandedClusters: new Set(["f1", "f2", "notes"]), selectedSources: new Set(["notes"]), selectedFolders: new Set(["f1", "f2"]) });
 	assert.match(html, /data-testid="folder-checkbox-f1"[^>]*checked/); assert.match(html, /data-testid="folder-checkbox-f2"[^>]*checked/);
 	assert.match(html, /data-testid="sort-name"/); assert.match(html, /data-testid="sort-props"/); assert.match(html, /data-testid="sort-created"/);
-	assert.match(html, /lucide-book-open/); assert.match(html, /draggable="true"/);
+	assert.match(html, /data-icon="book-open"/); assert.match(html, /draggable="true"/);
 });
 it("collapsed folders have no dangling rail; an open folder's rail runs to its bottom rule and a rule heads its contents", () => {
 	assert.doesNotMatch(render(), /data-testid="folder-thread-|data-testid="folder-head-separator-/);
@@ -152,26 +152,26 @@ it("empty names and book icons use stronger matching dimming in both trees and e
 		const { document } = parseHTML(render({ selectMode, nodes, expandedClusters: new Set(["f1", "f2", ...(open ? ["chat", "notes"] : [])]) }));
 		const empty = document.querySelector('[data-testid="cluster-checkbox-chat"]')!.closest('[data-chain-nav-row]')!;
 		const populated = document.querySelector('[data-testid="cluster-checkbox-notes"]')!.closest('[data-chain-nav-row]')!;
-		assert.match(empty.querySelector('[title="Rename"]')!.className, /text-muted-foreground\/60/);
+		assert.match(empty.querySelector('[title="Rename"]')!.className, /text-muted-foreground/);
 		const emptyIcon = empty.querySelector('[data-source-icon]')!;
-		assert.equal(emptyIcon.classList.contains("text-muted-foreground/60"), true);
+		assert.equal(emptyIcon.classList.contains("text-muted-foreground"), true);
 		assert.equal(emptyIcon.getAttribute("aria-expanded"), String(open));
-		assert.equal(emptyIcon.querySelector("svg")!.classList.contains("lucide-book-open"), open);
-		assert.equal(populated.querySelector('[data-source-icon]')!.classList.contains("text-muted-foreground/60"), false);
+		assert.equal(emptyIcon.querySelector("svg")!.getAttribute("data-icon") === "book-open", open);
+		assert.equal(populated.querySelector('[data-source-icon]')!.classList.contains("text-muted-foreground"), true);
 		assert.doesNotMatch(populated.querySelector('[title="Rename"]')!.className, /text-muted-foreground/);
 		assert.doesNotMatch(empty.className, /opacity-|text-muted-foreground/);
 		assert.equal(empty.getAttribute("draggable"), "true");
 		if (!selectMode) assert.equal(empty.querySelector("input")!.hasAttribute("disabled"), false);
 		const folderName = document.querySelector('[data-testid="folder-row-f1"] [title="Rename"]')!;
 		assert.doesNotMatch(folderName.className, /text-muted-foreground/);
-		assert.equal(document.querySelector('[data-testid="folder-icon-f1"]')!.classList.contains("text-muted-foreground/60"), false);
+		assert.equal(document.querySelector('[data-testid="folder-icon-f1"]')!.classList.contains("text-muted-foreground"), true);
 		const filtered = parseHTML(render({ selectMode, nodes, query: "Named book" })).document;
 		const name = filtered.querySelector('[data-testid="cluster-checkbox-notes"]')!.closest('[data-chain-nav-row]')!.querySelector('[title="Rename"]')!;
 		assert.doesNotMatch(name.className, /text-muted-foreground/);
 	}
 	const readOnly = parseHTML(render({ onOrganizationChange: undefined })).document;
 	assert.match(readOnly.querySelector('[data-testid="cluster-checkbox-chat"]')!.closest('[data-chain-nav-row]')!.textContent!, /Not yet extracted/);
-	assert.match(readOnly.querySelector('[data-testid="cluster-checkbox-chat"]')!.closest('[data-chain-nav-row]')!.innerHTML, /text-sm font-medium text-muted-foreground\/60/);
+	assert.match(readOnly.querySelector('[data-testid="cluster-checkbox-chat"]')!.closest('[data-chain-nav-row]')!.innerHTML, /text-sm font-medium text-muted-foreground/);
 });
 
 it("source confirmation explains shared-node survival and makes conversation deletion an unchecked opt-in", () => {

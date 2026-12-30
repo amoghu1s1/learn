@@ -32,7 +32,7 @@ import {
 	type KeyScope,
 	effectiveKeymap,
 } from "@/src/core";
-import { SettingsRow } from "./controls.tsx";
+import { SettingsCard, SettingsRow } from "./controls.tsx";
 import { shortcutsUnsaved, watchShortcutsUnsaved } from "../saved-shortcuts";
 
 const SCOPES: { scope: KeyScope; label: string }[] = [
@@ -137,8 +137,8 @@ export function KeyboardSection() {
 				if (!actions.length) return null;
 				return (
 					<div key={scope} ref={scope === "global" ? rootRef : undefined} data-testid={`kbd-scope-${scope}`}>
-						<p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground/70">{label}</p>
-						<div className="flex flex-col gap-2">
+						<p className="mb-2 font-ui text-xs font-medium text-muted-foreground">{label}</p>
+						<SettingsCard>
 							{actions.map((def) => {
 								const effective = overrides[def.id] ?? def.binding;
 								// A key saved twice fires only its last action.
@@ -159,7 +159,7 @@ export function KeyboardSection() {
 												<button
 													type="button"
 													onClick={() => { setRebinding(null); setRebindError(null); }}
-													className="text-xs text-muted-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
+													className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
 												>
 													Cancel
 												</button>
@@ -178,7 +178,7 @@ export function KeyboardSection() {
 															type="button"
 															onClick={() => resetOne(def.id)}
 															data-testid={`kbd-reset-${def.id}`}
-															className="text-xs text-muted-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
+															className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
 														>
 															Reset
 														</button>
@@ -189,14 +189,14 @@ export function KeyboardSection() {
 									</SettingsRow>
 								);
 							})}
-						</div>
+						</SettingsCard>
 					</div>
 				);
 			})}
 			<div className="mt-1 flex items-center justify-between gap-3">
 				{unsaved
 					? <span role="alert" data-testid="kbd-unsaved" className="text-xs text-destructive">Your shortcuts can't be saved right now. Changes will be lost when you restart the app.</span>
-					: <span className="text-xs text-muted-foreground/70">Saved on this device. Only the shortcuts you changed are kept.</span>}
+					: <span className="text-xs text-muted-foreground">Saved on this device. Only the shortcuts you changed are kept.</span>}
 				<button
 					type="button"
 					onClick={resetAll}

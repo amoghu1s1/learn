@@ -89,7 +89,7 @@ it("opening and recreating the canvas preserve saved positions; a physics edit m
 		assert.deepEqual(currentPositions(), positions, "saved tuning after graph load leaves the layout still");
 		assert.deepEqual(commits, []);
 
-		const gear = dom.document.querySelector(".lucide-settings")!.closest("button")!;
+		const gear = dom.document.querySelector('[data-icon="settings"]')!.closest("button")!;
 		await act(async () => gear.click());
 		const depth = dom.document.querySelector<HTMLButtonElement>('button[aria-label="Depth anchor"]')!;
 		assert.ok(depth, "physics control is available");

@@ -1,6 +1,6 @@
 "use client";
 
-import { DumbbellIcon } from "lucide-react";
+import { DumbbellIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { NATIVE_KIND_CATALOG, type KindCatalog } from "@/components/session-kind-catalog";
 import type { ChatKind } from "@/src/core";

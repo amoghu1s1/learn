@@ -19,7 +19,7 @@
  * lifts the pick set; the chip opens the overlay in select mode).
  */
 import { useCallback, useEffect, useState } from "react";
-import { ListTreeIcon } from "lucide-react";
+import { ListTreeIcon } from "@/components/icons";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { GraphCostControl } from "@/components/graph-view.tsx";
 import { NotesImportControl, NotesImportErrors, NotesImportNotices, useNotesImport } from "@/components/notes-import.tsx";
@@ -72,7 +72,7 @@ export function KnowledgeSummary({
 				{importedNotes} {importedNotes === 1 ? "imported note" : "imported notes"}
 			</p>
 			{empty && (
-				<div className="pt-2 font-ui text-xs text-muted-foreground/70">
+				<div className="pt-2 font-ui text-xs text-muted-foreground">
 					<p>Start a session to begin learning.</p>
 					<p className="mt-1">Attach your material with the paperclip or drag and drop.</p>
 				</div>
@@ -156,7 +156,7 @@ export function MinimalHome({
 			    entry law). */}
 			<div data-graph-right-chrome="" className="lh-no-drag lh-wco-floating absolute top-2 z-10 flex flex-col items-end gap-2">
 				<div className="flex min-w-0 items-start gap-2">
-					<div className="graph-chrome-fade-in shrink-0 rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur">
+					<div className="graph-chrome-fade-in shrink-0 rounded-xl border bg-card/85 px-1 py-[3px] lh-surface-pop backdrop-blur">
 						<Hint label="Every reasoning chain" side="bottom">
 							<button
 								type="button"

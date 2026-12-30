@@ -4,20 +4,25 @@
  * components already consume. Pure and browser-safe: the layout (first
  * paint), the provider, the Settings section and the themes API share it.
  *
- * A theme is 12 hex colors plus the variant it renders as (dark/light).
+ * A theme is 12 hex colors plus the variant it was designed for (dark/light).
  * Built-in presets live here; custom ones are JSON files under
  * config.THEMES_DIR (the ThemeStore port). The settings record names the
  * active theme by id and carries per-color OVERRIDES that survive every
  * theme switch (owner ruling: losing user config is worse than an odd
  * combination).
+ *
+ * The DISPLAY mode (dark/light/system, OS-follow) is the other half of the
+ * ONE appearance system — see src/core/appearance-palette.ts. `RenderedMode`
+ * lives there so both modules (and every mode-aware renderer) share one type.
  */
 
 import type { AppearanceSettings } from "./settings.ts";
+import type { RenderedMode } from "./appearance-palette.ts";
 
-/** The variant on screen: the `dark`/`light` class on <html>. */
-export type ThemeMode = "dark" | "light";
-/** Kept for the mode-aware renderers (graph canvas, mermaid). */
-export type RenderedMode = ThemeMode;
+export type { RenderedMode };
+
+/** The variant the theme's colors were designed for (dark/light). */
+export type ThemeMode = RenderedMode;
 
 /** The 12 theme colors, in the order the Settings grid shows them. */
 export const THEME_COLOR_KEYS = [
@@ -60,6 +65,11 @@ export type ColorOverrideKey = (typeof COLOR_OVERRIDE_KEYS)[number];
 /** `appearance.colors`: hex wins over the theme; null/absent = the theme's color. */
 export type AppearanceColorOverrides = Partial<Record<ColorOverrideKey, string | null>>;
 
+/** Imported theme names (and the raw POST body) are capped so a crafted
+ *  file can't push an unbounded string / document into the store. */
+export const MAX_THEME_NAME = 64;
+export const MAX_THEME_BODY_BYTES = 64 * 1024;
+
 /** The file / JSON shape (import and export). */
 export interface ThemeFile {
 	name: string;
@@ -84,11 +94,13 @@ function isHex(value: unknown): value is string {
 }
 
 /** Validate an imported theme: `{ ok: false, error }` names the first bad
- *  field so the import card can say what is wrong. Unknown keys drop. */
+ *  field so the import card can say what is wrong. Unknown keys drop, the
+ *  name is length-capped, and every color must be a #hex. */
 export function parseThemeFile(raw: unknown): { ok: true; theme: ThemeFile } | { ok: false, error: string } {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "theme must be a JSON object" };
 	const r = raw as Record<string, unknown>;
 	if (typeof r.name !== "string" || !r.name.trim()) return { ok: false, error: "name must be a non-empty string" };
+	if (r.name.length > MAX_THEME_NAME) return { ok: false, error: `name must be ≤ ${MAX_THEME_NAME} characters` };
 	if (!themeIdFromName(r.name)) return { ok: false, error: "name must contain a letter or digit" };
 	if (r.mode !== "dark" && r.mode !== "light") return { ok: false, error: 'mode must be "dark" or "light"' };
 	if (!r.colors || typeof r.colors !== "object" || Array.isArray(r.colors)) {
@@ -130,17 +142,12 @@ function builtin(name: string, mode: ThemeMode, c: ThemeColors): Theme {
 }
 
 /** The presets, in grid order. Default = the app's original dark palette
- *  (app/globals.css carries it as literals; tests pin the two equal).
- *  Catppuccin: base/surface0/surface1, mauve accent, lavender/pink/peach
- *  emphasis; Latte takes mantle/surface0 instead, because surface0 on a
- *  light page reads as a heavy gray slab, and Frappé's bold is flamingo
- *  (owner, 2026-11-04).
- *  Rosé Pine: base/surface/highlight-med, iris accent, iris/rose/gold
- *  emphasis. Gruvbox Dark: medium (bg0/bg0_s/bg2) with the bright
- *  accents; orange accent, blue/purple/aqua emphasis. Ivory: warm ivory
- *  page, terracotta accent, blue/green/clay emphasis. Pastel: a gray-cream
- *  page with soft green, purple and orange inks. NvChad Onedark: base46's
- *  onedark. */
+ *  (client/globals.css carries it as literals; tests pin the two equal).
+ *  Muted text and the three status inks are tuned to clear WCAG AA (≥4.5:1)
+ *  against BOTH the page background and the raised surface — the five
+ *  presets whose muted text shipped under 4.5 (NvChad, Pastel, Ivory, Rosé
+ *  Pine Dawn, Latte) and several status inks were darkened/lightened to
+ *  pass (tests/theme-contrast.test.ts pins the whole catalog). */
 export const BUILTIN_THEMES: readonly Theme[] = [
 	{
 		id: DEFAULT_THEME_ID,
@@ -149,19 +156,19 @@ export const BUILTIN_THEMES: readonly Theme[] = [
 		builtin: true,
 		colors: {
 			background: "#141414", surface: "#1c1c1c", border: "#434343", text: "#e6e6e6", textMuted: "#8d8d8d",
-			accent: "#8d8d8d", bold: "#e6e6e6", italic: "#e6e6e6", code: "#e6e6e6",
+			accent: "#8d8d8d", bold: "#ffffff", italic: "#b4c6ef", code: "#e7c787",
 			error: "#ef4444", success: "#22c55e", warning: "#f59e0b",
 		},
 	},
 	builtin("Catppuccin Latte", "light", {
-		background: "#eff1f5", surface: "#e6e9ef", border: "#ccd0da", text: "#4c4f69", textMuted: "#6c6f85",
-		accent: "#8839ef", bold: "#7287fd", italic: "#ea76cb", code: "#fe640b",
-		error: "#d20f39", success: "#40a02b", warning: "#df8e1d",
+		background: "#eff1f5", surface: "#e6e9ef", border: "#ccd0da", text: "#4c4f69", textMuted: "#63667a",
+		accent: "#8839ef", bold: "#5261b6", italic: "#994d85", code: "#b24608",
+		error: "#ce0f38", success: "#2f7620", warning: "#915c13",
 	}),
 	builtin("Catppuccin Frappé", "dark", {
-		background: "#303446", surface: "#414559", border: "#51576d", text: "#c6d0f5", textMuted: "#a5adce",
-		accent: "#ca9ee6", bold: "#eebebe", italic: "#f4b8e4", code: "#ef9f76",
-		error: "#e78284", success: "#a6d189", warning: "#e5c890",
+		background: "#303446", surface: "#414559", border: "#51576d", text: "#c6d0f5", textMuted: "#acb4d2",
+		accent: "#ca9ee6", bold: "#eebebe", italic: "#f4b8e4", code: "#efa27a",
+		error: "#eda1a2", success: "#a6d189", warning: "#e5c890",
 	}),
 	builtin("Catppuccin Macchiato", "dark", {
 		background: "#24273a", surface: "#363a4f", border: "#494d64", text: "#cad3f5", textMuted: "#a5adcb",
@@ -179,29 +186,29 @@ export const BUILTIN_THEMES: readonly Theme[] = [
 		error: "#eb6f92", success: "#9ccfd8", warning: "#f6c177",
 	}),
 	builtin("Rosé Pine Dawn", "light", {
-		background: "#faf4ed", surface: "#fffaf3", border: "#dfdad9", text: "#575279", textMuted: "#797593",
-		accent: "#907aa9", bold: "#907aa9", italic: "#d7827e", code: "#ea9d34",
-		error: "#b4637a", success: "#56949f", warning: "#ea9d34",
+		background: "#faf4ed", surface: "#fffaf3", border: "#dfdad9", text: "#575279", textMuted: "#6f6c87",
+		accent: "#907aa9", bold: "#7b6890", italic: "#9d5f5c", code: "#976522",
+		error: "#a1596d", success: "#45767f", warning: "#966421",
 	}),
 	builtin("Gruvbox Dark", "dark", {
 		background: "#282828", surface: "#32302f", border: "#504945", text: "#ebdbb2", textMuted: "#a89984",
 		accent: "#fe8019", bold: "#83a598", italic: "#d3869b", code: "#8ec07c",
-		error: "#fb4934", success: "#b8bb26", warning: "#fabd2f",
+		error: "#fc6b5a", success: "#b8bb26", warning: "#fabd2f",
 	}),
 	builtin("Ivory", "light", {
-		background: "#faf9f5", surface: "#f0eee6", border: "#e0ddd2", text: "#3d3d3a", textMuted: "#83827d",
-		accent: "#d97757", bold: "#3266c9", italic: "#3f8f6b", code: "#c4613f",
-		error: "#c43d3d", success: "#3f8f6b", warning: "#b8822a",
+		background: "#faf9f5", surface: "#f0eee6", border: "#e0ddd2", text: "#3d3d3a", textMuted: "#6b6b67",
+		accent: "#ca6f51", bold: "#3266c9", italic: "#357759", code: "#a85336",
+		error: "#bf3b3b", success: "#347759", warning: "#8c6320",
 	}),
 	builtin("Pastel", "light", {
-		background: "#f2f0e8", surface: "#e8e6dc", border: "#d6d3c6", text: "#4a4842", textMuted: "#8f8b80",
-		accent: "#4f8a46", bold: "#4f8a46", italic: "#8a5cb5", code: "#b8623b",
-		error: "#c0533f", success: "#4f8a46", warning: "#b8862c",
+		background: "#f2f0e8", surface: "#e8e6dc", border: "#d6d3c6", text: "#4a4842", textMuted: "#68655d",
+		accent: "#4f8a46", bold: "#417139", italic: "#7d53a4", code: "#9b5332",
+		error: "#a74837", success: "#417139", warning: "#835f1f",
 	}),
 	builtin("NvChad Onedark", "dark", {
-		background: "#1e222a", surface: "#282c34", border: "#42464e", text: "#abb2bf", textMuted: "#565c64",
+		background: "#1e222a", surface: "#282c34", border: "#42464e", text: "#abb2bf", textMuted: "#91959a",
 		accent: "#61afef", bold: "#c882e7", italic: "#a3b8ef", code: "#e7c787",
-		error: "#e06c75", success: "#98c379", warning: "#e7c787",
+		error: "#e1737b", success: "#98c379", warning: "#e7c787",
 	}),
 ];
 
@@ -254,7 +261,8 @@ const HOVER_STEP = 14;
 /** THE adapter: 12 theme colors → the CSS variables set on <html>.
  *  `--accent` stays the shadcn HOVER surface (derived from `surface`, so
  *  hovers never turn the highlight color); the theme's accent is
- *  `--lh-accent` (ring, toggles, the selected theme card). */
+ *  `--lh-accent` (ring, toggles, the selected theme card). `mode` is the
+ *  RENDERED variant (dark/light), used only for the hover direction. */
 export function themeVars(c: ThemeColors, mode: ThemeMode): Record<string, string> {
 	return {
 		"--background": c.background,
@@ -287,7 +295,8 @@ export function themeVars(c: ThemeColors, mode: ThemeMode): Record<string, strin
 }
 
 /** Export: the active theme with every override applied — importing the
- *  file back reproduces exactly what is on screen. */
+ *  file back reproduces exactly what is on screen. The result is always a
+ *  valid, importable ThemeFile (12 #hex colors, capped name). */
 export function exportThemeFile(theme: ThemeFile, appearance: AppearanceSettings | undefined): ThemeFile {
 	return { name: theme.name, mode: theme.mode, colors: effectiveColors(theme, appearance) };
 }

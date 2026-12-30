@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { XIcon } from "lucide-react";
+import { XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { getRightPanelTab } from "@/components/registries/right-panel-tabs";
 import { useOptionalChatActions, useRightPanel } from "./ChatSessionContext";

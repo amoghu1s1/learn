@@ -224,7 +224,7 @@ export function DraftShell({
 										This kind of session needs the &ldquo;{pluginKind.pluginName}&rdquo; plugin, which is disabled or not installed.
 									</p>
 								) : (
-								<div data-attachment-composer="" className="pointer-events-auto overflow-hidden rounded-2xl border bg-card shadow-lg">
+								<div data-attachment-composer="" className="pointer-events-auto overflow-hidden rounded-2xl border bg-card lh-surface-pop">
 									<Composer
 										busy={false}
 										starting={busy}

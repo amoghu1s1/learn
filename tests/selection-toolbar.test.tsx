@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseHTML } from "linkedom";
-import { Quote } from "lucide-react";
+import { Quote } from "@/components/icons";
 import { SelectionToolbarButtons, resolveSelectionButtons } from "../components/selection-toolbar.tsx";
 import { nativeSelectionAction, type SelectionAction } from "../components/selection-action-registry.ts";
 import type { CapturedSelection } from "../components/selection-text.ts";
@@ -43,10 +43,11 @@ describe("SelectionToolbarButtons", () => {
 		assert.ok(fallback);
 	});
 
-	it("is opaque in dark mode too (the outline variant's dark fill is translucent)", () => {
+	it("is opaque with semantic popover token (no dark: override)", () => {
 		const document = documentFor([action()]);
 		const classes = document.querySelector("button")!.getAttribute("class")!.split(/\s+/);
-		assert.ok(classes.includes("dark:bg-popover"), classes.join(" "));
+		assert.ok(classes.includes("bg-popover"), classes.join(" "));
+		assert.ok(classes.includes("lh-surface-pop"), classes.join(" "));
 		assert.ok(!classes.includes("dark:bg-input/30"));
 		assert.ok(!classes.includes("dark:hover:bg-input/50"));
 	});

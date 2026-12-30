@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Loader2Icon, MicIcon, SquareIcon } from "lucide-react";
+import { Loader2Icon, MicIcon, SquareIcon } from "@/components/icons";
 import { useSettingsDialog } from "@/components/settings/settings-dialog";
 import { Hint } from "@/components/ui/hint";
 import { DICTATION_SAMPLE_RATE } from "@/src/core";
@@ -379,7 +379,7 @@ export function DictationBar({ dictation, disabled = false }: { dictation: Dicta
 				if (row) { clearError(); openSettings("keys", row); } else toggle();
 			}} disabled={disabled || blocked} aria-label={error ? `Dictation failed: ${error}` : "Dictate"}
 				data-testid="dictation-toggle" data-dictation-error={error ? "" : undefined}
-				className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-border/50 bg-card/50 text-xs text-muted-foreground/70 shadow-lg backdrop-blur transition-colors hover:border-border hover:text-muted-foreground">
+				className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-border/50 bg-card/50 text-xs text-muted-foreground lh-surface-pop backdrop-blur transition-colors hover:border-border hover:text-muted-foreground">
 				<MicIcon aria-hidden className="size-3.5 shrink-0" />
 				<span className="lh-dictate-label max-w-full truncate">
 					<span className={error ? "lh-dictate-error" : undefined}>{error ?? "Dictate"}</span>

@@ -37,6 +37,7 @@ import type { ChatSettings } from "./contracts/chat.ts";
 import { isSearchEngineId, type SearchEngineId } from "./search.ts";
 import { isDictationLanguage, isDictationEngineId, isGroqDictationModel, type DictationEngineId, type DictationLanguage, type GroqDictationModel } from "./dictation.ts";
 import { parseFileAccessSettings, type FileAccessSettings } from "./file-access.ts";
+import type { AppearanceMode } from "./appearance-palette.ts";
 import { COLOR_OVERRIDE_KEYS, isThemeId, type AppearanceColorOverrides } from "./themes.ts";
 import type { KeyAction } from "./keyboard.ts";
 
@@ -425,10 +426,10 @@ export const DISCLOSURE_KINDS = Object.keys(DISCLOSURES) as DisclosureKind[];
 
 /** Appearance settings — theme, color overrides, type, markdown emphasis. */
 export interface AppearanceSettings {
+	/** "dark" | "light" | "system" (follow the OS; default dark). */
+	mode?: AppearanceMode;
 	/** The active theme id (core/themes.ts presets or a custom file under
-	 *  THEMES_DIR). Absent or gone = "default". The theme declares the
-	 *  mode (dark/light) — the old `mode`/`lightBackground` keys are no
-	 *  longer read (theme wave, 2026-11-04). */
+	 *  THEMES_DIR). Absent or gone = "default". */
 	theme?: string;
 	/** The background override (null = the theme's). Kept at its pre-theme
 	 *  key so existing records keep their color. */
@@ -442,6 +443,14 @@ export interface AppearanceSettings {
 	/** Reading font size in px (12–24, default 16). Headings render as
 	 *  multiples of this, so one knob scales the document coherently. */
 	proseFontSize?: number;
+	/** Reading column max-width in rem (32–72, default 46). */
+	proseWidth?: number;
+	/** Reading prose line-height multiplier (1.2–2.2, default 1.65). */
+	proseLineHeight?: number;
+	/** Reading prose letter-spacing in em (0–0.15, default 0 = normal). */
+	proseLetterSpacing?: number;
+	/** Reading prose word-spacing in em (0–0.4, default 0 = normal). */
+	proseWordSpacing?: number;
 	/** Permit normal font ligatures in code (including inline code and code editors). Default false; prose is unaffected. */
 	codeLigatures?: boolean;
 	/** Session names in CMU Serif (default true — today's look). */
@@ -581,11 +590,16 @@ export interface FactorySettings {
 	general: Required<GeneralSettings>;
 	dictation: Required<DictationSettings>;
 	appearance: {
+		mode: AppearanceMode;
 		theme: string;
 		background: string | null;
 		colors: AppearanceColorOverrides;
 		fontFamily: string | null;
 		proseFontSize: number;
+		proseWidth: number;
+		proseLineHeight: number;
+		proseLetterSpacing: number;
+		proseWordSpacing: number;
 		codeLigatures: boolean;
 		sessionNameSerif: boolean;
 		compactSessionList: boolean;
@@ -609,11 +623,16 @@ export const FACTORY_SETTINGS: FactorySettings = {
 	general: { autoUpdate: true },
 	dictation: { engine: "deepgram", language: "en", customBaseUrl: "", customModel: "", groqModel: "whisper-large-v3-turbo" },
 	appearance: {
+		mode: "dark",
 		theme: "default",
 		background: null, // null = the active theme's background
 		colors: {}, // no overrides: every color is the theme's
 		fontFamily: null, // Source Sans 3
 		proseFontSize: 16,
+		proseWidth: 46,
+		proseLineHeight: 1.65,
+		proseLetterSpacing: 0,
+		proseWordSpacing: 0,
 		codeLigatures: false,
 		sessionNameSerif: true,
 		compactSessionList: false,
@@ -637,6 +656,14 @@ export const EXTRACTION_CHUNK_TOKENS_FLOOR = 500;
 
 const PROSE_FONT_MIN = 12;
 const PROSE_FONT_MAX = 24;
+const PROSE_WIDTH_MIN = 32;
+const PROSE_WIDTH_MAX = 72;
+const PROSE_LINE_HEIGHT_MIN = 1.2;
+const PROSE_LINE_HEIGHT_MAX = 2.2;
+export const PROSE_LETTER_SPACING_MIN = 0;
+export const PROSE_LETTER_SPACING_MAX = 0.15;
+export const PROSE_WORD_SPACING_MIN = 0;
+export const PROSE_WORD_SPACING_MAX = 0.4;
 
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
@@ -854,9 +881,8 @@ function sanitizeMdRendering(raw: unknown): MdRenderingSettings {
 
 function sanitizeAppearance(raw: Record<string, unknown>): AppearanceSettings {
 	const out: AppearanceSettings = {};
-	// Theme wave (2026-11-04): `mode`/`lightBackground` (light-mode wave)
-	// are no longer read — the theme declares the mode. Dropped here like
-	// the graph's dead rungs; the next appearance write flushes them.
+	// Display mode (light/system wave) — dark | light | system (follow OS).
+	if (raw.mode === "dark" || raw.mode === "light" || raw.mode === "system") out.mode = raw.mode;
 	if (isThemeId(raw.theme)) out.theme = raw.theme;
 	if (raw.background !== undefined) out.background = sanitizeHexOrNull(raw.background);
 	if (raw.colors !== null && typeof raw.colors === "object" && !Array.isArray(raw.colors)) {
@@ -872,6 +898,20 @@ function sanitizeAppearance(raw: Record<string, unknown>): AppearanceSettings {
 	}
 	if (typeof raw.proseFontSize === "number" && Number.isFinite(raw.proseFontSize)) {
 		out.proseFontSize = clamp(Math.round(raw.proseFontSize), PROSE_FONT_MIN, PROSE_FONT_MAX);
+	}
+	if (typeof raw.proseWidth === "number" && Number.isFinite(raw.proseWidth)) {
+		out.proseWidth = clamp(Math.round(raw.proseWidth), PROSE_WIDTH_MIN, PROSE_WIDTH_MAX);
+	}
+	if (typeof raw.proseLineHeight === "number" && Number.isFinite(raw.proseLineHeight)) {
+		out.proseLineHeight = clamp(Math.round(raw.proseLineHeight * 100) / 100, PROSE_LINE_HEIGHT_MIN, PROSE_LINE_HEIGHT_MAX);
+	}
+	if (typeof raw.proseLetterSpacing === "number" && Number.isFinite(raw.proseLetterSpacing)) {
+		const rounded = Math.round(raw.proseLetterSpacing * 100) / 100;
+		out.proseLetterSpacing = clamp(rounded === 0 ? 0 : rounded, PROSE_LETTER_SPACING_MIN, PROSE_LETTER_SPACING_MAX);
+	}
+	if (typeof raw.proseWordSpacing === "number" && Number.isFinite(raw.proseWordSpacing)) {
+		const rounded = Math.round(raw.proseWordSpacing * 100) / 100;
+		out.proseWordSpacing = clamp(rounded === 0 ? 0 : rounded, PROSE_WORD_SPACING_MIN, PROSE_WORD_SPACING_MAX);
 	}
 	const codeLigatures = boolOrDrop(raw.codeLigatures);
 	if (codeLigatures !== undefined) out.codeLigatures = codeLigatures;

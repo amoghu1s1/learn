@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Pencil, Quote } from "lucide-react";
+import { ArrowUpRight, Pencil, Quote } from "@/components/icons";
 import { MenuShell } from "./menu-shell";
 import { citationLabel, type TutorCitation } from "@/src/core";
 import { useOptionalInteractionLayers } from "./interaction-layers";
@@ -90,7 +90,7 @@ export function CitationChip({ citation, variant, contentEditable, source }: Cit
 				</button>
 			) : null}
 			{cardOpen ? (
-				<MenuShell highlightOptions={false} anchorRef={labelRef} onClose={() => { setCardOpen(false); return "closed"; }} testid="citation-quote-card" preferredSide="up" align="left" menuClass="w-80 rounded-xl border bg-popover p-3 text-sm shadow-xl">
+				<MenuShell highlightOptions={false} anchorRef={labelRef} onClose={() => { setCardOpen(false); return "closed"; }} testid="citation-quote-card" preferredSide="up" align="left" menuClass="w-80 rounded-xl border bg-popover p-3 text-sm lh-surface-pop">
 					<div ref={cardRef}>
 						<CitationQuoteCard citation={citation} onOpenSource={() => { setCardOpen(false); if (labelRef.current) openSource(labelRef.current); }} />
 					</div>

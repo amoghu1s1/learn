@@ -117,7 +117,7 @@ export function ThinkingBlock({
 				<TranscriptChevron />
 			</button>
 			{open && (
-				<div>{text && <span className="lh-prose mt-1.5 block whitespace-pre-wrap text-[15px] italic text-foreground/50"><PathText text={text} /></span>}<SubmittedImages images={images} /></div>
+				<div>{text && <span className="lh-prose mt-1.5 block whitespace-pre-wrap italic text-foreground/50"><PathText text={text} /></span>}<SubmittedImages images={images} /></div>
 			)}
 		</LearnerRail>
 	);

@@ -34,7 +34,7 @@ export function SelectionToolbarButtons({ buttons, onInvoke }: {
 				disabled={disabledLabel !== null || busy} aria-busy={busy || undefined}
 				aria-label={disabledLabel ?? action.ariaLabel ?? action.name}
 				title={disabledLabel ?? action.name}
-				className="min-w-0 max-w-full bg-popover shadow-md dark:bg-popover dark:hover:bg-accent"
+				className="min-w-0 max-w-full bg-popover hover:bg-accent lh-surface-pop"
 				// Keep the learner's selection alive through the click.
 				onPointerDown={event => event.preventDefault()}
 				onClick={() => onInvoke(action)}>

@@ -311,7 +311,7 @@ export function CoverageMenuBody({
 			{visibleError && (
 				<span
 					data-testid="ctx-coverage-error"
-					className="text-[11px] leading-snug text-destructive break-words"
+					className="text-xs leading-snug text-destructive break-words"
 				>
 					{visibleError}
 				</span>
@@ -444,7 +444,7 @@ function SessionCoverageRing({ chatId, refreshKey }: { chatId: string; refreshKe
 			{open && (
 				<AnchoredPopover anchorRef={anchorRef} insideRef={rootRef} title="Extraction coverage" role="region"
 					followAnchor focus="none" gap={6} testid="coverage-ring-popover" onClose={() => { setOpen(false); return "closed"; }}
-					className="w-64 rounded-xl border bg-card p-3 text-xs shadow-xl">
+					className="w-64 rounded-xl border bg-card p-3 text-xs lh-surface-pop">
 					<CoverageRingDetail coverage={coverage} chunkTokens={basis.chunkTokens} />
 				</AnchoredPopover>
 			)}
@@ -528,7 +528,7 @@ export function CoverageRingDetail({ coverage, chunkTokens }: { coverage: Sessio
 				{!coverage.running && coverage.lastError && (
 					<div
 						data-testid="coverage-ring-error"
-						className="mt-1 border-t pt-1.5 text-[11px] leading-snug text-destructive break-words"
+						className="mt-1 border-t pt-1.5 text-xs leading-snug text-destructive break-words"
 					>
 						{coverage.lastError}
 					</div>

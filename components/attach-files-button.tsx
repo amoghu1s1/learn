@@ -2,7 +2,7 @@
 
 import { cloneElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { PaperclipIcon } from "lucide-react";
+import { PaperclipIcon } from "@/components/icons";
 import { Hint } from "@/components/ui/hint";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
 import { uploadAttachments } from "@/components/file-path-drop-zone";
@@ -130,7 +130,7 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 					disabled={uploading}
 					data-testid="attach-files"
 					onClick={() => { setNotice(""); pickerRef.current?.click(); }}
-					className="flex size-10 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-40"
+					className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-40"
 				>
 					<PaperclipIcon className="size-4" />
 				</button>
@@ -138,7 +138,7 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 			{notice && <AttachmentPopup anchorRef={buttonRef} rootRef={popupRef} open={false} close={() => setNotice("")}><div ref={popupRef} role="status"
 				data-testid="attachment-popup"
 				style={{ position: "fixed", zIndex: 60, ...(placement ?? { left: 0, top: 0, visibility: "hidden" }), overflowY: "auto" }}
-				className="w-64 rounded-lg border bg-card p-2 text-xs text-muted-foreground shadow-lg">
+				className="w-64 rounded-lg border bg-card p-2 text-xs text-muted-foreground lh-surface-pop">
 				{notice}
 			</div></AttachmentPopup>}
 		</div>

@@ -79,7 +79,7 @@ for (const kind of ["chains", "diagram", "plan"] as const) {
 		const button = closeButtons[0]!;
 		assert.equal(button.getAttribute("data-variant"), "ghost");
 		assert.equal(button.getAttribute("data-size"), "icon-xs");
-		assert.ok(button.querySelector('svg.lucide-x[aria-hidden="true"]'));
+		assert.ok(button.querySelector('svg[data-icon="x"][aria-hidden="true"]'));
 		if (kind === "chains") {
 			assert.equal(button.getAttribute("title"), "Close chains");
 			assert.equal(button.closest("header")?.lastElementChild, button, "close remains at the end of the native TopBar");

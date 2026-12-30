@@ -78,7 +78,7 @@ describe("status chrome speaks the theme tokens", () => {
 				}}
 			/>,
 		);
-		assert.match(out, /data-slot="status-badge"[^>]*color:var\(--lh-success\);background-color:color-mix\(in oklab, var\(--lh-success\) 15%, transparent\)/);
+		assert.match(out, /data-slot="status-badge"[^>]*color:var\(--lh-success\);border-color:color-mix\(in oklab, var\(--lh-success\) 32%, var\(--border\)\)/);
 		assert.doesNotMatch(out, /green-500/);
 	});
 });

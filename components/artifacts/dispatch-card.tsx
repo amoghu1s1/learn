@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useState } from "react";
-import { CheckIcon, CircleHelpIcon, SettingsIcon, XIcon } from "lucide-react";
+import { CheckIcon, CircleHelpIcon, SettingsIcon, XIcon } from "@/components/icons";
 import { JobsContext, SavedDispatchReturnsContext, type DispatchOutcome } from "@/components/jobs-context";
 import { ChatActionsContext } from "@/components/chat";
 import { isModelsRefusal, isProviderKeyRefusal, type DispatchJobStatus, type JobKind } from "@/src/core";

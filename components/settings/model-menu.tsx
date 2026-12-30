@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/icons";
 import type { ModelCatalogEntry } from "@/src/core";
 import { ANTIGRAVITY_PROVIDER, CUSTOM_PROVIDER, fuzzyScore } from "@/src/core";
 import { formatTokens } from "@/components/usage-format";
@@ -253,7 +253,7 @@ export function ProviderMenuList({
 							}`}
 						>
 							<span className="truncate text-card-foreground">{p.label}</span>
-							<span className="shrink-0 font-mono text-[11px] text-muted-foreground">{p.envVar}</span>
+							<span className="shrink-0 font-mono text-xs text-muted-foreground">{p.envVar}</span>
 						</button>
 					</li>
 				))}
@@ -384,7 +384,12 @@ export function FontMenuList({
 										i === menuIdx ? "bg-accent/40 ring-1 ring-inset ring-border" : ""
 									}${effective && i !== menuIdx ? " bg-muted/60" : ""}`}
 								>
-									<span className="truncate text-card-foreground">{family ?? "Source Sans 3"}</span>
+									<span
+										className="truncate text-card-foreground"
+										style={{ fontFamily: family ? `"${family}", sans-serif` : "var(--font-sans3), sans-serif" }}
+									>
+										{family ?? "Source Sans 3"}
+									</span>
 									<span className="shrink-0 text-muted-foreground">{isDefault ? "default" : effective && <span aria-hidden>✓</span>}</span>
 								</button>
 							</li>

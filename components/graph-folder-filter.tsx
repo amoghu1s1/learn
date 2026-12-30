@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { FolderIcon, FunnelIcon } from "lucide-react";
+import { FolderIcon, FunnelIcon } from "@/components/icons";
 import { graphFolderCheck, toggleGraphFolder, type SourceFolder, type SourceOrganization } from "@/src/core";
 import { usePopoverDismiss } from "@/components/popover-dismiss";
 import { useInteractionLayers, type CloseReason } from "@/components/interaction-layers";
@@ -127,7 +127,7 @@ export function GraphFolderFilterControl({ organization, listed, selected, onCha
 					className={cn(
 						"flex h-9 items-center gap-1.5 rounded-xl transition-colors hover:bg-accent",
 						activeCount > 0
-							? "border border-primary/60 bg-card/85 px-2.5 text-foreground shadow-lg backdrop-blur"
+							? "border border-primary/60 bg-card/85 px-2.5 text-foreground lh-surface-pop backdrop-blur"
 							: cn("w-[38px] justify-center", open ? "text-foreground" : "text-muted-foreground hover:text-foreground"),
 					)}
 				>
@@ -141,16 +141,16 @@ export function GraphFolderFilterControl({ organization, listed, selected, onCha
 			    controls and node card. It stays below covers and floating windows. */}
 			{open && (
 				<div ref={panelRef} role="group" aria-label="Show folders" tabIndex={-1} data-testid="graph-folder-filter-panel"
-					className="absolute left-0 top-full z-20 mt-2 flex max-h-[60vh] w-64 flex-col rounded-xl border bg-card/85 p-2 shadow-lg backdrop-blur">
+					className="absolute left-0 top-full z-20 mt-2 flex max-h-[60vh] w-64 flex-col rounded-xl border bg-card/85 p-2 lh-surface-pop backdrop-blur">
 					<div className="mb-1 flex items-center justify-between gap-2 px-2">
-						<span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Show folders</span>
+						<span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Show folders</span>
 						{activeCount > 0 && (
 							<button type="button" data-testid="graph-folder-filter-clear" data-folder-filter-control onClick={() => {
 								// This button disappears once cleared; keep focus inside the popup.
 								(panelRef.current?.querySelector<HTMLElement>("input[data-folder-filter-control]") ?? panelRef.current)?.focus();
 								onChange(new Set());
 							}}
-								className="text-[10px] text-muted-foreground transition-colors hover:text-foreground">Show all</button>
+								className="text-xs text-muted-foreground transition-colors hover:text-foreground">Show all</button>
 						)}
 					</div>
 					<div className="overflow-y-auto">

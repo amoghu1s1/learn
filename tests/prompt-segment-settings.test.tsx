@@ -2,7 +2,6 @@ import React, { act } from "react";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { parseHTML } from "linkedom";
-import { SettingsDialogProvider, useSettingsDialog } from "../components/settings/settings-dialog.tsx";
 import { promptSegmentName } from "../components/settings/prompt-segment-row.tsx";
 import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
 import type { AgentSettings } from "../src/core/index.ts";
@@ -85,6 +84,7 @@ it("edits one segment with recoverable Settings writes and refreshes without Pro
 	Object.assign(globalThis, globals);
 	const restoreModal = installModalDom(dom);
 	const { createRoot } = await import("react-dom/client");
+	const { SettingsDialogProvider, useSettingsDialog } = await import("../components/settings/settings-dialog.tsx");
 	const root = createRoot(document.querySelector("#root")!);
 	const dialog = () => document.querySelector<HTMLElement>('[data-testid="prompt-segment-dialog"]');
 	const row = () => document.querySelector<HTMLElement>(`[data-testid="prompt-segment-${path}"]`)!;

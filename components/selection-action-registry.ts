@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { SvgIcon } from "@/components/icons";
 import type { CapturedSelection } from "./selection-text";
 
 export interface SelectionActionAvailability {
@@ -11,7 +11,7 @@ export interface SelectionAction {
 	key: string;
 	name: string;
 	ariaLabel?: string;
-	icon?: LucideIcon | string;
+	icon?: SvgIcon | string;
 	availability(capture: CapturedSelection): SelectionActionAvailability | null;
 	/** Synchronous admission. True dismisses the matching selection. */
 	invoke(capture: CapturedSelection): boolean;
@@ -19,7 +19,7 @@ export interface SelectionAction {
 
 /** Native actions have the same availability/admission contract. */
 export function nativeSelectionAction({ id, visible, disabledLabel, onSelect, ...chrome }: {
-	id: string; name: string; ariaLabel?: string; icon: LucideIcon;
+	id: string; name: string; ariaLabel?: string; icon: SvgIcon;
 	visible?: (capture: CapturedSelection) => boolean;
 	disabledLabel?: (capture: CapturedSelection) => string | null;
 	onSelect: (capture: CapturedSelection) => boolean;

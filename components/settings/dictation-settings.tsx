@@ -41,7 +41,7 @@ function DictationChoiceMenu({ label, selected, choices, placeholder, testid, di
 			aria-label={label} aria-expanded={open && !disabled} data-testid={testid} disabled={disabled}
 			className="min-w-20 max-w-[65%]" onClick={() => setOpen(value => !value)} />
 		{open && !disabled && <MenuShell anchorRef={triggerRef} testid={`${testid}-menu`} preferredSide="down"
-			menuClass="flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 rounded-xl border border-border bg-card p-2 text-xs shadow-xl"
+			menuClass="flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 rounded-xl border border-border bg-card p-2 text-xs lh-surface-pop"
 			onClose={reason => { setOpen(false); if (reason === "escape") triggerRef.current?.focus(); return "closed"; }}>
 			{choices.map(choice => <button type="button" key={choice.id} data-testid={`${testid}-${choice.id}`}
 				className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-card-foreground ${selected === choice.id ? "bg-muted/60" : ""}`}
@@ -170,7 +170,7 @@ export function CustomDictationSettings({ shown, expanded, onToggle, onFold }: {
 		<button ref={triggerRef} type="button" data-testid="dictation-custom-editor-toggle" aria-expanded={editing} onClick={onToggle}
 			className="flex w-full items-center justify-between gap-3 rounded-sm px-1 py-1.5 text-left text-xs transition-colors hover:bg-accent/50">
 			<span className="font-ui text-foreground">Transcription server</span>
-			<span className="max-w-[60%] truncate font-mono text-[11px] text-muted-foreground">{savedUrl || "Not configured"}</span>
+			<span className="max-w-[60%] truncate font-mono text-xs text-muted-foreground">{savedUrl || "Not configured"}</span>
 		</button>
 		{editing && <div data-testid="dictation-custom-editor" className="flex flex-col gap-2">
 			<SettingsRow label="Base URL" hint="OpenAI-compatible API base, including /v1 if required">
@@ -190,7 +190,7 @@ export function CustomDictationSettings({ shown, expanded, onToggle, onFold }: {
 				</div>
 			</>}
 			<div className="flex justify-end"><button type="button" className={actionClass} disabled={locked} onClick={cancel}>Cancel</button></div>
-			<p className="text-[11px] text-muted-foreground/70">Audio is sent to this server. Localhost refers to the machine running LearnHarness.</p>
+			<p className="text-xs text-muted-foreground">Audio is sent to this server. Localhost refers to the machine running LearnHarness.</p>
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 		</div>}
 	</div>;

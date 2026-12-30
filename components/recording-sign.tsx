@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Loader2Icon, MicIcon, SquareIcon } from "lucide-react";
+import { Loader2Icon, MicIcon, SquareIcon } from "@/components/icons";
 import { useLiveRecording, type LiveRecording } from "@/components/dictation-state";
 import { closestThroughShadow, containsThroughShadow } from "@/components/focus-origin";
 import { isInteractionElementVisible, useOptionalInteractionLayers, type InteractionLayersController } from "@/components/interaction-layers";
@@ -217,7 +217,7 @@ export function RecordingSign() {
 	if (!target) return null;
 	return createPortal(<>
 		{recording && place && place.kind !== "bar" && <div data-testid="recording-sign-floating" ref={place.kind === "float" ? floating : undefined}
-			className="lh-no-drag fixed left-1/2 top-2 z-[1000] flex -translate-x-1/2 items-center gap-1.5 rounded-lg border bg-card py-0.5 pr-2.5 pl-0.5 shadow-lg">
+			className="lh-no-drag fixed left-1/2 top-2 z-[1000] flex -translate-x-1/2 items-center gap-1.5 rounded-lg border bg-card py-0.5 pr-2.5 pl-0.5 lh-surface-pop">
 			<SignButton recording={recording} namesShortcut={place.kind === "dialog" || recording.kind !== "plugin"} />
 		</div>}
 		<span role="status" aria-live="polite" className="sr-only">{said}</span>

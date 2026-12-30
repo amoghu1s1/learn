@@ -171,7 +171,7 @@ export function SessionNotesPanel({ chatId, focusRequestKey }: SessionNotesPanel
 				onClose={() => setDialog(null)}
 				aria-label={dialogTitle}
 				backdropProps={{ className: "fixed inset-0 flex items-center justify-center bg-black/50 p-4" }}
-				frame={<div className="w-full max-w-lg rounded-lg border bg-background shadow-lg" />}
+				frame={<div className="w-full max-w-lg rounded-lg border bg-background lh-surface-dialog" />}
 			>
 				{dialog && (
 					<div className="lh-session-notes-recovery">

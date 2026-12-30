@@ -186,12 +186,24 @@ it("the fullscreen button opens the same SVG image and inversion; download keeps
 			}
 			return element;
 		}) as typeof originalCreateElement;
-		await act(async () => { host.querySelector('[data-testid="visual-download"]')!.dispatchEvent(new dom.window.Event("click", { bubbles: true })); });
-		assert.ok(downloaded);
-		assert.equal(await downloaded.text(), originalSvg);
-		assert.equal(downloaded.type, "image/svg+xml");
-		assert.deepEqual(clicked, { name: "figure.svg", href: "blob:figure-test" });
-		assert.equal(revoked, "blob:figure-test");
+		const originalSetTimeout = globalThis.setTimeout;
+		const scheduled: Array<() => void> = [];
+		globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+			if (ms === 1000) { scheduled.push(fn); return 0 as unknown as ReturnType<typeof setTimeout>; }
+			return originalSetTimeout(fn, ms);
+		}) as typeof setTimeout;
+		try {
+			await act(async () => { host.querySelector('[data-testid="visual-download"]')!.dispatchEvent(new dom.window.Event("click", { bubbles: true })); });
+			await act(async () => { host.querySelector('[data-testid="visual-download-source"]')!.dispatchEvent(new dom.window.Event("click", { bubbles: true })); });
+			assert.ok(downloaded);
+			assert.equal(await downloaded.text(), originalSvg);
+			assert.equal(downloaded.type, "text/plain");
+			assert.deepEqual(clicked, { name: "figure.source.svg", href: "blob:figure-test" });
+			for (const fn of scheduled) fn();
+			assert.equal(revoked, "blob:figure-test");
+		} finally {
+			globalThis.setTimeout = originalSetTimeout;
+		}
 	} finally {
 		try {
 			await act(async () => root.unmount());

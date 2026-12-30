@@ -26,9 +26,8 @@
  * an EXPAND icon (opens the session overlay) when a chat page is mounted.
  */
 
-import { cloneElement, createContext, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { CheckIcon, CopyIcon, MaximizeIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cloneElement, createContext, isValidElement, useContext, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { MaximizeIcon } from "@/components/icons";
 import {
 	CodeBlock,
 	extractTableDataFromElement,
@@ -41,85 +40,14 @@ import { MermaidError } from "@/components/mermaid-error";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { chartSize, useChartFont, useSessionMermaid } from "@/components/session-overlay";
 import { Hint } from "@/components/ui/hint";
+import { CopyCorner } from "@/components/copy-corner";
+import { InlineSvgFigure } from "@/components/artifacts/inline-svg-figure";
+
+export { CopyCorner };
 
 /** Local rendering profile for host-mounted, display-only Markdown. Ordinary
  * transcript rendering (including SSR/static Streamdown) stays interactive. */
 export const MarkdownDisplayOnlyContext = createContext(false);
-
-// ─── The one affordance: the hover-reveal corner copy ────────────────────────
-
-/** Clipboard write with a fallback: navigator.clipboard needs the
- *  `clipboard-sanitized-write` permission, which Electron's deny-by-default
- *  handler (electron/main.cjs) must grant from the loopback origin — and
- *  browsers with a stale/absent API reject too. The hidden-textarea
- *  execCommand path is the belt under that: a failed write would otherwise
- *  be a silent no-op, which is exactly what the owner saw. Returns whether
- *  the copy landed (drives the Copied pill). */
-async function copyText(text: string): Promise<boolean> {
-	try {
-		await navigator.clipboard.writeText(text);
-		return true;
-	} catch {
-		/* fall through to the legacy path */
-	}
-	try {
-		const ta = document.createElement("textarea");
-		ta.value = text;
-		ta.setAttribute("readonly", "");
-		ta.style.position = "fixed";
-		ta.style.opacity = "0";
-		document.body.appendChild(ta);
-		ta.select();
-		const ok = document.execCommand("copy");
-		ta.remove();
-		return ok;
-	} catch {
-		return false;
-	}
-}
-
-/** A small muted copy icon for a block's top-right corner. The CONSUMER'S
- *  wrapper carries `group/md relative` (a NAMED group — the message container
- *  is also a `group`, and an unnamed group-hover would light EVERY corner in
- *  the message at once, the all-at-once the owner saw) and positions this
- *  via className; the icon self-hides until hover (opacity-0 →
- *  group-hover/md:opacity-100). Copies getText() on click; the icon flips
- *  to a check for a beat — enough feedback on its own (a "Copied" pill was
- *  tried and removed by owner ask, 2026-09-19). */
-export function CopyCorner({
-	getText,
-	label,
-	className,
-}: {
-	getText: () => string;
-	label: string;
-	className?: string;
-}) {
-	const [copied, setCopied] = useState(false);
-	const timerRef = useRef<number | undefined>(undefined);
-	useEffect(() => () => window.clearTimeout(timerRef.current), []);
-	return (
-		<span className={cn("relative inline-flex", className)}>
-			<button
-				type="button"
-				aria-label={label}
-				data-testid="md-copy"
-				className="flex size-6 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/md:opacity-100"
-				onClick={(e) => {
-					blurAfterPointerClick(e);
-					void copyText(getText()).then((ok) => {
-						if (!ok) return;
-						setCopied(true);
-						window.clearTimeout(timerRef.current);
-						timerRef.current = window.setTimeout(() => setCopied(false), 1500);
-					});
-				}}
-			>
-				{copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-			</button>
-		</span>
-	);
-}
 
 // ─── Code + mermaid fences (the Streamdown `code` override) ──────────────────
 
@@ -214,7 +142,7 @@ function MermaidInline({ chart, getSource }: { chart: string; getSource: () => s
 						type="button"
 						aria-label="Expand diagram"
 						data-testid="md-mermaid-expand"
-												className="flex size-6 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/md:opacity-100"
+												className="flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/md:opacity-100"
 						onClick={(e) => {
 							blurAfterPointerClick(e);
 							overlay.openMermaid(chart);
@@ -229,15 +157,61 @@ function MermaidInline({ chart, getSource }: { chart: string; getSource: () => s
 	);
 }
 
-/** The Streamdown `code` override: inline code passes through with the
- *  house inline classes; block fences split — mermaid renders as the bare
- *  chart above, everything else delegates to streamdown's exported
- *  CodeBlock (shiki highlighting + line numbers preserved) inside a
- *  hover-copy wrapper, with NO children so its sticky button row never
- *  mounts. The container/look is CSS-melted in globals.css
- *  (data-streamdown="code-block"…). */
-export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps & { passive?: boolean }) {
+/** A hand-drawn ```svg figure in the message flow — delegates to the shared
+ *  InlineSvgFigure, which owns themed rendering, width cap, corner actions
+ *  (copy/full-screen/invert/PNG), and the streaming spinner. */
+function SvgFigure({ source }: { source: string }) {
 	const displayOnly = useContext(MarkdownDisplayOnlyContext);
+	const incomplete = useIsCodeFenceIncomplete();
+	return (
+		<InlineSvgFigure
+			source={source}
+			incomplete={incomplete}
+			showControls={!displayOnly}
+			allowEscalation={false}
+			renderFallback={(s) => <CodeFence source={s} language="xml" incomplete={false} />}
+		/>
+	);
+}
+
+/** A highlighted code block (streamdown's CodeBlock: shiki + line numbers)
+ *  inside the hover-copy wrapper, with NO children so its sticky button row
+ *  never mounts. */
+function CodeFence({
+	source,
+	language,
+	className,
+	incomplete,
+	startLine,
+	lineNumbers = true,
+}: {
+	source: string;
+	language: string;
+	className?: string;
+	incomplete: boolean;
+	startLine?: number;
+	lineNumbers?: boolean;
+}) {
+	const displayOnly = useContext(MarkdownDisplayOnlyContext);
+	return (
+		<div className="group/md relative" data-testid="md-code">
+			{!displayOnly && <CopyCorner className="absolute top-1.5 right-2 z-10" getText={() => source} label="Copy code" touchVisible />}
+			<CodeBlock
+				code={source}
+				language={language}
+				className={className}
+				isIncomplete={incomplete}
+				startLine={startLine !== undefined && startLine >= 1 ? startLine : undefined}
+				lineNumbers={lineNumbers}
+			/>
+		</div>
+	);
+}
+
+/** The Streamdown `code` override: inline code passes through with the
+ *  house inline classes; block fences split — mermaid and svg render as
+ *  bare figures, everything else delegates to CodeFence. */
+export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps & { passive?: boolean }) {
 	const incomplete = useIsCodeFenceIncomplete();
 	const { children, className, node, passive, ...rest } = props;
 
@@ -258,24 +232,21 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps & { pass
 	// Remote documents use the same code presentation but never dispatch
 	// charts or third-party fence renderers.
 	if (language === "mermaid" && !passive) return <MermaidInline chart={source} getSource={getFence} />;
+	if (language === "svg" && !passive) return <SvgFigure source={source} />;
 
 	const startMatch = /startLine=(\d+)/.exec(meta);
 	const startLine = startMatch ? Number.parseInt(startMatch[1]!, 10) : undefined;
 	const lineNumbers = !/\bnoLineNumbers\b/.test(meta);
-	const fallback = (
-		<div className="group/md relative" data-testid="md-code">
-			{!displayOnly && !passive && <CopyCorner className="absolute top-1.5 right-2 z-10" getText={() => source} label="Copy code" />}
-			<CodeBlock
-				code={source}
-				language={language}
-				className={className}
-				isIncomplete={incomplete}
-				startLine={startLine !== undefined && startLine >= 1 ? startLine : undefined}
-				lineNumbers={lineNumbers}
-			/>
-		</div>
+	return (
+		<CodeFence
+			source={source}
+			language={language}
+			className={className}
+			incomplete={incomplete}
+			startLine={startLine !== undefined && startLine >= 1 ? startLine : undefined}
+			lineNumbers={lineNumbers}
+		/>
 	);
-	return fallback;
 }
 
 // ─── Key-idea callouts (the Streamdown `blockquote` override) ────────────────

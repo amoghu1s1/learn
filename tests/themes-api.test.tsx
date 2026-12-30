@@ -151,7 +151,8 @@ describe("importing a theme file makes it a selectable card; a bad file leaves n
 	});
 
 	it("long names, truncation at a separator, and collisions always save valid selectable ids", async () => {
-		for (const name of ["a".repeat(100), `${"b".repeat(63)} c`, "Default"]) {
+		assert.equal((await post({ ...ayu, name: "a".repeat(100) })).status, 400);
+		for (const name of ["a".repeat(64), `${"b".repeat(62)} c`, "Default"]) {
 			for (let n = 0; n < 3; n++) {
 				const res = await post({ ...ayu, name });
 				assert.equal(res.status, 201);
