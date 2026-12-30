@@ -5,7 +5,6 @@ import { apiFetch } from "@/client/api";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Link } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
-import { ChipButton } from "@/components/ui/chip-button";
 import {
 	ArrowLeftIcon,
 	BookOpenIcon,
@@ -268,34 +267,13 @@ export function ReadingDetailView({
 						{readingStatusLabel(reading.status)}
 					</span>
 					{reading.updatedAt && (
-						<span className="font-ui text-xs text-muted-foreground">
+						<span className="font-ui text-xs text-foreground/80">
 							{formatReadingTime(reading.updatedAt)}
 						</span>
 					)}
 				</div>
 
 				<div className="flex items-center gap-1.5">
-					{reading.contentMd?.trim() && (
-						<ChipButton
-							variant="outline"
-							size="sm"
-							data-testid="reading-sentence-reader-open"
-							title="Read by sentence (Mod+R)"
-							onClick={openSentenceReader}
-						>
-							<BookOpenTextIcon className="size-3" />
-							Read
-						</ChipButton>
-					)}
-					<ChipButton
-						variant="outline"
-						size="sm"
-						aria-pressed={discussOpen}
-						onClick={() => setDiscussOpen((v) => !v)}
-					>
-						<MessageSquareIcon className="size-3" />
-						Discuss{discussions.length > 0 ? ` (${discussions.length})` : ""}
-					</ChipButton>
 					{compact && (
 						<Link
 							href={`/readings/${encodeURIComponent(reading.id)}`}
@@ -334,7 +312,7 @@ export function ReadingDetailView({
 					)}
 				>
 					<div className={cn("mx-auto w-full space-y-5", compact ? "max-w-none" : "max-w-[var(--lh-prose-width,46rem)]")}>
-						<div className="space-y-1.5 border-b border-(--lh-border-subtle) pb-4">
+						<div className="space-y-2 border-b border-(--lh-border-subtle) pb-5">
 							<h1
 								className={cn(
 									"font-title font-medium text-foreground",
@@ -343,9 +321,35 @@ export function ReadingDetailView({
 							>
 								{reading.title}
 							</h1>
-							<p className="font-ui text-xs text-muted-foreground">
+							<p className="font-ui text-xs text-foreground/80">
 								Optional companion reading · does not affect mastery or the Knowledge Graph
 							</p>
+							<div className="flex flex-wrap items-center gap-2 pt-1.5">
+								{reading.contentMd?.trim() && (
+									<Button
+										type="button"
+										size="sm"
+										className="bg-primary text-primary-foreground hover:bg-primary/90"
+										data-testid="reading-sentence-reader-open"
+										title="Read by sentence (Mod+R)"
+										onClick={openSentenceReader}
+									>
+										<BookOpenTextIcon className="size-3.5" />
+										Read by sentence
+									</Button>
+								)}
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									aria-pressed={discussOpen}
+									className={discussOpen ? "bg-accent text-accent-foreground" : undefined}
+									onClick={() => setDiscussOpen((v) => !v)}
+								>
+									<MessageSquareIcon className="size-3.5" />
+									Discuss{discussions.length > 0 ? ` (${discussions.length})` : ""}
+								</Button>
+							</div>
 						</div>
 
 						{selectedSnippet && (

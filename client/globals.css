@@ -255,16 +255,29 @@
 /* Crafted translucent glass reserved exclusively for floating controls over
    the interactive graph canvas (never over flat or scrolling chrome). */
 .lh-glass {
-	background: color-mix(in oklab, var(--card) 78%, transparent);
-	border-color: color-mix(in oklab, var(--foreground) 12%, var(--border));
+	background: color-mix(in oklab, var(--card) 85%, transparent);
+	border-color: color-mix(in oklab, var(--foreground) 16%, var(--border));
 	box-shadow: var(--lh-inset-top), var(--lh-shadow-pop);
 	-webkit-backdrop-filter: blur(12px) saturate(1.25);
 	backdrop-filter: blur(12px) saturate(1.25);
 }
 
 .light .lh-glass {
-	background: color-mix(in oklab, var(--card) 82%, transparent);
-	border-color: color-mix(in oklab, var(--foreground) 10%, var(--border));
+	background: color-mix(in oklab, var(--card) 88%, transparent);
+	border-color: color-mix(in oklab, var(--foreground) 14%, var(--border));
+}
+
+/* The Home prompt box is the one focal composer over the busy graph
+   canvas: a crisper edge than generic glass, and the theme accent takes
+   the border while typing (focus-within) so the primary action reads in
+   one glance. Scoped to the glass composer shell — chat/new-session
+   shells (lh-surface-pop / bg-card) keep their own borders. */
+.lh-glass[data-attachment-composer] {
+	border-color: color-mix(in srgb, var(--foreground) 24%, var(--border));
+}
+
+.lh-glass[data-attachment-composer]:focus-within {
+	border-color: color-mix(in srgb, var(--lh-accent) 70%, var(--border));
 }
 
 /* Unified motion primitives (v3): pop for overlays/dialogs, rise for cards/docks. */
@@ -421,6 +434,16 @@ body {
 	font-family: var(--font-prose);
 	font-size: var(--lh-prose-size);
 	line-height: 1.25;
+}
+
+/* Placeholders are secondary copy, not decoration: the UA/utility muted
+   ink washed out prompts and paste fields (color_contrast lows on Home,
+   Command Palette, Settings). --lh-text-2 (below) lifts muted toward the
+   foreground ink; opacity:1 stops UA dimming. Unlayered, so it beats the
+   layered placeholder:text-muted-foreground utilities. */
+::placeholder {
+	color: var(--lh-text-2);
+	opacity: 1;
 }
 
 /* Thin dark native scrollbar (app-wide): dark thumb, transparent track. */
@@ -1444,10 +1467,17 @@ header.lh-wco-gutter div:has(> [data-testid="recording-sign"]) {
 :root {
 	--lh-transcript-heading: color-mix(in srgb, var(--foreground) 63%, var(--background));
 	--lh-transcript-quiet: color-mix(in srgb, var(--foreground) 54%, var(--background));
+	/* Secondary chrome ink: the theme's muted lifted toward the foreground
+	   ink, for the labels/hints/shortcuts/statuses that sit on hover
+	   surfaces, glass, and sunken wells — where raw muted-foreground drops
+	   under AA even when it clears on the flat page. Primary text stays
+	   --foreground; this only raises the quiet register. */
+	--lh-text-2: color-mix(in srgb, var(--muted-foreground) 58%, var(--foreground));
 }
 .light {
 	--lh-transcript-heading: color-mix(in srgb, var(--foreground) 90%, var(--background));
 	--lh-transcript-quiet: color-mix(in srgb, var(--foreground) 83%, var(--background));
+	--lh-text-2: color-mix(in srgb, var(--muted-foreground) 62%, var(--foreground));
 }
 
 /* The symmetric column padding is reserved before any actions mount. Only

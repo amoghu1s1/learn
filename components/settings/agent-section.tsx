@@ -328,9 +328,13 @@ function MenuTrigger({
 	widthClass,
 	disabled,
 	hint,
+	configured = false,
 }: {
 	value: string;
 	hint?: string;
+	/** A stored pick (vs the "—"/Automatic resting state): the trigger
+	 *  takes a firmer edge + tint so configured slots read at a glance. */
+	configured?: boolean;
 	/** What the trigger shows when there is no override ("Default"). */
 	emptyLabel: string;
 	ariaLabel: string;
@@ -355,7 +359,7 @@ function MenuTrigger({
 				if (!disabled) onClick();
 			}}
 			unavailable={disabled}
-			className={widthClass}
+			className={cn(widthClass, configured && "border-foreground/30 bg-accent/40 font-medium")}
 		/>
 	);
 	return hint ? <Hint label={hint}>{button}</Hint> : button;
@@ -592,12 +596,12 @@ export function AgentSection({
 			type="button"
 			data-testid={`engine-option-${id}`}
 			onClick={onPick}
-			className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted ${
-				active ? "bg-muted/60 text-card-foreground" : "text-card-foreground"
+			className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/60 ${
+				active ? "bg-accent font-medium text-card-foreground" : "text-card-foreground"
 			}`}
 		>
 			<span>{label}</span>
-			<span className="text-muted-foreground">
+			<span className={live ? "font-medium text-(--lh-text-2)" : "text-(--lh-text-2)"}>
 				{live === null ? (active && <span aria-hidden>✓</span>) : live ? <span aria-hidden>✓ key</span> : <span aria-hidden>· no key</span>}
 			</span>
 		</button>
@@ -634,7 +638,7 @@ export function AgentSection({
 							onClick={() => { setActiveTab(tab.id); setOpenMenu(null); }}
 							className={cn(
 								"h-7 rounded-md px-2.5 font-ui text-xs font-medium transition-colors",
-								selected ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+								selected ? "bg-background font-semibold text-foreground shadow-xs" : "text-(--lh-text-2) hover:text-foreground",
 							)}
 						>
 							{tab.label}
@@ -654,7 +658,7 @@ export function AgentSection({
 						data-testid="models-advanced"
 						aria-expanded={advancedModels}
 						onClick={() => { setAdvancedModels(!advancedModels); setOpenMenu(null); }}
-						className="font-ui text-xs text-muted-foreground transition-colors hover:text-foreground"
+						className="font-ui text-xs font-medium text-(--lh-text-2) transition-colors hover:text-foreground"
 					>
 						{advancedModels ? "Hide advanced settings" : "Show advanced settings"}
 					</button>
@@ -701,6 +705,7 @@ export function AgentSection({
 									open={thisMenuOpen === "model"}
 									onClick={() => setOpenMenu(thisMenuOpen === "model" ? null : { target: slot, kind: "model" })}
 									widthClass="min-w-20"
+									configured={!!modelId}
 								/>
 								<MenuTrigger
 									// Legacy display (chunk 2 item 4): no stored level + a known
@@ -713,6 +718,7 @@ export function AgentSection({
 									open={thisMenuOpen === "thinking"}
 									onClick={() => setOpenMenu(thisMenuOpen === "thinking" ? null : { target: slot, kind: "thinking" })}
 									widthClass="w-20"
+									configured={!!thinking}
 								/>
 								{advancedModels && <MenuTrigger
 									value={cacheRetentionLabel(override?.cacheRetention)}
@@ -723,6 +729,7 @@ export function AgentSection({
 									disabled={!override?.model}
 									onClick={() => setOpenMenu(thisMenuOpen === "cache" ? null : { target: slot, kind: "cache" })}
 									widthClass="w-40"
+									configured={override?.cacheRetention !== undefined}
 								/>}
 								{advancedModels && thisMenuOpen === "cache" && <MenuShell
 									preferredSide="down"
@@ -914,7 +921,7 @@ export function AgentSection({
 								? "Broad local source access, except protected locations"
 								: folders.length ? "Only listed folders and subfolders."
 									: "Restricted: no folders allowed. Add a folder to enable access."}>
-								<div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+								<div className="flex shrink-0 items-center gap-2 text-xs font-medium text-(--lh-text-2)">
 									<span>Restrict to listed folders</span>
 									<Toggle checked={restricted} label="Restrict to listed folders" onChange={(on) => onSectionChange(composeFileRestriction(effectiveAgent, on))} />
 								</div>
@@ -924,7 +931,7 @@ export function AgentSection({
 								<input value={folderInput} aria-label="Allowed folder path" data-testid="file-access-add" placeholder="Absolute path or ~/folder"
 									onChange={(event) => { setFolderInput(event.target.value); setFolderError(null); }}
 									onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addFolder(); } }}
-									className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground outline-none focus:border-ring" />
+									className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground outline-none placeholder:text-(--lh-text-2) focus:border-ring" />
 								<Button type="button" size="xs" variant="outline" data-testid="file-access-add-button" disabled={!folderInput.trim()} onClick={addFolder}>Add folder</Button>
 							</div>
 							{folderError && <p role="alert" data-testid="file-access-input-error" className="text-xs text-destructive">{folderError}</p>}
@@ -932,10 +939,10 @@ export function AgentSection({
 								<div className="flex flex-col gap-1 pb-1">
 									{folders.map((folder) => (
 										<div key={folder} data-testid="file-access-folder" className="flex items-center justify-between gap-4 rounded-md bg-muted/40 px-2 py-1 text-xs">
-											<span title={folder} className="min-w-0 truncate font-mono text-muted-foreground">{folder}</span>
+											<span title={folder} className="min-w-0 truncate font-mono text-foreground/85">{folder}</span>
 											<Button type="button" size="xs" variant="ghost" aria-label={`Remove ${folder}`} data-testid="file-access-remove"
 												onClick={() => onSectionChange(composeRemoveFolder(effectiveAgent, folder))}
-												className="h-5 px-1.5 text-muted-foreground hover:text-destructive">Remove</Button>
+												className="h-5 px-1.5 text-(--lh-text-2) hover:text-destructive">Remove</Button>
 										</div>
 									))}
 								</div>
@@ -964,6 +971,7 @@ export function AgentSection({
 									onClick={() => setOpenMenu(open ? null : { target: "search", kind: "engine" })}
 									widthClass="min-w-20"
 									disabled={!anyKey}
+									configured={engine !== null}
 								/>
 								{open && (
 									<MenuShell
@@ -1053,7 +1061,7 @@ export function AgentSection({
 			>
 				{promptListStatus !== "ready" && <div className="flex items-center gap-2">
 					{promptListStatus === "failed" ? <p role="alert" className="text-xs text-error">Couldn't load prompt segments.</p> :
-						<p role="status" className="text-xs text-muted-foreground">{prompts ? "Refreshing prompt segments…" : "Loading prompt segments…"}</p>}
+						<p role="status" className="text-xs text-(--lh-text-2)">{prompts ? "Refreshing prompt segments…" : "Loading prompt segments…"}</p>}
 					<Button type="button" size="xs" variant="outline" onClick={() => void readPrompts()}>Retry</Button>
 				</div>}
 				{prompts && (
@@ -1062,7 +1070,7 @@ export function AgentSection({
 						    each agent's own section in prompt-assembly order. */}
 						{sectionedSegments(prompts).map((section) => (
 							<div key={section.id} data-testid={`prompt-section-${section.id}`}>
-								<p className="mb-1.5 font-ui text-xs font-medium text-muted-foreground">
+								<p className="mb-1.5 font-ui text-xs font-semibold tracking-wide text-(--lh-text-2)">
 									{section.label}
 								</p>
 								{section.segments.map((info) => <PromptSegmentRow key={info.path}

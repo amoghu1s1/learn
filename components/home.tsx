@@ -34,7 +34,7 @@ function readHomeRecord(): string {
 }
 
 const RECORD_SLOT = "min-w-0 max-w-[min(16rem,35%)] shrink-0";
-const RECORD_TRIGGER = "flex h-7 max-w-full items-center gap-1 rounded-md border border-border/60 px-2 text-xs";
+const RECORD_TRIGGER = "flex h-7 max-w-full items-center gap-1 rounded-md border border-border px-2 text-xs font-medium";
 
 function RecordSwitcherLabel({ label }: { label: string }) {
 	return <>
@@ -72,7 +72,7 @@ function RecordSwitcher({ records, current, onPick }: { records: readonly HomeRe
 			aria-expanded={open}
 			aria-label={`Shown record: ${current.label}`}
 			onClick={() => setOpen((value) => !value)}
-			className={`${RECORD_TRIGGER} lh-no-drag bg-background/80 text-muted-foreground transition-colors hover:text-foreground`}
+			className={`${RECORD_TRIGGER} lh-no-drag bg-background/80 text-(--lh-text-2) transition-colors hover:text-foreground`}
 		>
 			<RecordSwitcherLabel label={current.label} />
 		</button>
@@ -92,7 +92,7 @@ function RecordSwitcher({ records, current, onPick }: { records: readonly HomeRe
 					aria-pressed={record.id === current.id}
 					data-testid={`home-record-${record.id}`}
 					onClick={() => { onPick(record.id); setOpen(false); triggerRef.current?.focus(); }}
-					className={"flex items-center rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-accent " + (record.id === current.id ? "bg-accent text-foreground" : "text-foreground")}
+					className={"flex items-center rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-accent " + (record.id === current.id ? "bg-accent font-medium text-foreground" : "text-foreground")}
 				>
 					<span className="min-w-0 truncate">{record.label}</span>
 				</button>
@@ -357,7 +357,7 @@ export function Home({
 									type="button"
 									data-testid="setup-cta"
 									onClick={() => setSetupOpen(true)}
-									className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
+									className="cursor-pointer rounded-sm border border-primary bg-primary px-3 py-1.5 font-ui text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
 								>
 									Set up your models
 								</button>
@@ -365,7 +365,7 @@ export function Home({
 						)}
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
-					<div data-attachment-composer="" className="lh-glass rounded-2xl border">
+					<div data-attachment-composer="" className="lh-glass rounded-2xl border transition-colors">
 						<Composer
 							inputRef={topicInputRef}
 							value={topic}
@@ -388,12 +388,12 @@ export function Home({
 					    session yet, so the LEFT side renders nothing (wave 7 sweep)
 					    while the RIGHT keeps the strong-slot control (fix wave: the
 					    pills write /api/settings/models). */}
-					<div className="lh-glass mt-2 rounded-xl border pb-2">
+					<div className="lh-glass mt-2 rounded-xl pb-2">
 					<StatsBar
 						dictationSlot={<DictationBar dictation={dictation} disabled={busy} />}
 						turns={[] as TurnUsage[]}
 						leadingSlot={kinds.length > 1 ? (
-							<div className="lh-glass flex items-center gap-0.5 rounded-md border p-0.5" data-testid="home-mode-switch">
+							<div className="flex items-center gap-0.5 rounded-md bg-background/50 p-0.5" data-testid="home-mode-switch">
 								{kinds.map((kind) => (
 									<button
 										key={kind.id}
@@ -404,8 +404,8 @@ export function Home({
 										className={
 											"flex min-w-0 items-center gap-1 rounded-sm px-2 py-0.5 font-ui text-xs font-medium transition-colors " +
 											(mode === kind.id
-												? "bg-accent text-foreground"
-												: "text-muted-foreground hover:text-foreground")
+												? "bg-accent font-semibold text-foreground"
+												: "text-(--lh-text-2) hover:text-foreground")
 										}
 									>
 										{kind.id === "practice" ? <DumbbellIcon aria-hidden="true" className="size-3" /> : null}

@@ -16,6 +16,8 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { InlineSvgFigure } from "@/components/artifacts/inline-svg-figure";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import {
+	ChevronLeftIcon,
+	ChevronRightIcon,
 	FocusIcon,
 	MessageCircleQuestionIcon,
 	RotateCcwIcon,
@@ -509,8 +511,9 @@ function ActiveSentenceReader({
 					}}
 				/>
 			)}
-			<header className="relative z-20 flex flex-wrap items-center gap-3 border-b border-border bg-background px-4 py-2 text-xs text-muted-foreground">
-				<span data-testid="sentence-reader-progress" className="tabular-nums">
+			<header className="relative z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-(--lh-border-subtle) bg-background px-4 py-3 text-xs text-muted-foreground sm:px-6">
+				<div className="flex min-w-0 items-center gap-2.5">
+				<span data-testid="sentence-reader-progress" className="font-ui text-xs font-medium tabular-nums text-foreground">
 					{total === 0 ? 0 : activeIndex + 1} / {total}
 				</span>
 				<button
@@ -523,13 +526,15 @@ function ActiveSentenceReader({
 					disabled={activeIndex <= 0}
 					aria-label="Restart from first sentence"
 					title="Restart (gg / Home)"
-					className="inline-flex items-center rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+					className="inline-flex items-center rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 				>
 					<RotateCcwIcon className="size-3.5" />
 				</button>
 				{request.title && (
-					<span className="max-w-xs truncate font-medium text-foreground">{request.title}</span>
+					<span className="max-w-xs truncate font-ui text-sm font-medium text-foreground">{request.title}</span>
 				)}
+				</div>
+				<div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
 
 				<label className="flex items-center gap-1">
 					Reveal
@@ -542,7 +547,7 @@ function ActiveSentenceReader({
 							setRevealStyle(next);
 							updatePrefs({ spotlightMode: next });
 						}}
-						className="rounded border border-border bg-background px-1 py-0.5"
+						className="rounded-full border border-(--lh-border-subtle) bg-background px-2 py-1 text-xs text-foreground"
 					>
 						{(["blur", "hide", "dim"] as const).map((s) => (
 							<option key={s} value={s}>
@@ -562,7 +567,7 @@ function ActiveSentenceReader({
 						max={FONT_SIZE_MAX}
 						value={prefs.fontSize}
 						onChange={(e) => updatePrefs({ fontSize: Number(e.target.value) })}
-						className="accent-foreground"
+						className="w-24 accent-foreground"
 					/>
 					<span className="tabular-nums text-xs text-muted-foreground">{prefs.fontSize}px</span>
 				</label>
@@ -576,8 +581,8 @@ function ActiveSentenceReader({
 						blurAfterPointerClick(e);
 						updatePrefs({ spotlightMode: spotlightOn ? "off" : revealValue });
 					}}
-					className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-accent hover:text-foreground ${
-						spotlightOn ? "bg-accent text-foreground" : ""
+					className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-colors hover:bg-accent/60 hover:text-foreground ${
+						spotlightOn ? "bg-accent/60 text-foreground" : "text-muted-foreground"
 					}`}
 				>
 					<FocusIcon className="size-3.5" />
@@ -596,8 +601,8 @@ function ActiveSentenceReader({
 							blurAfterPointerClick(e);
 							setTypeMenuOpen((v) => !v);
 						}}
-						className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-accent hover:text-foreground ${
-							typeMenuOpen || hasTypeOverride ? "bg-accent text-foreground" : ""
+						className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-colors hover:bg-accent/60 hover:text-foreground ${
+							typeMenuOpen || hasTypeOverride ? "bg-accent/60 text-foreground" : "text-muted-foreground"
 						}`}
 					>
 						<TypeIcon className="size-3.5" />
@@ -609,7 +614,7 @@ function ActiveSentenceReader({
 							aria-label="Reader typography"
 							data-testid="sentence-reader-type-menu"
 							onClick={(e) => e.stopPropagation()}
-							className="absolute left-0 top-full z-20 mt-1.5 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border bg-card p-3 text-xs text-card-foreground lh-surface-pop"
+							className="absolute right-0 top-full z-20 mt-1.5 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-(--lh-border-subtle) bg-card p-3 text-xs text-card-foreground lh-surface-pop"
 						>
 							<div className="flex items-center justify-between gap-2">
 								<span className="font-ui text-xs uppercase tracking-widest text-muted-foreground">
@@ -718,7 +723,7 @@ function ActiveSentenceReader({
 							handleAskSideChat();
 						}}
 						title="Ask in Side Chat (a)"
-						className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
+						className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
 					>
 						<MessageCircleQuestionIcon className="size-3.5" />
 						Ask
@@ -743,11 +748,12 @@ function ActiveSentenceReader({
 					data-testid="sentence-reader-close"
 					onClick={onClose}
 					aria-label="Close reader"
-					className="ml-auto inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+					className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
 				>
 					<XIcon className="size-3.5" />
 					Close
 				</button>
+				</div>
 			</header>
 
 			<div
@@ -788,10 +794,10 @@ function ActiveSentenceReader({
 							const classFor = (relation: Relation): string =>
 								spotOff
 									? relation === "current"
-										? "rounded bg-accent/60 px-0.5"
+										? "rounded-sm bg-accent/40 px-0.5"
 										: ""
 									: relation === "current"
-										? "rounded bg-accent/80 px-1 ring-1 ring-(--lh-accent)/60 text-foreground"
+										? "rounded-sm bg-accent/50 px-1 text-foreground"
 										: relation === "before"
 											? "opacity-45"
 											: unrevealedClass(prefs.spotlightMode);
@@ -882,10 +888,10 @@ function ActiveSentenceReader({
 										const isUnrevealed = i > activeIndex;
 										const stateClass = spotOff
 											? isCurrent
-												? "rounded bg-accent/60 px-0.5"
+												? "rounded-sm bg-accent/40 px-0.5"
 												: ""
 											: isCurrent
-												? "rounded bg-accent/80 px-1 ring-1 ring-(--lh-accent)/60 text-foreground"
+												? "rounded-sm bg-accent/50 px-1 text-foreground"
 												: isBefore
 													? "opacity-45"
 													: unrevealedClass(prefs.spotlightMode);
@@ -930,8 +936,42 @@ function ActiveSentenceReader({
 				</div>
 			</div>
 
-			<footer className="border-t border-border bg-background px-4 py-1.5 text-center text-xs text-muted-foreground">
-				Space / J / ↓ / → next · K / ↑ / ← back · Shift+J/K paragraph · +/- size · s spotlight ({spotlightOn ? "on" : "off"}) · {request.chatId ? "a side chat · " : ""}m mistake · {request.chatId ? "n note · " : ""}d deep dive · gg / G jump · 0 restart · Esc close
+			<footer className="border-t border-(--lh-border-subtle) bg-background px-4 py-3 sm:px-6">
+				<div className="mx-auto flex w-full max-w-[var(--lh-prose-width,46rem)] flex-wrap items-center justify-between gap-3">
+					<button
+						type="button"
+						data-testid="sentence-reader-prev"
+						aria-label="Previous sentence"
+						title="Previous (K)"
+						disabled={activeIndex <= 0}
+						onClick={(e) => {
+							blurAfterPointerClick(e);
+							goTo(activeIndex - 1);
+						}}
+						className="inline-flex items-center gap-1.5 rounded-full border border-(--lh-border-subtle) bg-background px-3.5 py-1.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+					>
+						<ChevronLeftIcon className="size-3.5" />
+						Prev
+					</button>
+					<p className="hidden font-ui text-xs text-muted-foreground md:inline">
+						Space / J next · K back · Esc close
+					</p>
+					<button
+						type="button"
+						data-testid="sentence-reader-next"
+						aria-label="Next sentence"
+						title="Next (Space / J)"
+						disabled={total === 0 || activeIndex >= total - 1}
+						onClick={(e) => {
+							blurAfterPointerClick(e);
+							goTo(activeIndex + 1);
+						}}
+						className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 font-ui text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-40"
+					>
+						Next
+						<ChevronRightIcon className="size-3.5" />
+					</button>
+				</div>
 			</footer>
 		</div>
 	);

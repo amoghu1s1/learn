@@ -299,13 +299,18 @@ export function PathsLibraryPage() {
 					{/* Editorial header (Twig library-view.ts) */}
 					<header className="lp-lib-header">
 						<div className="lp-lib-title-col">
-							<h1 className="lp-editorial-title">Learning Paths</h1>
-							<p className="font-ui text-xs text-muted-foreground">
+							<h1 className="lp-editorial-title font-title text-2xl font-medium tracking-tight text-foreground">Learning Paths</h1>
+							<p className="max-w-xl font-ui text-sm text-foreground/80">
 								Source-grounded curricula with ungated mastery, error watchpoints, and
 								interactive generative artifacts.
 							</p>
 						</div>
-						<Button type="button" size="sm" onClick={openCreateDialog}>
+						<Button
+							type="button"
+							size="sm"
+							className="shrink-0 bg-primary text-primary-foreground hover:bg-primary/90"
+							onClick={openCreateDialog}
+						>
 							<PlusIcon className="size-3.5" />
 							New Path
 						</Button>
@@ -353,11 +358,16 @@ export function PathsLibraryPage() {
 							<h2 className="font-serif text-xl font-medium text-foreground">
 								Design your first source-grounded learning path
 							</h2>
-							<p className="max-w-lg font-ui text-sm text-muted-foreground">
+							<p className="max-w-lg font-ui text-sm text-foreground/80">
 								Anchor a curriculum to local PDFs, notes, syllabi, or a canonical textbook — then
 								explore it in the Studio with Teach, Practice, Mistakes, and Readings linked live.
 							</p>
-							<Button type="button" size="sm" onClick={openCreateDialog}>
+							<Button
+								type="button"
+								size="sm"
+								className="bg-primary text-primary-foreground hover:bg-primary/90"
+								onClick={openCreateDialog}
+							>
 								<SparklesIcon className="size-3.5" />
 								New path
 							</Button>
@@ -367,7 +377,7 @@ export function PathsLibraryPage() {
 							No learning paths match this filter.
 						</div>
 					) : (
-						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+						<div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
 							{filteredPaths.map((item) => {
 								const total = Math.max(1, item.nodeCount);
 								const consolidatedPct = (item.statusCounts.consolidated / total) * 100;
@@ -424,7 +434,7 @@ export function PathsLibraryPage() {
 											</div>
 
 											<div className="lp-card-meta">
-												<span className="lp-mono text-muted-foreground">
+												<span className="lp-mono text-foreground/80">
 													{item.statusCounts.consolidated}/{item.nodeCount} consolidated ·{" "}
 													{item.moduleCount ?? item.modules?.length ?? 0} mod
 												</span>

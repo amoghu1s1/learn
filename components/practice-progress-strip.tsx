@@ -46,7 +46,7 @@ export function PracticeProgressStrip({ messages }: { messages: readonly LhMessa
 	const expandable = rows.length > 0 || ledger.retestQueue.length > 0;
 
 	return (
-		<div data-testid="practice-progress-strip" className="border-b border-border/50 bg-background px-4">
+		<div data-testid="practice-progress-strip" className="border-b border-(--lh-border-subtle) px-4">
 			<div className="mx-auto w-full max-w-[46rem]">
 				<button
 					type="button"
@@ -54,14 +54,14 @@ export function PracticeProgressStrip({ messages }: { messages: readonly LhMessa
 					aria-expanded={open}
 					disabled={!expandable}
 					onClick={() => setOpen((v) => !v)}
-					className="flex w-full cursor-pointer items-center gap-2 rounded-md py-1.5 text-left font-ui text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:text-muted-foreground"
+					className="flex w-full cursor-pointer items-center gap-2 rounded-md py-1 text-left font-ui text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:text-muted-foreground"
 				>
 					{expandable &&
 						(open ? <ChevronDownIcon className="size-3.5 shrink-0" /> : <ChevronRightIcon className="size-3.5 shrink-0" />)}
 					<span className="tabular-nums">{parts.join(" · ")}</span>
 				</button>
 				{open && (
-					<div data-testid="practice-progress-panel" className="mb-2 space-y-2 rounded-lg border bg-card p-3 text-xs">
+					<div data-testid="practice-progress-panel" className="mb-2 space-y-2 rounded-lg border border-(--lh-border-subtle) bg-card p-3 text-xs">
 						{rows.length > 0 && (
 							<div className="space-y-1.5">
 								{rows.map((t) => {
@@ -86,7 +86,7 @@ export function PracticeProgressStrip({ messages }: { messages: readonly LhMessa
 							</div>
 						)}
 						{ledger.retestQueue.length > 0 && (
-							<div className={rows.length > 0 ? "border-t border-border/60 pt-2 text-xs text-muted-foreground" : "text-xs text-muted-foreground"}>
+							<div className={rows.length > 0 ? "border-t border-(--lh-border-subtle) pt-2 text-xs text-muted-foreground" : "text-xs text-muted-foreground"}>
 								<span className="font-medium text-foreground">Queued for fresh-surface retest: </span>
 								{ledger.retestQueue.map((r) => r.targetNames.join(", ") || r.topic || "untagged").join("; ")}
 							</div>

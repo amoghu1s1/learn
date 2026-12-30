@@ -195,10 +195,10 @@ function TierPill({ tier }: { tier: SideChatTier }) {
 		<span
 			data-testid="side-chat-tier"
 			className={cn(
-				"inline-flex items-center rounded-full border px-1.5 py-0.5 font-ui text-xs font-medium leading-none",
+				"inline-flex items-center self-start rounded-full border px-1.5 py-0.5 font-ui text-xs font-medium leading-none",
 				isStrong
-					? "border-primary/40 bg-primary/10 text-primary"
-					: "border-border bg-muted text-muted-foreground",
+					? "border-(--lh-accent)/40 bg-accent/60 text-foreground"
+					: "border-(--lh-border-subtle) bg-muted text-muted-foreground",
 			)}
 		>
 			{isStrong ? "Strong" : "Fast"}
@@ -336,7 +336,7 @@ function OpenWindow({
 				data-testid="side-chat-window"
 				data-side-window={view.renderKey}
 				aria-label="Side question"
-				className="overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card text-card-foreground"
+				className="group/sidechat overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card text-card-foreground"
 			>
 				<header className="flex min-h-9 items-stretch border-b border-(--lh-border-subtle) transition-colors has-[[data-side-toggle]:hover]:bg-accent/50">
 					{view.thread ? (
@@ -360,7 +360,13 @@ function OpenWindow({
 							<SideHeaderTitle excerpt={excerpt} />
 						</div>
 					)}
-					<div className="flex shrink-0 items-center gap-1 pr-3">
+					<div
+						className={
+							confirming
+								? "flex shrink-0 items-center gap-1 pr-3"
+								: "flex shrink-0 items-center gap-1 pr-3 opacity-60 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover/sidechat:opacity-100"
+						}
+					>
 						{confirming ? (
 							<>
 								<span className="font-ui text-xs text-muted-foreground">
@@ -445,7 +451,7 @@ function OpenWindow({
 					view.answering ||
 					view.error ||
 					actionError) && (
-					<div className="flex flex-col gap-3 px-4 py-3">
+					<div className="flex flex-col gap-4 px-4 py-4">
 						{messages.map((m, i) => {
 							if (m.role === "user") {
 								return <SideQuestionRow key={m.id} message={m} />;
@@ -536,7 +542,7 @@ function SideHeaderTitle({ excerpt }: { excerpt: string }) {
 	return (
 		<>
 			<MessageCircleQuestionIcon className="size-3.5 shrink-0 text-muted-foreground" />
-			<span className="min-w-0 truncate font-ui text-xs text-muted-foreground">
+			<span className="min-w-0 truncate font-prose text-sm italic leading-snug text-muted-foreground">
 				“{excerpt}”
 			</span>
 		</>
@@ -547,20 +553,20 @@ function SideQuestionRow({ message }: { message: SideChatMessage }) {
 	return (
 		<div
 			data-testid="side-chat-question"
-			className="w-full border-l-[calc(3ch-14px)] border-muted-foreground/30 bg-background/60 py-1 pl-[14px] pr-3 font-ui text-xs"
+			className="w-full rounded-lg border-l-2 border-(--lh-border-subtle) bg-background/60 py-2 pl-3 pr-3"
 		>
-			<div className="font-medium uppercase tracking-wide text-muted-foreground">
+			<div className="font-ui text-xs font-medium uppercase tracking-wider text-muted-foreground">
 				You
 			</div>
 			{(message.quotes ?? []).map((q, i) => (
 				<blockquote
 					key={i}
-					className="lh-prose my-1 line-clamp-4 whitespace-pre-wrap italic text-muted-foreground"
+					className="lh-prose my-1.5 line-clamp-4 whitespace-pre-wrap text-sm italic leading-relaxed text-muted-foreground"
 				>
 					“{q}”
 				</blockquote>
 			))}
-			<div className="lh-prose whitespace-pre-wrap text-foreground">
+			<div className="whitespace-pre-wrap font-ui text-sm font-medium leading-relaxed text-foreground">
 				{message.content}
 			</div>
 		</div>
@@ -596,24 +602,7 @@ function SideAnswer({
 			data-testid="side-chat-answer"
 			className="flex min-w-0 flex-col gap-2"
 		>
-			<div className="flex items-center justify-between gap-2">
-				<TierPill tier={displayTier} />
-				{message.tier === "cheap" && !isReplacing && (
-					<button
-						type="button"
-						data-testid="side-chat-retry-strong"
-						disabled={busy}
-						onClick={(e) => {
-							blurAfterPointerClick(e);
-							onRetryStrong();
-						}}
-						className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
-					>
-						<SparklesIcon className="size-3" />
-						Retry with Strong
-					</button>
-				)}
-			</div>
+			<TierPill tier={displayTier} />
 
 			{isReplacing && !displayText ? (
 				<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -629,7 +618,7 @@ function SideAnswer({
 			)}
 
 			{!isReplacing && (
-				<div className="flex items-center gap-1.5 border-t border-(--lh-border-subtle) pt-1.5">
+				<div className="flex flex-wrap items-center gap-1 border-t border-(--lh-border-subtle) pt-2">
 					<button
 						type="button"
 						data-testid="side-chat-log-mistake"
@@ -637,7 +626,7 @@ function SideAnswer({
 							blurAfterPointerClick(e);
 							onLogMistake();
 						}}
-						className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+						className="inline-flex items-center gap-1 rounded-full px-2 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
 					>
 						<CircleXIcon className="size-3" />
 						Log as Mistake
@@ -650,7 +639,7 @@ function SideAnswer({
 							onClipToNotes();
 						}}
 						className={cn(
-							"inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-ui text-xs transition-colors hover:bg-accent",
+							"inline-flex items-center gap-1 rounded-full px-2 py-1 font-ui text-xs transition-colors hover:bg-accent/60",
 							clipped
 								? "text-success"
 								: "text-muted-foreground hover:text-foreground",
@@ -668,6 +657,21 @@ function SideAnswer({
 							</>
 						)}
 					</button>
+					{message.tier === "cheap" && (
+						<button
+							type="button"
+							data-testid="side-chat-retry-strong"
+							disabled={busy}
+							onClick={(e) => {
+								blurAfterPointerClick(e);
+								onRetryStrong();
+							}}
+							className="inline-flex items-center gap-1 rounded-full px-2 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+						>
+							<SparklesIcon className="size-3" />
+							Retry with Strong
+						</button>
+					)}
 				</div>
 			)}
 		</div>
@@ -769,7 +773,7 @@ function SideComposer({
 					</Button>
 				)}
 				<form
-					className="flex min-w-0 flex-1 items-end gap-1.5 rounded-lg border border-(--lh-border-subtle) bg-background p-1"
+					className="flex min-w-0 flex-1 items-end gap-1.5 rounded-xl border border-(--lh-border-subtle) bg-background p-1 transition-colors focus-within:border-border"
 					onSubmit={(e) => {
 						e.preventDefault();
 						void send();
@@ -796,7 +800,7 @@ function SideComposer({
 							data-testid="side-chat-stop"
 							aria-label="Stop answer"
 							onClick={() => store.stop(view.key)}
-							className="flex size-8 shrink-0 items-center justify-center rounded-md bg-secondary text-foreground transition-colors hover:bg-accent"
+							className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-foreground transition-colors hover:bg-accent"
 						>
 							<SquareIcon className="size-3.5" />
 						</button>
@@ -806,7 +810,7 @@ function SideComposer({
 							data-testid="side-chat-send"
 							aria-label="Send side question"
 							disabled={!canSend}
-							className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+							className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-40"
 						>
 							<CornerDownLeftIcon className="size-4" />
 						</button>

@@ -147,11 +147,11 @@ export const RightPanelHost = memo(function RightPanelHost() {
 		<aside
 			data-testid="right-panel-host"
 			data-active-tab={tab.id}
-			className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-border bg-background"
+			className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-(--lh-border-subtle) bg-background"
 			style={{ width }}
 		>
 			{isNotes ? (
-				<div className="flex h-15 shrink-0 select-none items-center gap-1.5 border-b border-border px-3">
+				<div className="flex h-15 shrink-0 select-none items-center gap-1.5 border-b border-(--lh-border-subtle) px-3">
 					<span className="min-w-0 flex-1 truncate text-sm font-medium">Notes</span>
 					<Hint label={preview ? "Switch to edit" : "Preview markdown"} side="bottom">
 						<Button
@@ -218,13 +218,14 @@ export const RightPanelHost = memo(function RightPanelHost() {
 								blurAfterPointerClick(e);
 								closePanel();
 							}}
+							className="text-muted-foreground hover:text-foreground"
 						>
 							<PanelRightCloseIcon className="size-4" />
 						</Button>
 					</Hint>
 				</div>
 			) : (
-				<div className="flex h-11 shrink-0 items-center justify-between border-b border-border px-3">
+				<div className="flex h-11 shrink-0 items-center justify-between border-b border-(--lh-border-subtle) px-3">
 					<span className="font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
 						{tab.label}
 					</span>
@@ -232,7 +233,7 @@ export const RightPanelHost = memo(function RightPanelHost() {
 						type="button"
 						variant="ghost"
 						size="icon"
-						className="size-7"
+						className="size-7 text-muted-foreground hover:text-foreground"
 						aria-label={`Close ${tab.label}`}
 						onClick={() => actions?.closeRightPanel?.()}
 					>

@@ -19,8 +19,8 @@ export function ReadingRoutePage({ id }: { id: string }) {
 						<BookOpenIcon className="size-4 shrink-0 text-primary" />
 						Readings
 					</Link>
-					<span aria-hidden="true" className="text-muted-foreground">/</span>
-					<span className="truncate font-ui text-sm text-muted-foreground">Reading</span>
+					<span aria-hidden="true" className="text-foreground/70">/</span>
+					<span className="truncate font-ui text-sm text-foreground/80">Reading</span>
 				</div>
 			</TopBar>
 

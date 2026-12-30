@@ -147,7 +147,15 @@ function builtin(name: string, mode: ThemeMode, c: ThemeColors): Theme {
  *  against BOTH the page background and the raised surface — the five
  *  presets whose muted text shipped under 4.5 (NvChad, Pastel, Ivory, Rosé
  *  Pine Dawn, Latte) and several status inks were darkened/lightened to
- *  pass (tests/theme-contrast.test.ts pins the whole catalog). */
+ *  pass (tests/theme-contrast.test.ts pins the whole catalog). Muted text
+ *  is ALSO lifted to clear AA on the derived hover surface (--accent =
+ *  surface ±14), where labels/kbd/statuses actually sit on hover and in
+ *  active rows — every preset except Default (pinned equal to
+ *  globals.css + appearance-palette.ts literals) and Mocha (already
+ *  clearing) was interpolated toward its primary text ink until muted
+ *  cleared ≥4.5:1 on the hover surface and ≥4.8:1 on the raised surface.
+ *  Custom themes (e.g. cherry) keep their own textMuted; components use
+ *  the derived --lh-text-2 secondary ink on hover/glass surfaces instead. */
 export const BUILTIN_THEMES: readonly Theme[] = [
 	{
 		id: DEFAULT_THEME_ID,
@@ -161,17 +169,17 @@ export const BUILTIN_THEMES: readonly Theme[] = [
 		},
 	},
 	builtin("Catppuccin Latte", "light", {
-		background: "#eff1f5", surface: "#e6e9ef", border: "#ccd0da", text: "#4c4f69", textMuted: "#63667a",
+		background: "#eff1f5", surface: "#e6e9ef", border: "#ccd0da", text: "#4c4f69", textMuted: "#5c5f75",
 		accent: "#8839ef", bold: "#5261b6", italic: "#994d85", code: "#b24608",
 		error: "#ce0f38", success: "#2f7620", warning: "#915c13",
 	}),
 	builtin("Catppuccin Frappé", "dark", {
-		background: "#303446", surface: "#414559", border: "#51576d", text: "#c6d0f5", textMuted: "#acb4d2",
+		background: "#303446", surface: "#414559", border: "#51576d", text: "#c6d0f5", textMuted: "#bdc7e9",
 		accent: "#ca9ee6", bold: "#eebebe", italic: "#f4b8e4", code: "#efa27a",
 		error: "#eda1a2", success: "#a6d189", warning: "#e5c890",
 	}),
 	builtin("Catppuccin Macchiato", "dark", {
-		background: "#24273a", surface: "#363a4f", border: "#494d64", text: "#cad3f5", textMuted: "#a5adcb",
+		background: "#24273a", surface: "#363a4f", border: "#494d64", text: "#cad3f5", textMuted: "#afb7d6",
 		accent: "#c6a0f6", bold: "#b7bdf8", italic: "#f5bde6", code: "#f5a97f",
 		error: "#ed8796", success: "#a6da95", warning: "#eed49f",
 	}),
@@ -181,32 +189,32 @@ export const BUILTIN_THEMES: readonly Theme[] = [
 		error: "#f38ba8", success: "#a6e3a1", warning: "#f9e2af",
 	}),
 	builtin("Rosé Pine", "dark", {
-		background: "#191724", surface: "#1f1d2e", border: "#403d52", text: "#e0def4", textMuted: "#908caa",
+		background: "#191724", surface: "#1f1d2e", border: "#403d52", text: "#e0def4", textMuted: "#9490ae",
 		accent: "#c4a7e7", bold: "#c4a7e7", italic: "#ebbcba", code: "#f6c177",
 		error: "#eb6f92", success: "#9ccfd8", warning: "#f6c177",
 	}),
 	builtin("Rosé Pine Dawn", "light", {
-		background: "#faf4ed", surface: "#fffaf3", border: "#dfdad9", text: "#575279", textMuted: "#6f6c87",
+		background: "#faf4ed", surface: "#fffaf3", border: "#dfdad9", text: "#575279", textMuted: "#6c6885",
 		accent: "#907aa9", bold: "#7b6890", italic: "#9d5f5c", code: "#976522",
 		error: "#a1596d", success: "#45767f", warning: "#966421",
 	}),
 	builtin("Gruvbox Dark", "dark", {
-		background: "#282828", surface: "#32302f", border: "#504945", text: "#ebdbb2", textMuted: "#a89984",
+		background: "#282828", surface: "#32302f", border: "#504945", text: "#ebdbb2", textMuted: "#b6a78e",
 		accent: "#fe8019", bold: "#83a598", italic: "#d3869b", code: "#8ec07c",
 		error: "#fc6b5a", success: "#b8bb26", warning: "#fabd2f",
 	}),
 	builtin("Ivory", "light", {
-		background: "#faf9f5", surface: "#f0eee6", border: "#e0ddd2", text: "#3d3d3a", textMuted: "#6b6b67",
+		background: "#faf9f5", surface: "#f0eee6", border: "#e0ddd2", text: "#3d3d3a", textMuted: "#63635f",
 		accent: "#ca6f51", bold: "#3266c9", italic: "#357759", code: "#a85336",
 		error: "#bf3b3b", success: "#347759", warning: "#8c6320",
 	}),
 	builtin("Pastel", "light", {
-		background: "#f2f0e8", surface: "#e8e6dc", border: "#d6d3c6", text: "#4a4842", textMuted: "#68655d",
+		background: "#f2f0e8", surface: "#e8e6dc", border: "#d6d3c6", text: "#4a4842", textMuted: "#615e57",
 		accent: "#4f8a46", bold: "#417139", italic: "#7d53a4", code: "#9b5332",
 		error: "#a74837", success: "#417139", warning: "#835f1f",
 	}),
 	builtin("NvChad Onedark", "dark", {
-		background: "#1e222a", surface: "#282c34", border: "#42464e", text: "#abb2bf", textMuted: "#91959a",
+		background: "#1e222a", surface: "#282c34", border: "#42464e", text: "#abb2bf", textMuted: "#9ea3ac",
 		accent: "#61afef", bold: "#c882e7", italic: "#a3b8ef", code: "#e7c787",
 		error: "#e1737b", success: "#98c379", warning: "#e7c787",
 	}),

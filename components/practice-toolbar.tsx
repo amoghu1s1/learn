@@ -64,9 +64,9 @@ export function PracticeToolbar({
 	return (
 		<div
 			data-testid="practice-toolbar"
-			className="flex flex-wrap items-center gap-2 border-b border-border/60 bg-background px-4 py-1.5"
+			className="flex flex-wrap items-center gap-1.5 border-b border-(--lh-border-subtle) px-4 py-1"
 		>
-			<div className="mx-auto flex w-full max-w-[46rem] flex-wrap items-center gap-2">
+			<div className="mx-auto flex w-full max-w-[46rem] flex-wrap items-center gap-1.5">
 				<SegmentedControl
 					size="sm"
 					ariaLabel="Coaching level"
@@ -101,8 +101,8 @@ export function PracticeToolbar({
 					className={cn(
 						"flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 font-ui text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
 						meta.verifySolutions
-							? "border-primary/50 bg-primary/10 text-foreground"
-							: "border-border/70 text-muted-foreground hover:text-foreground",
+							? "border-(--lh-border-subtle) bg-accent/60 text-foreground"
+							: "border-(--lh-border-subtle) text-muted-foreground hover:bg-accent/50 hover:text-foreground",
 					)}
 				>
 					<ShieldCheckIcon className="size-3.5" aria-hidden />
@@ -114,9 +114,9 @@ export function PracticeToolbar({
 					disabled={wrapUpDisabled}
 					title={wrapUpDisabled ? "Conclude the active problem and wait for the turn to finish before wrapping up" : "Generate a session recap and remedial Teach recommendations"}
 					onClick={onWrapUp}
-					className="ml-auto flex cursor-pointer items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-0.5 font-ui text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+					className="ml-auto flex cursor-pointer items-center gap-1.5 rounded-md border border-(--lh-border-subtle) px-2.5 py-0.5 font-ui text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
 				>
-					<CheckSquareIcon className="size-3.5 text-primary" aria-hidden />
+					<CheckSquareIcon className="size-3.5" aria-hidden />
 					Wrap up
 				</button>
 			</div>
@@ -173,8 +173,8 @@ export function PracticeDraftDials({
 				className={cn(
 					"flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 font-ui text-xs font-medium transition-colors disabled:opacity-50",
 					meta.verifySolutions
-						? "border-primary/50 bg-primary/10 text-foreground"
-						: "border-border/70 bg-background/60 text-muted-foreground hover:text-foreground",
+						? "border-(--lh-border-subtle) bg-accent/60 text-foreground"
+						: "border-(--lh-border-subtle) text-muted-foreground hover:bg-accent/50 hover:text-foreground",
 				)}
 			>
 				<ShieldCheckIcon className="size-3.5" aria-hidden />

@@ -155,9 +155,9 @@ export function ChatHeaderBar({
 							if (readingsOpen) actions.closeRightPanel?.();
 							else actions.openRightTab?.("readings");
 						}}
-						className="lh-no-drag"
+						className="lh-no-drag text-muted-foreground hover:text-foreground"
 					>
-						<BookOpenIcon className="size-3.5 text-primary" aria-hidden />
+						<BookOpenIcon className="size-3.5" aria-hidden />
 						Readings
 					</ChipButton>
 				</Hint>
@@ -170,9 +170,9 @@ export function ChatHeaderBar({
 						size="sm"
 						aria-expanded={planOpen}
 						onClick={(e) => { blurAfterPointerClick(e); onTogglePlan(); }}
-						className="lh-no-drag"
+						className="lh-no-drag text-muted-foreground hover:text-foreground"
 					>
-						<GitBranchIcon className="size-3.5 text-primary" aria-hidden />
+						<GitBranchIcon className="size-3.5" aria-hidden />
 						Plan
 					</ChipButton>
 				</Hint>
@@ -195,9 +195,9 @@ export function ChatHeaderBar({
 					aria-label="Open Notes"
 					aria-pressed={notesActive}
 					onClick={(e) => { blurAfterPointerClick(e); onToggleNotes(); }}
-					className="lh-no-drag"
+					className="lh-no-drag text-muted-foreground hover:text-foreground"
 				>
-					<NotebookPenIcon className="size-3.5 text-primary" aria-hidden />
+					<NotebookPenIcon className="size-3.5" aria-hidden />
 					Notes
 				</ChipButton>
 			</Hint>

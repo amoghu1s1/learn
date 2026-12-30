@@ -168,7 +168,7 @@ export function PathStudioPage({ id }: { id: string }) {
 					<div className="lp-studio-header-left">
 						<Link
 							href="/paths"
-							className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-ui text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+							className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-ui text-sm font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
 						>
 							‹ Library
 						</Link>
@@ -194,43 +194,47 @@ export function PathStudioPage({ id }: { id: string }) {
 							/>
 						)}
 						{path && (
-							<Button
-								type="button"
-								variant="ghost"
-								size="xs"
-								onClick={() => downloadJson(`${slugifyFilename(path.title)}.json`, path)}
-							>
-								Export JSON
-							</Button>
+							<div className="flex items-center gap-0.5" aria-label="Export and inspector">
+								<Button
+									type="button"
+									variant="ghost"
+									size="xs"
+									className="text-foreground/70 hover:text-foreground"
+									onClick={() => downloadJson(`${slugifyFilename(path.title)}.json`, path)}
+								>
+									Export JSON
+								</Button>
+								<a
+									href={`/api/learning-paths/${encodeURIComponent(id)}/export`}
+									className="inline-flex h-6 items-center gap-1.5 rounded-md px-2 font-ui text-xs font-medium text-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
+								>
+									Export MD
+								</a>
+								<Button
+									type="button"
+									variant="ghost"
+									size="xs"
+									className="text-foreground/70 hover:text-foreground"
+									aria-label={dockOpen ? "Hide Inspector" : "Show Inspector"}
+									onClick={() => setDockOpen((o) => !o)}
+								>
+									<span className="hidden sm:inline">
+										{dockOpen ? "Hide Inspector" : "Show Inspector"}
+									</span>
+									<span className="sm:hidden">Inspector</span>
+								</Button>
+							</div>
 						)}
-						{path && (
-							<a
-								href={`/api/learning-paths/${encodeURIComponent(id)}/export`}
-								className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-ui text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-							>
-								Export MD
-							</a>
-						)}
+						<span aria-hidden="true" className="hidden h-5 w-px bg-border sm:block" />
 						<Button
 							type="button"
-							variant={addOpen ? "ghost" : "outline"}
-							size="xs"
+							variant={addOpen ? "ghost" : "default"}
+							size="sm"
+							className={addOpen ? undefined : "bg-primary text-primary-foreground hover:bg-primary/90"}
 							onClick={() => setAddOpen((o) => !o)}
 						>
 							{addOpen ? <XIcon className="size-3.5" /> : <PlusIcon className="size-3.5" />}
-							<span className="hidden sm:inline">{addOpen ? "Cancel" : "Add node"}</span>
-						</Button>
-						<Button
-							type="button"
-							variant={dockOpen ? "outline" : "default"}
-							size="xs"
-							aria-label={dockOpen ? "Hide Inspector" : "Show Inspector"}
-							onClick={() => setDockOpen((o) => !o)}
-						>
-							<span className="hidden sm:inline">
-								{dockOpen ? "Hide Inspector" : "Show Inspector"}
-							</span>
-							<span className="sm:hidden">Inspector</span>
+							{addOpen ? "Cancel" : "Add node"}
 						</Button>
 					</div>
 				</header>

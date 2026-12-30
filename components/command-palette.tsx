@@ -280,8 +280,8 @@ function renderHighlightedSnippet(raw: string): ReactNode {
 	});
 }
 
-function PaletteRowIcon({ item }: { item: PaletteItem }) {
-	const cls = "size-3.5 shrink-0 text-muted-foreground";
+function PaletteRowIcon({ item, active = false }: { item: PaletteItem; active?: boolean }) {
+	const cls = `size-3.5 shrink-0 ${active ? "text-foreground" : "text-(--lh-text-2)"}`;
 	if (item.category === "chat") return <MessageSquareIcon className={cls} />;
 	if (item.category === "mistake") return <CircleXIcon className={cls} />;
 	if (item.category === "reading") return <BookOpenIcon className={cls} />;
@@ -540,7 +540,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 			}
 		>
 			<div className="flex items-center gap-2 border-b border-border px-3 py-2.5 transition-colors focus-within:border-ring">
-				<SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+				<SearchIcon className="size-4 shrink-0 text-(--lh-text-2)" />
 				<input
 					ref={inputRef}
 					type="text"
@@ -554,9 +554,9 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 					placeholder="Jump to session, reading, graph node, or action…"
 					aria-label="Command palette search"
 					spellCheck={false}
-					className="w-full min-w-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+					className="w-full min-w-0 bg-transparent text-sm text-foreground outline-none placeholder:text-(--lh-text-2)"
 				/>
-				<kbd className="shrink-0 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+				<kbd className="shrink-0 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs font-medium text-(--lh-text-2)">
 					Esc
 				</kbd>
 			</div>
@@ -568,7 +568,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 				className="max-h-[60vh] overflow-y-auto p-1.5"
 			>
 				{visibleItems.length === 0 ? (
-					<div data-testid="command-palette-empty" className="px-3 py-8 text-center text-xs text-muted-foreground">
+					<div data-testid="command-palette-empty" className="px-3 py-8 text-center text-sm text-(--lh-text-2)">
 						{searching ? "Searching…" : "No matching chats, mistakes, readings, notes, paths, or actions."}
 					</div>
 				) : (
@@ -577,7 +577,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 						flatOffset += section.items.length;
 						return (
 							<div key={section.category} className="mb-1.5 last:mb-0">
-								<div className="px-2.5 pb-1 pt-1.5 font-ui text-xs font-medium text-muted-foreground">
+								<div className="px-2.5 pb-1 pt-1.5 font-ui text-xs font-semibold tracking-wide text-(--lh-text-2)">
 									{section.label}
 								</div>
 								<div className="flex flex-col gap-0.5">
@@ -600,32 +600,32 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 												onClick={() => executeItem(item)}
 												className={`flex w-full items-center gap-2.5 rounded-lg border-l-2 px-2.5 py-2 text-left text-xs transition-colors ${
 													active
-														? "border-l-(--lh-accent) bg-accent text-foreground"
+														? "border-l-(--lh-accent) bg-accent font-medium text-foreground shadow-xs"
 														: "border-l-transparent text-foreground/90 hover:bg-accent/60"
 												}`}
 											>
-												<PaletteRowIcon item={item} />
+												<PaletteRowIcon item={item} active={active} />
 												<span className="min-w-0 flex-1">
-													<span className="block truncate font-prose text-sm leading-snug">
+													<span className={`block truncate font-prose text-sm leading-snug ${active ? "font-medium" : ""}`}>
 														{item.title}
 													</span>
 													{item.snippet ? (
-														<span className="block truncate text-xs text-muted-foreground">
+														<span className={`block truncate text-xs ${active ? "text-foreground/80" : "text-(--lh-text-2)"}`}>
 															{renderHighlightedSnippet(item.snippet)}
 														</span>
 													) : item.subtitle ? (
-														<span className="block truncate text-xs text-muted-foreground">
+														<span className={`block truncate text-xs ${active ? "text-foreground/80" : "text-(--lh-text-2)"}`}>
 															{item.subtitle}
 														</span>
 													) : null}
 												</span>
 												{item.badge && (
-													<span className="lh-surface-sunken shrink-0 rounded-sm px-1.5 py-0.5 font-ui text-xs text-muted-foreground">
+													<span className={`lh-surface-sunken shrink-0 rounded-sm px-1.5 py-0.5 font-ui text-xs font-medium ${active ? "text-foreground" : "text-(--lh-text-2)"}`}>
 														{item.badge}
 													</span>
 												)}
 												{item.shortcut && (
-													<kbd className="shrink-0 rounded-sm border border-border bg-background px-1.5 py-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+													<kbd className={`shrink-0 rounded-sm border border-border bg-background px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums ${active ? "text-foreground" : "text-(--lh-text-2)"}`}>
 														{item.shortcut}
 													</kbd>
 												)}
@@ -639,7 +639,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 				)}
 			</div>
 
-			<div className="flex items-center justify-between border-t border-border/70 px-3 py-1.5 font-ui text-xs text-muted-foreground">
+			<div className="flex items-center justify-between border-t border-border/70 px-3 py-1.5 font-ui text-xs text-(--lh-text-2)">
 				<span className="flex items-center gap-2">
 					<KeyboardIcon className="size-3" />
 					<span>↑↓ navigate · ↵ select · Esc close</span>

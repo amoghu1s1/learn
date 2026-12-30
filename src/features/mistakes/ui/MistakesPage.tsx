@@ -253,23 +253,11 @@ export function MistakesPage() {
 	return (
 		<div className="flex h-dvh min-w-0 flex-col bg-background">
 			<TopBar>
-				<div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+				<div className="flex min-w-0 flex-1 items-center gap-1.5">
 					<span className="flex min-w-0 items-center gap-1.5 font-ui text-sm font-medium text-foreground">
 						<CircleXIcon className="size-4 shrink-0 text-primary" />
 						<span className="truncate">Mistakes</span>
 					</span>
-					<div className="flex shrink-0 items-center gap-1.5">
-						{selectedIds.size > 0 && (
-							<Button type="button" variant="default" size="sm" onClick={startDrill}>
-								<DumbbellIcon className="size-3.5" />
-								Drill these mistakes ({selectedIds.size})
-							</Button>
-						)}
-						<Button type="button" variant="outline" size="sm" onClick={() => setLogOpen(true)}>
-							<PlusIcon className="size-3.5" />
-							Log Mistake
-						</Button>
-					</div>
 				</div>
 			</TopBar>
 
@@ -353,10 +341,28 @@ export function MistakesPage() {
 				</aside>
 
 				<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6">
-					<div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-						<p className="font-ui text-xs text-muted-foreground">
-							Every miss, with why. Read the pattern, then the rule that prevents it next time.
-						</p>
+					<div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+						<header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-(--lh-border-subtle) pb-4">
+							<div className="space-y-1.5">
+								<h1 className="font-title text-2xl font-medium tracking-tight text-foreground">
+									Mistakes
+								</h1>
+								<p className="font-ui text-sm text-muted-foreground">
+									Every miss, with why. Read the pattern, then the rule that prevents it next time.
+								</p>
+							</div>
+							{selectedIds.size > 0 ? (
+								<Button type="button" variant="default" size="sm" className="shrink-0" onClick={startDrill}>
+									<DumbbellIcon className="size-3.5" />
+									Drill selected ({selectedIds.size})
+								</Button>
+							) : (
+								<Button type="button" variant="default" size="sm" className="shrink-0" onClick={() => setLogOpen(true)}>
+									<PlusIcon className="size-3.5" />
+									Log Mistake
+								</Button>
+							)}
+						</header>
 
 						<div className="flex flex-col gap-2 rounded-xl border border-(--lh-border-subtle) bg-card p-2.5">
 							<div className="flex flex-wrap items-center gap-2">
@@ -452,7 +458,7 @@ export function MistakesPage() {
 									const isEditing = editingId === m.id;
 									const busy = busyId === m.id;
 									return (
-										<article key={m.id} data-mistake-row={m.id} className="px-4 py-3.5 transition-colors hover:bg-accent/60">
+										<article key={m.id} data-mistake-row={m.id} className="px-5 py-4 transition-colors hover:bg-accent/40">
 											{isEditing ? (
 												<div className="space-y-2.5 font-ui text-xs">
 													<div className="grid gap-2 sm:grid-cols-3">
@@ -525,13 +531,13 @@ export function MistakesPage() {
 															aria-label={`Select ${m.concept}`}
 															checked={checked}
 															onChange={() => toggleSelect(m.id)}
-															className="mt-1 size-4 shrink-0 rounded-sm border border-input accent-foreground"
+															className="mt-1.5 size-4 shrink-0 rounded-sm border border-input accent-foreground"
 														/>
 													)}
-													<div className="min-w-0 flex-1 space-y-2">
+													<div className="min-w-0 flex-1 space-y-2.5">
 														<div className="flex flex-wrap items-center justify-between gap-2">
 															<div className="flex min-w-0 flex-wrap items-center gap-2">
-																<h2 className="truncate font-ui text-sm font-medium text-foreground">{m.concept}</h2>
+																<h2 className="truncate font-ui text-base font-medium leading-snug text-foreground">{m.concept}</h2>
 																<span
 																	className={cn(
 																		"inline-flex items-center rounded-sm border px-1.5 py-0.5 font-ui text-xs font-medium",
@@ -540,22 +546,24 @@ export function MistakesPage() {
 																>
 																	{m.cause}
 																</span>
-																<span className="rounded-sm border border-(--lh-border-subtle) bg-muted px-1.5 py-0.5 font-ui text-xs text-muted-foreground">
+																<span className="font-ui text-xs text-muted-foreground">
 																	{m.subject}
 																</span>
-																<span
-																	className={cn(
-																		"inline-flex items-center rounded-sm border px-1.5 py-0.5 font-ui text-xs",
-																		statusBadgeClass(m.status),
-																	)}
-																>
-																	{statusBadgeLabel(m.status)}
-																</span>
+																{m.status !== "saved" && (
+																	<span
+																		className={cn(
+																			"inline-flex items-center rounded-sm border px-1.5 py-0.5 font-ui text-xs",
+																			statusBadgeClass(m.status),
+																		)}
+																	>
+																		{statusBadgeLabel(m.status)}
+																	</span>
+																)}
 															</div>
 															<div className="flex shrink-0 items-center gap-1.5">
 																{m.status === "pending" && (
 																	<>
-																		<Button type="button" variant="outline" size="xs" disabled={busy} onClick={() => void updateStatus(m.id, "dismissed")}>
+																		<Button type="button" variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground" disabled={busy} onClick={() => void updateStatus(m.id, "dismissed")}>
 																			<XIcon className="size-3" />
 																			Dismiss
 																		</Button>
@@ -574,8 +582,9 @@ export function MistakesPage() {
 																{m.status === "saved" && (
 																	<Button
 																		type="button"
-																		variant="outline"
+																		variant="ghost"
 																		size="xs"
+																		className="text-muted-foreground hover:text-foreground"
 																		disabled={busy}
 																		onClick={() => void handleDeepDive(m.id)}
 																	>
@@ -605,14 +614,14 @@ export function MistakesPage() {
 															</div>
 														</div>
 
-														<div className="grid gap-2 sm:grid-cols-2">
-															<div className="space-y-0.5">
+														<div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+															<div className="space-y-1">
 																<p className="font-ui text-xs font-medium text-muted-foreground">Why it happened</p>
 																<div className="text-sm text-foreground">
 																	<MessageResponse>{m.whyHappened}</MessageResponse>
 																</div>
 															</div>
-															<div className="space-y-0.5">
+															<div className="space-y-1">
 																<p className="font-ui text-xs font-medium text-muted-foreground">How to avoid</p>
 																<div className="text-sm text-foreground">
 																	<MessageResponse>{m.howToAvoid}</MessageResponse>

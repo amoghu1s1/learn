@@ -136,29 +136,35 @@ export function ReadingsLibraryPage() {
 	return (
 		<div className="flex h-dvh min-w-0 flex-col bg-background">
 			<TopBar>
-				<div className="flex min-w-0 flex-1 items-center justify-between gap-3">
-					<span className="flex min-w-0 items-center gap-1.5 font-ui text-sm font-medium text-foreground">
-						<BookOpenIcon className="size-4 shrink-0 text-primary" />
-						<span className="truncate">Readings</span>
-					</span>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						className="shrink-0"
-						onClick={() => {
-							setCreateError(null);
-							setCreateOpen(true);
-						}}
-					>
-						<PlusIcon className="size-3.5" />
-						Generate Reading
-					</Button>
-				</div>
+				<span className="flex min-w-0 items-center gap-1.5 font-ui text-sm font-medium text-foreground">
+					<BookOpenIcon className="size-4 shrink-0 text-primary" />
+					<span className="truncate">Readings</span>
+				</span>
 			</TopBar>
 
 			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6">
 				<div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+					<header className="flex flex-wrap items-start justify-between gap-4">
+						<div className="min-w-0 space-y-1">
+							<h1 className="font-title text-2xl font-medium tracking-tight text-foreground">Readings</h1>
+							<p className="max-w-xl font-ui text-sm text-foreground/80">
+								Companion primers, overviews, deep dives, and recaps — generated from a frozen
+								snapshot, never affecting mastery.
+							</p>
+						</div>
+						<Button
+							type="button"
+							size="sm"
+							className="shrink-0 bg-primary text-primary-foreground hover:bg-primary/90"
+							onClick={() => {
+								setCreateError(null);
+								setCreateOpen(true);
+							}}
+						>
+							<PlusIcon className="size-3.5" />
+							Generate reading
+						</Button>
+					</header>
 					<div className="flex flex-col gap-2.5 rounded-xl border border-(--lh-border-subtle) bg-card p-2.5">
 						<div className="flex flex-wrap items-center gap-2">
 							<div className="relative min-w-48 flex-1">
@@ -211,18 +217,17 @@ export function ReadingsLibraryPage() {
 						<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-(--lh-border-subtle) bg-card px-6 py-12 text-center">
 							<BookOpenIcon className="size-6 text-muted-foreground" />
 							<p className="mt-1 font-ui text-sm font-medium text-foreground">No readings yet</p>
-							<p className="max-w-sm font-ui text-xs text-muted-foreground">
+							<p className="max-w-sm font-ui text-xs text-foreground/80">
 								Generate a primer, overview, deep dive, or recap — companion documents that never alter mastery evidence.
 							</p>
 							<Button
 								type="button"
-								variant="outline"
 								size="sm"
-								className="mt-2"
+								className="mt-2 bg-primary text-primary-foreground hover:bg-primary/90"
 								onClick={() => setCreateOpen(true)}
 							>
 								<PlusIcon className="size-3.5" />
-								Generate Reading
+								Generate reading
 							</Button>
 						</div>
 					) : (
@@ -233,7 +238,7 @@ export function ReadingsLibraryPage() {
 									<article key={item.id} data-reading-row={item.id} className="flex items-start justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-accent/40">
 										<Link
 											href={`/readings/${encodeURIComponent(item.id)}`}
-											className="group min-w-0 flex-1 space-y-1"
+											className="group min-w-0 flex-1 space-y-1.5"
 										>
 											<div className="flex flex-wrap items-center gap-2">
 												<h2 className="truncate font-ui text-sm font-medium text-foreground group-hover:underline">
@@ -258,11 +263,11 @@ export function ReadingsLibraryPage() {
 												</span>
 											</div>
 											{item.snippet && (
-												<p className="line-clamp-2 font-ui text-xs text-muted-foreground">
+												<p className="line-clamp-2 font-ui text-xs leading-relaxed text-foreground/80">
 													{item.snippet}
 												</p>
 											)}
-											<p className="font-ui text-xs text-muted-foreground">
+											<p className="font-ui text-xs text-foreground/80">
 												Updated {formatReadingTime(item.updatedAt)}
 											</p>
 										</Link>
