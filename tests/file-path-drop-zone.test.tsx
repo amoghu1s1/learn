@@ -148,6 +148,22 @@ test("upload errors and empty responses show a dismissible notice without mutati
 	assert.equal(f.status, "");
 });
 
+test("a dropped directory explains folders can't be dropped in the browser instead of 'No files were dropped'", async () => {
+	const f = await fixture();
+	const transfer = f.transfer([]);
+	(transfer as { items: unknown }).items = [{
+		kind: "file",
+		type: "",
+		getAsFile: () => null,
+		webkitGetAsEntry: () => ({ isDirectory: true, isFile: false, name: "course", fullPath: "/course" }),
+	}];
+	await f.event("drop", transfer);
+	assert.match(f.status, /Folders can't be dropped in the browser — use the paperclip → Reference folder, or paste the folder's absolute path\./);
+	assert.equal(f.uploads.length, 0);
+	assert.deepEqual(f.appends, []);
+	assert.equal(f.value, "readthis");
+});
+
 test("non-file drags stay native; sidebar file drops prevent navigation without uploading", async () => {
 	const f = await fixture();
 	const plain = f.transfer([], ["text/plain"]);

@@ -6,6 +6,9 @@ import { quoteFilePath } from "@/src/core";
 import { appendToPrimaryInput } from "@/components/dictation";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
 
+export const FOLDER_DROP_NOTICE =
+	"Folders can't be dropped in the browser — use the paperclip → Reference folder, or paste the folder's absolute path.";
+
 export async function uploadAttachments(files: readonly File[]): Promise<string[]> {
 	const form = new FormData();
 	for (const file of files) form.append("files", file);
@@ -81,9 +84,16 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 				event.preventDefault();
 				event.stopPropagation();
 				clearDrag();
+				const droppedDirectory = Array.from(event.dataTransfer.items ?? []).some((item) => {
+					try {
+						return item.webkitGetAsEntry?.()?.isDirectory === true;
+					} catch {
+						return false;
+					}
+				});
 				const files = Array.from(event.dataTransfer.files);
 				if (files.length === 0) {
-					setNotice("No files were dropped.");
+					setNotice(droppedDirectory ? FOLDER_DROP_NOTICE : "No files were dropped.");
 					return;
 				}
 				const zone = event.currentTarget;
@@ -102,7 +112,7 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 							setNotice("Open a chat to attach files.");
 							return;
 						}
-						setNotice("");
+						setNotice(droppedDirectory ? FOLDER_DROP_NOTICE : "");
 					} catch (err) {
 						setNotice(err instanceof Error ? err.message : "Could not upload the dropped files.");
 					}

@@ -5,6 +5,7 @@ import { firstComposerModel, readSettingsRecord, readThemeBoot } from "../../ind
 import * as activityAbortRoute from "../../routes/activity/abort/route.ts";
 import * as activityRoute from "../../routes/activity/route.ts";
 import * as attachmentsRoute from "../../routes/attachments/route.ts";
+import * as pickFolderRoute from "../../routes/attachments/pick-folder.ts";
 import * as eventsRoute from "../../routes/events/route.ts";
 import * as ftsSearchRoute from "../../routes/fts-search/route.ts";
 import * as jobsRoute from "../../routes/jobs/route.ts";
@@ -88,5 +89,6 @@ systemRoutes.post("/api/activity/abort", (c) => activityAbortRoute.POST(c.req.ra
 systemRoutes.get("/api/jobs", (c) => jobsRoute.GET(c.req.raw));
 systemRoutes.get("/api/events", () => eventsRoute.GET());
 systemRoutes.post("/api/attachments", (c) => attachmentsRoute.POST(c.req.raw));
+systemRoutes.post("/api/attachments/pick-folder", (c) => pickFolderRoute.POST(c.req.raw));
 systemRoutes.get("/api/fts-search", (c) => ftsSearchRoute.GET(c.req.raw));
 systemRoutes.get("/api/search", () => searchRoute.GET());
