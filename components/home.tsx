@@ -365,7 +365,7 @@ export function Home({
 						)}
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
-					<div data-attachment-composer="" className="lh-glass rounded-2xl border transition-colors">
+					<div data-attachment-composer="" style={{ boxShadow: "var(--lh-inset-top), var(--lh-shadow-dialog)" }} className="lh-glass rounded-2xl border border-foreground/25 transition-colors focus-within:border-(--lh-accent)">
 						<Composer
 							inputRef={topicInputRef}
 							value={topic}
@@ -388,7 +388,7 @@ export function Home({
 					    session yet, so the LEFT side renders nothing (wave 7 sweep)
 					    while the RIGHT keeps the strong-slot control (fix wave: the
 					    pills write /api/settings/models). */}
-					<div className="lh-glass mt-2 rounded-xl pb-2">
+					<div className="lh-glass mt-2 rounded-xl pb-2 opacity-70 transition-opacity focus-within:opacity-100 hover:opacity-100">
 					<StatsBar
 						dictationSlot={<DictationBar dictation={dictation} disabled={busy} />}
 						turns={[] as TurnUsage[]}

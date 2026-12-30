@@ -539,8 +539,8 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 				/>
 			}
 		>
-			<div className="flex items-center gap-2 border-b border-border px-3 py-2.5 transition-colors focus-within:border-ring">
-				<SearchIcon className="size-4 shrink-0 text-(--lh-text-2)" />
+			<div className="group flex items-center gap-2 border-b border-border px-3 py-2.5 transition-colors focus-within:border-ring">
+				<SearchIcon className="size-4 shrink-0 text-(--lh-text-2) transition-colors group-focus-within:text-foreground" />
 				<input
 					ref={inputRef}
 					type="text"
@@ -556,7 +556,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 					spellCheck={false}
 					className="w-full min-w-0 bg-transparent text-sm text-foreground outline-none placeholder:text-(--lh-text-2)"
 				/>
-				<kbd className="shrink-0 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs font-medium text-(--lh-text-2)">
+				<kbd className="shrink-0 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs font-medium text-(--lh-text-2) opacity-70">
 					Esc
 				</kbd>
 			</div>
@@ -577,7 +577,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 						flatOffset += section.items.length;
 						return (
 							<div key={section.category} className="mb-1.5 last:mb-0">
-								<div className="px-2.5 pb-1 pt-1.5 font-ui text-xs font-semibold tracking-wide text-(--lh-text-2)">
+								<div className="px-2.5 pb-1 pt-1.5 font-ui text-xs font-semibold tracking-wide text-(--lh-text-2) opacity-70">
 									{section.label}
 								</div>
 								<div className="flex flex-col gap-0.5">
@@ -600,7 +600,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 												onClick={() => executeItem(item)}
 												className={`flex w-full items-center gap-2.5 rounded-lg border-l-2 px-2.5 py-2 text-left text-xs transition-colors ${
 													active
-														? "border-l-(--lh-accent) bg-accent font-medium text-foreground shadow-xs"
+														? "border-l-primary bg-accent font-medium text-foreground shadow-xs ring-1 ring-foreground/20"
 														: "border-l-transparent text-foreground/90 hover:bg-accent/60"
 												}`}
 											>
@@ -610,22 +610,27 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 														{item.title}
 													</span>
 													{item.snippet ? (
-														<span className={`block truncate text-xs ${active ? "text-foreground/80" : "text-(--lh-text-2)"}`}>
+														<span className={`block truncate text-xs ${active ? "text-foreground/80" : "text-(--lh-text-2) opacity-70"}`}>
 															{renderHighlightedSnippet(item.snippet)}
 														</span>
 													) : item.subtitle ? (
-														<span className={`block truncate text-xs ${active ? "text-foreground/80" : "text-(--lh-text-2)"}`}>
+														<span className={`block truncate text-xs ${active ? "text-foreground/80" : "text-(--lh-text-2) opacity-70"}`}>
 															{item.subtitle}
 														</span>
 													) : null}
 												</span>
+												{active && (
+													<kbd aria-hidden="true" className="shrink-0 rounded-sm bg-primary px-1.5 py-0.5 font-mono text-xs font-medium text-primary-foreground">
+														↵
+													</kbd>
+												)}
 												{item.badge && (
-													<span className={`lh-surface-sunken shrink-0 rounded-sm px-1.5 py-0.5 font-ui text-xs font-medium ${active ? "text-foreground" : "text-(--lh-text-2)"}`}>
+													<span className={`lh-surface-sunken shrink-0 rounded-sm px-1.5 py-0.5 font-ui text-xs font-medium ${active ? "text-foreground" : "text-(--lh-text-2) opacity-70"}`}>
 														{item.badge}
 													</span>
 												)}
 												{item.shortcut && (
-													<kbd className={`shrink-0 rounded-sm border border-border bg-background px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums ${active ? "text-foreground" : "text-(--lh-text-2)"}`}>
+													<kbd className={`shrink-0 rounded-sm border border-border bg-background px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums ${active ? "text-foreground" : "text-(--lh-text-2) opacity-70"}`}>
 														{item.shortcut}
 													</kbd>
 												)}
@@ -639,7 +644,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 				)}
 			</div>
 
-			<div className="flex items-center justify-between border-t border-border/70 px-3 py-1.5 font-ui text-xs text-(--lh-text-2)">
+			<div className="flex items-center justify-between border-t border-border/70 px-3 py-1.5 font-ui text-xs text-(--lh-text-2) opacity-70">
 				<span className="flex items-center gap-2">
 					<KeyboardIcon className="size-3" />
 					<span>↑↓ navigate · ↵ select · Esc close</span>

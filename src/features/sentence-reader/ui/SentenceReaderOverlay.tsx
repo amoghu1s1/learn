@@ -511,7 +511,7 @@ function ActiveSentenceReader({
 					}}
 				/>
 			)}
-			<header className="relative z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-(--lh-border-subtle) bg-background px-4 py-3 text-xs text-muted-foreground sm:px-6">
+			<header className="relative z-20 flex min-h-13 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-(--lh-border-subtle) bg-background px-4 py-3 text-xs text-muted-foreground sm:px-6">
 				<div className="flex min-w-0 items-center gap-2.5">
 				<span data-testid="sentence-reader-progress" className="font-ui text-xs font-medium tabular-nums text-foreground">
 					{total === 0 ? 0 : activeIndex + 1} / {total}
@@ -526,7 +526,7 @@ function ActiveSentenceReader({
 					disabled={activeIndex <= 0}
 					aria-label="Restart from first sentence"
 					title="Restart (gg / Home)"
-					className="inline-flex items-center rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+					className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 				>
 					<RotateCcwIcon className="size-3.5" />
 				</button>
@@ -547,7 +547,7 @@ function ActiveSentenceReader({
 							setRevealStyle(next);
 							updatePrefs({ spotlightMode: next });
 						}}
-						className="rounded-full border border-(--lh-border-subtle) bg-background px-2 py-1 text-xs text-foreground"
+						className="rounded-md border border-(--lh-border-subtle) bg-background px-2 py-1 text-xs text-foreground"
 					>
 						{(["blur", "hide", "dim"] as const).map((s) => (
 							<option key={s} value={s}>
@@ -581,7 +581,7 @@ function ActiveSentenceReader({
 						blurAfterPointerClick(e);
 						updatePrefs({ spotlightMode: spotlightOn ? "off" : revealValue });
 					}}
-					className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-colors hover:bg-accent/60 hover:text-foreground ${
+					className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition-colors hover:bg-accent/60 hover:text-foreground ${
 						spotlightOn ? "bg-accent/60 text-foreground" : "text-muted-foreground"
 					}`}
 				>
@@ -601,7 +601,7 @@ function ActiveSentenceReader({
 							blurAfterPointerClick(e);
 							setTypeMenuOpen((v) => !v);
 						}}
-						className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-colors hover:bg-accent/60 hover:text-foreground ${
+						className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition-colors hover:bg-accent/60 hover:text-foreground ${
 							typeMenuOpen || hasTypeOverride ? "bg-accent/60 text-foreground" : "text-muted-foreground"
 						}`}
 					>
@@ -723,7 +723,7 @@ function ActiveSentenceReader({
 							handleAskSideChat();
 						}}
 						title="Ask in Side Chat (a)"
-						className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+						className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
 					>
 						<MessageCircleQuestionIcon className="size-3.5" />
 						Ask
@@ -733,7 +733,7 @@ function ActiveSentenceReader({
 					<span
 						role="status"
 						data-testid="reader-toast"
-						className={`rounded-full border px-2 py-0.5 text-xs ${
+						className={`rounded-md border px-2 py-0.5 text-xs ${
 							toast.tone === "error"
 								? "border-error/40 bg-error/10 text-error"
 								: "border-success/40 bg-success/10 text-success"
@@ -748,7 +748,7 @@ function ActiveSentenceReader({
 					data-testid="sentence-reader-close"
 					onClick={onClose}
 					aria-label="Close reader"
-					className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+					className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
 				>
 					<XIcon className="size-3.5" />
 					Close
@@ -948,7 +948,7 @@ function ActiveSentenceReader({
 							blurAfterPointerClick(e);
 							goTo(activeIndex - 1);
 						}}
-						className="inline-flex items-center gap-1.5 rounded-full border border-(--lh-border-subtle) bg-background px-3.5 py-1.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+						className="inline-flex items-center gap-1.5 rounded-md border border-(--lh-border-subtle) bg-background px-3.5 py-1.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 					>
 						<ChevronLeftIcon className="size-3.5" />
 						Prev
@@ -966,7 +966,7 @@ function ActiveSentenceReader({
 							blurAfterPointerClick(e);
 							goTo(activeIndex + 1);
 						}}
-						className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 font-ui text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-40"
+						className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-1.5 font-ui text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-40"
 					>
 						Next
 						<ChevronRightIcon className="size-3.5" />

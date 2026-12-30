@@ -2,7 +2,7 @@
  * 100% Learn runtime tokens, zero hardcoded hex, zero fixed-position overlays.
  * Ported from Twig plugins/learning-path/src/styles.css (src/ui/library-view.ts,
  * path-studio.ts, topology-map.ts, node-inspector.ts); editorial/studio heading
- * sizes live in CSS classes below (.lp-editorial-title 24px, .lp-studio-title 20px). */
+ * sizes live in CSS classes below (.lp-editorial-title 24px, .lp-studio-title 24px). */
 
 .lp-editorial-title {
 	margin: 0;
@@ -17,8 +17,9 @@
 .lp-studio-title {
 	margin: 0;
 	font-family: var(--font-title, serif);
-	font-size: 20px;
-	line-height: 1.25;
+	font-size: 24px;
+	line-height: 1.2;
+	letter-spacing: -0.015em;
 	font-weight: 400;
 	color: var(--lh-ink-strong, var(--foreground));
 	overflow: hidden;

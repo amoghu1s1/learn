@@ -167,7 +167,7 @@ export const RightPanelHost = memo(function RightPanelHost() {
 								setPreview(next);
 								dispatchNotes(NOTES_SET_PREVIEW, { preview: next });
 							}}
-							className="text-muted-foreground hover:text-foreground"
+							className="text-muted-foreground opacity-70 transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
 						>
 							{preview ? <PencilIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
 							<span>{preview ? "Edit" : "Preview"}</span>
@@ -185,7 +185,7 @@ export const RightPanelHost = memo(function RightPanelHost() {
 								blurAfterPointerClick(e);
 								dispatchNotes(NOTES_COPY_REQUEST);
 							}}
-							className="text-muted-foreground hover:text-foreground"
+							className="text-muted-foreground opacity-70 transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
 						>
 							{copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
 						</Button>
@@ -202,7 +202,7 @@ export const RightPanelHost = memo(function RightPanelHost() {
 								blurAfterPointerClick(e);
 								dispatchNotes(NOTES_DOWNLOAD_REQUEST);
 							}}
-							className="text-muted-foreground hover:text-foreground"
+							className="text-muted-foreground opacity-70 transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
 						>
 							<DownloadIcon className="size-3.5" />
 						</Button>
@@ -218,7 +218,7 @@ export const RightPanelHost = memo(function RightPanelHost() {
 								blurAfterPointerClick(e);
 								closePanel();
 							}}
-							className="text-muted-foreground hover:text-foreground"
+							className="text-muted-foreground opacity-70 transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
 						>
 							<PanelRightCloseIcon className="size-4" />
 						</Button>

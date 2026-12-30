@@ -12,6 +12,7 @@ import {
 	MessageSquareIcon,
 	PlusIcon,
 	SparklesIcon,
+	WaypointsIcon,
 	XIcon,
 } from "@/components/icons";
 import {
@@ -159,20 +160,26 @@ export function PathStudioPage({ id }: { id: string }) {
 	return (
 		<div className="flex h-dvh min-w-0 flex-col bg-background">
 			<TopBar>
-				<h1 className="min-w-0 truncate font-title text-3xl tracking-tight">Learning Paths</h1>
+				<div className="flex min-w-0 flex-1 items-center gap-2">
+					<Link
+						href="/paths"
+						className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 font-ui text-sm font-medium text-foreground transition-colors hover:bg-accent/60"
+					>
+						<WaypointsIcon className="size-4 text-primary" />
+						Learning Paths
+					</Link>
+					<span aria-hidden="true" className="text-foreground/70">/</span>
+					<span className="truncate font-ui text-sm font-medium text-foreground">
+						{path?.title ?? "Path Studio"}
+					</span>
+				</div>
 			</TopBar>
 
 			<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-6 pt-5 pb-4">
 				{/* Studio header band (Twig .lp-studio-header) */}
 				<header className="lp-studio-header">
 					<div className="lp-studio-header-left">
-						<Link
-							href="/paths"
-							className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-ui text-sm font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
-						>
-							‹ Library
-						</Link>
-						<h1 className="lp-studio-title">{path?.title ?? "Path Studio"}</h1>
+						<h1 className="lp-studio-title font-title text-2xl">{path?.title ?? "Path Studio"}</h1>
 					</div>
 
 					<div className="lp-studio-header-right">

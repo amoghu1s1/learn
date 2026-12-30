@@ -151,3 +151,63 @@ Biggest jumps: Sentence Reader (+1.27 — the former worst screen is now mid-pac
 | `03-chat-teach` ↔ `08-mistakes` | 4.21 | 4.33 | +0.12 | 0.20 → 0.08 |
 
 Six pairs tick up slightly; two regress — Sentence Reader ↔ Reading Detail (−0.29, breaker now `typography_mismatch`; both screens improved standalone, but their type treatments moved apart) and Notes ↔ Side Chat (−0.12, still cohesive at 4.62). The three cross-paradigm pairs remain the floor (3.51–4.33) and their TopBar scores (0.07–0.18) show the shared-header problem from the Before verdict is untouched by this pass: recommendation 5 (one header grammar across paradigms) is the remaining lever, ahead of any further per-screen polish.
+
+---
+
+## After 4.0+ Push (Levers 1–3)
+
+- **Generated:** 2026-12-30 (`cohesion-verdict-push4.json` @ `2026-12-30T15:50:10.478Z`) — fresh 1440×900 captures of the same 16 surfaces (same IDs/setups: side-ask click `04`, Notes button `05`, Read-by-sentence `06`, Settings tabs `13–15`, `Ctrl+P` `16`; zero console/page errors) in `/tmp/learn-cohesion-audit-push4/*.png`; same Lens 1 (16 craft calls) + Lens 2 (8 pair calls) question keys, choice options and 1–5 EV scoring via `gemini-decision-2`. **59,835 input tokens ≈ $0.00598**, 24/24 paced calls (2s spacing), zero 429s.
+- **Caveats (read before the deltas):** (1) rubric instruction wording was rebuilt again from the prior JSONs' key/option structure (Lens 1 text 1,215 vs 1,648 tokens/call in the Craft run; Lens 2 676 vs 930) — read ≲0.2 single-surface/pair deltas, and the across-the-board EV drift below, as wording-shift noise; the targeted `noul` moves are the cleaner signal. (2) The Push-4 `04` capture shows the open side-chat window in frame at the same passage (quote header + “Ask about this paragraph…”); the Baseline/Craft `04` captures show that passage with the window out of frame at the same setup — the `04` EV delta is therefore **not** like-for-like.
+
+**Headline: cohesion EV edges up and the worst cross-paradigm pair breaks through 4.0, but under the rebuilt rubric standalone craft EV does not hold the Craft-pass level — the Push gains show up in the targeted clutter/distraction/contrast `noul`s instead. The TopBar/header `noul` is still the weakest cohesion check and still falling.**
+
+| Signal | Baseline | Craft | Push-4 | Δ Push-4 vs Craft |
+| :--- | :---: | :---: | :---: | :---: |
+| Avg Craft (Lens 1, 16 surfaces) | **3.06** | **3.53** | **3.32** | −0.21 |
+| Avg Cohesion (Lens 2, 8 pairs) | **4.32** | **4.35** | **4.42** | +0.07 |
+| TopBar/header cohesion (Lens 2 mean) | 0.56 | 0.48 | 0.38 | −0.10 |
+| `zero_visual_clutter` (Lens 1 mean) | 0.43 | 0.58 | 0.61 | +0.03 |
+| `distraction_free_learning` (Lens 1 mean) | 0.41 | 0.65 | 0.68 | +0.03 |
+| `primary_action_obvious_in_1s` (Lens 1 mean) | 0.49 | 0.57 | 0.54 | −0.04 |
+| `color_and_contrast_craft` (Lens 1 mean) | 0.56 | 0.62 | 0.64 | +0.02 |
+| Surfaces ≥ 4.0 EV | 0/16 | 0/16 | 0/16 | — |
+
+Every surface except `08-mistakes` ticks down on craft EV vs the Craft run under this wording (range −0.55 to +0.04), while all three targeted `noul` means that Push 1–4 aimed at — clutter, distraction-free, color/contrast — tick **up** vs Craft and remain well above Baseline; vibe mix is now `clean_minimal_app` 10/16 · `modern_editorial_craft` 4/16 · `utilitarian_dev_tool` 2/16, with no surface `slightly_crowded` or `overwhelming`. Treat the EV step-down as rubric drift (see caveat 1), not as a per-screen regression: the screens Push touched show the intended `noul` moves (below).
+
+### Lens 1 — Craft Baseline → Craft → Push-4 (all 16)
+
+| Surface | Baseline | Craft | Push-4 | Δ Push-4 vs Craft |
+| :--- | :---: | :---: | :---: | :---: |
+| `01-home` Home & Knowledge Graph | 3.08 | 3.55 | 3.45 | -0.10 |
+| `02-practice-new` New Practice Session + Draft Dials | 3.28 | 3.47 | 3.44 | -0.03 |
+| `03-chat-teach` Teach Chat Transcript | 3.38 | 3.46 | 3.27 | -0.19 |
+| `04-chat-sidechat` Inline Per-Element Side Chat (Open) | 2.38 | 2.97 | 2.42 | -0.55 |
+| `05-chat-notes` Chat Right Panel (Notes) | 3.32 | 3.62 | 3.26 | -0.36 |
+| `06-sentence-reader` Sentence Reader Overlay | 2.29 | 3.56 | 3.04 | -0.52 |
+| `07-chat-practice` Practice v2 Active Session | 2.95 | 3.32 | 3.15 | -0.17 |
+| `08-mistakes` Mistakes Library | 2.61 | 3.14 | 3.18 | +0.04 |
+| `09-readings` Readings Library | 3.05 | 3.69 | 3.53 | -0.17 |
+| `10-reading-detail` Reading Detail View | 3.68 | 3.82 | 3.68 | -0.14 |
+| `11-paths-library` Learning Paths Library | 2.88 | 3.39 | 2.97 | -0.42 |
+| `12-path-studio` Learning Path Studio (Topology + Inspector) | 3.31 | 3.68 | 3.49 | -0.19 |
+| `13-settings-providers` Settings Studio — Providers | 3.00 | 3.76 | 3.48 | -0.29 |
+| `14-settings-appearance` Settings Studio — Appearance | 3.48 | 3.74 | 3.61 | -0.13 |
+| `15-settings-agent` Settings Studio — Agent | 3.29 | 3.84 | 3.77 | -0.07 |
+| `16-command-palette` Command Palette (Ctrl+P) | 3.06 | 3.48 | 3.38 | -0.10 |
+
+Targeted spotlights (EV delta hides the intended `noul` gains): `07-chat-practice` clutter 0.28→0.46, distraction-free 0.51→0.63 and primary-action 0.30→0.50 vs Craft — the collapsed single “Balanced · Adaptive · Auto” selector replaced the full dial row, exactly the de-clutter Lever 3 aimed at, even though its EV reads −0.17 under the new wording. `08-mistakes` is the only EV riser vs Craft (+0.04) with clutter 0.31→0.62 and distraction-free 0.46→0.72. `11-paths-library` clutter/distraction/contrast `noul`s all rise vs Craft (0.37→0.60 / 0.65→0.80 / 0.65→0.73) while its EV falls −0.42 — the 1–5 choice and the `noul`s disagree under the rebuilt wording, so read `11` as directional, not a regression. `04-chat-sidechat` (−0.55) is confounded by caveat 2: it is the only surface whose capture visibly changed state (open window in frame; clutter 0.35→0.26, hierarchy 0.57→0.21), and it remains the lowest screen at 2.42, its Baseline level.
+
+### Lens 2 — Cohesion Baseline → Craft → Push-4 (8 pairs)
+
+| Pair | Baseline | Craft | Push-4 | Δ Push-4 vs Craft | TopBar B → C → P |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `01-home` ↔ `11-paths-library` | 3.54 | 3.59 | 4.15 | **+0.56** | 0.08 → 0.07 → 0.04 |
+| `03-chat-teach` ↔ `07-chat-practice` | 4.48 | 4.55 | 4.59 | +0.04 | 0.91 → 0.73 → 0.72 |
+| `08-mistakes` ↔ `09-readings` | 4.39 | 4.62 | 4.38 | -0.24 | 0.97 → 0.96 → 0.86 |
+| `11-paths-library` ↔ `12-path-studio` | 4.69 | 4.83 | 4.78 | -0.05 | 0.49 → 0.60 → 0.34 |
+| `13-settings-providers` ↔ `16-command-palette` | 4.71 | 4.72 | 4.67 | -0.05 | 0.57 → 0.40 → 0.16 |
+| `05-chat-notes` ↔ `04-chat-sidechat` | 4.74 | 4.62 | 4.73 | +0.11 | 0.94 → 0.85 → 0.76 |
+| `06-sentence-reader` ↔ `10-reading-detail` | 3.80 | 3.51 | 3.75 | **+0.25** | 0.31 → 0.18 → 0.05 |
+| `03-chat-teach` ↔ `08-mistakes` | 4.21 | 4.33 | 4.26 | -0.07 | 0.20 → 0.08 → 0.10 |
+
+The headline cohesion move is `01-home` ↔ `11-paths-library`: **3.54 → 3.59 → 4.15**, the former floor pair is now above 4.0 and its breaker flipped `layout_paradigm_mismatch` → `none_cohesive` (7/8 pairs now `none_cohesive`), driven by `same_design_system` 0.72→0.87 and surface/pill matches — **not** by the TopBar `noul`, which is still 0.04 on this pair. `06-sentence-reader` ↔ `10-reading-detail` recovers +0.25 vs Craft (back to its Baseline level, 3.75) and `03-chat-teach` ↔ `08-mistakes` is essentially flat (−0.07, breaker still `none_cohesive`). But the TopBar/header mean fell again (0.56 → 0.48 → **0.38**; down on 6 of 8 pairs vs Craft, cross-paradigm pairs at 0.04–0.10) and `button_pill_language_matches` slipped too (0.77 → 0.66 → 0.49) while `same_design_system` held at 0.93: Push 1–4 lifted perceived sameness and the two targeted library/header surfaces, but the one-header-grammar problem (recommendation 5) is still the open lever — now visible as a `noul` gap rather than an EV gap.

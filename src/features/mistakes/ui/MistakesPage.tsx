@@ -7,7 +7,6 @@ import { SettingsCard } from "@/components/settings/controls";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { useRouter } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
-import { ChipButton } from "@/components/ui/chip-button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
 	BookOpenIcon,
@@ -31,12 +30,7 @@ import {
 	type MistakeStatus,
 	type MistakeSubject,
 } from "../contract.ts";
-import {
-	causeBadgeClass,
-	MISTAKES_CHANGED_EVENT,
-	statusBadgeClass,
-	statusBadgeLabel,
-} from "./mistake-events.ts";
+import { MISTAKES_CHANGED_EVENT, statusBadgeLabel } from "./mistake-events.ts";
 import { LogMistakeDialog } from "./LogMistakeDialog.tsx";
 
 export function MistakesPage() {
@@ -364,66 +358,56 @@ export function MistakesPage() {
 							)}
 						</header>
 
-						<div className="flex flex-col gap-2 rounded-xl border border-(--lh-border-subtle) bg-card p-2.5">
-							<div className="flex flex-wrap items-center gap-2">
-								<div className="relative min-w-44 flex-1">
-									<SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-									<input
-										type="search"
-										value={query}
-										onChange={(e) => setQuery(e.target.value)}
-										placeholder="Search mistakes…"
-										aria-label="Search mistakes"
-										className="h-8 w-full rounded-md border border-(--lh-border-subtle) bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
-									/>
-								</div>
-
-								<SegmentedControl
-									ariaLabel="Filter by status"
-									value={selectedStatus}
-									onChange={setSelectedStatus}
-									options={MISTAKE_STATUSES.map((s) => ({
-										value: s,
-										label: s === "deleted" ? "Deleted" : statusBadgeLabel(s),
-									}))}
+						<div className="flex flex-wrap items-center gap-2 rounded-xl border border-(--lh-border-subtle) bg-card p-2.5">
+							<div className="relative min-w-44 flex-1">
+								<SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+								<input
+									type="search"
+									value={query}
+									onChange={(e) => setQuery(e.target.value)}
+									placeholder="Search mistakes…"
+									aria-label="Search mistakes"
+									className="h-8 w-full rounded-md border border-(--lh-border-subtle) bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
 								/>
-
-								<select
-									aria-label="Filter by subject"
-									value={selectedSubject}
-									onChange={(e) => setSelectedSubject(e.target.value)}
-									className="h-8 rounded-md border border-(--lh-border-subtle) bg-background px-2 font-ui text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
-								>
-									<option value="__all__">All subjects</option>
-									{subjects.map((s) => (
-										<option key={s.name} value={s.name}>
-											{s.name} ({s.count})
-										</option>
-									))}
-								</select>
 							</div>
 
-							<div className="flex flex-wrap items-center gap-1 border-t border-(--lh-border-subtle) pt-2" role="group" aria-label="Filter by cause">
-								<ChipButton
-									variant="outline"
-									size="sm"
-									aria-pressed={selectedCause === ""}
-									onClick={() => setSelectedCause("")}
-								>
-									All causes
-								</ChipButton>
+							<SegmentedControl
+								ariaLabel="Filter by status"
+								value={selectedStatus}
+								onChange={setSelectedStatus}
+								options={MISTAKE_STATUSES.map((s) => ({
+									value: s,
+									label: s === "deleted" ? "Deleted" : statusBadgeLabel(s),
+								}))}
+							/>
+
+							<select
+								aria-label="Filter by cause"
+								value={selectedCause}
+								onChange={(e) => setSelectedCause(e.target.value as MistakeCause | "")}
+								className="h-8 rounded-md border border-(--lh-border-subtle) bg-background px-2 font-ui text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+							>
+								<option value="">All causes</option>
 								{MISTAKE_CAUSES.map((c) => (
-									<ChipButton
-										key={c}
-										variant="outline"
-										size="sm"
-										aria-pressed={selectedCause === c}
-										onClick={() => setSelectedCause((cur) => (cur === c ? "" : c))}
-									>
+									<option key={c} value={c}>
 										{c}
-									</ChipButton>
+									</option>
 								))}
-							</div>
+							</select>
+
+							<select
+								aria-label="Filter by subject"
+								value={selectedSubject}
+								onChange={(e) => setSelectedSubject(e.target.value)}
+								className="h-8 rounded-md border border-(--lh-border-subtle) bg-background px-2 font-ui text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
+							>
+								<option value="__all__">All subjects</option>
+								{subjects.map((s) => (
+									<option key={s.name} value={s.name}>
+										{s.name} ({s.count})
+									</option>
+								))}
+							</select>
 						</div>
 
 						{error && (
@@ -458,7 +442,7 @@ export function MistakesPage() {
 									const isEditing = editingId === m.id;
 									const busy = busyId === m.id;
 									return (
-										<article key={m.id} data-mistake-row={m.id} className="px-5 py-4 transition-colors hover:bg-accent/40">
+										<article key={m.id} data-mistake-row={m.id} className="group/mistake-row px-6 py-5 transition-colors hover:bg-accent/40">
 											{isEditing ? (
 												<div className="space-y-2.5 font-ui text-xs">
 													<div className="grid gap-2 sm:grid-cols-3">
@@ -531,31 +515,26 @@ export function MistakesPage() {
 															aria-label={`Select ${m.concept}`}
 															checked={checked}
 															onChange={() => toggleSelect(m.id)}
-															className="mt-1.5 size-4 shrink-0 rounded-sm border border-input accent-foreground"
+															className={cn(
+																"mt-1.5 size-4 shrink-0 rounded-sm border border-input accent-foreground transition-opacity focus-visible:opacity-100",
+																checked
+																	? "opacity-100"
+																	: "opacity-30 group-hover/mistake-row:opacity-100 hover:opacity-100",
+															)}
 														/>
 													)}
-													<div className="min-w-0 flex-1 space-y-2.5">
+													<div className="min-w-0 flex-1 space-y-3.5">
 														<div className="flex flex-wrap items-center justify-between gap-2">
 															<div className="flex min-w-0 flex-wrap items-center gap-2">
 																<h2 className="truncate font-ui text-base font-medium leading-snug text-foreground">{m.concept}</h2>
-																<span
-																	className={cn(
-																		"inline-flex items-center rounded-sm border px-1.5 py-0.5 font-ui text-xs font-medium",
-																		causeBadgeClass(m.cause),
-																	)}
-																>
+																<span className="font-ui text-xs text-muted-foreground">
 																	{m.cause}
 																</span>
 																<span className="font-ui text-xs text-muted-foreground">
 																	{m.subject}
 																</span>
 																{m.status !== "saved" && (
-																	<span
-																		className={cn(
-																			"inline-flex items-center rounded-sm border px-1.5 py-0.5 font-ui text-xs",
-																			statusBadgeClass(m.status),
-																		)}
-																	>
+																	<span className="font-ui text-xs text-muted-foreground">
 																		{statusBadgeLabel(m.status)}
 																	</span>
 																)}
@@ -614,7 +593,7 @@ export function MistakesPage() {
 															</div>
 														</div>
 
-														<div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+														<div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
 															<div className="space-y-1">
 																<p className="font-ui text-xs font-medium text-muted-foreground">Why it happened</p>
 																<div className="text-sm text-foreground">

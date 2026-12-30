@@ -36,6 +36,7 @@ export interface ReadingDetailViewProps {
 	readonly compact?: boolean;
 	readonly onBack?: () => void;
 	readonly onDeleted?: (id: string) => void;
+	readonly onTitleResolved?: (title: string) => void;
 }
 
 export function ReadingDetailView({
@@ -43,6 +44,7 @@ export function ReadingDetailView({
 	compact = false,
 	onBack,
 	onDeleted,
+	onTitleResolved,
 }: ReadingDetailViewProps) {
 	const [reading, setReading] = useState<ReadingRecord | null>(null);
 	const [discussions, setDiscussions] = useState<ReadingDiscussionRecord[]>([]);
@@ -84,6 +86,10 @@ export function ReadingDetailView({
 	useEffect(() => {
 		void fetchReading(false);
 	}, [fetchReading]);
+
+	useEffect(() => {
+		if (reading?.title) onTitleResolved?.(reading.title);
+	}, [reading?.title, onTitleResolved]);
 
 	// Poll while the reading is still being generated.
 	useEffect(() => {
@@ -308,7 +314,7 @@ export function ReadingDetailView({
 					onMouseUp={captureSelection}
 					className={cn(
 						"min-h-0 flex-1 overflow-y-auto",
-						compact ? "px-3.5 py-4" : "px-5 py-8 sm:px-8",
+						compact ? "px-3.5 py-4" : "px-4 py-6 sm:px-6",
 					)}
 				>
 					<div className={cn("mx-auto w-full space-y-5", compact ? "max-w-none" : "max-w-[var(--lh-prose-width,46rem)]")}>
@@ -340,7 +346,7 @@ export function ReadingDetailView({
 								)}
 								<Button
 									type="button"
-									variant="outline"
+									variant="ghost"
 									size="sm"
 									aria-pressed={discussOpen}
 									className={discussOpen ? "bg-accent text-accent-foreground" : undefined}

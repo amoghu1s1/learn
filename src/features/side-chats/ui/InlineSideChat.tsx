@@ -195,10 +195,8 @@ function TierPill({ tier }: { tier: SideChatTier }) {
 		<span
 			data-testid="side-chat-tier"
 			className={cn(
-				"inline-flex items-center self-start rounded-full border px-1.5 py-0.5 font-ui text-xs font-medium leading-none",
-				isStrong
-					? "border-(--lh-accent)/40 bg-accent/60 text-foreground"
-					: "border-(--lh-border-subtle) bg-muted text-muted-foreground",
+				"font-ui text-xs leading-none",
+				isStrong ? "font-medium text-foreground" : "text-muted-foreground",
 			)}
 		>
 			{isStrong ? "Strong" : "Fast"}
@@ -336,9 +334,9 @@ function OpenWindow({
 				data-testid="side-chat-window"
 				data-side-window={view.renderKey}
 				aria-label="Side question"
-				className="group/sidechat overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card text-card-foreground"
+				className="group/sidechat flex flex-col gap-4 overflow-hidden rounded-xl border border-(--lh-border-subtle) border-l-2 border-l-primary/60 bg-card/90 px-5 py-4 text-card-foreground"
 			>
-				<header className="flex min-h-9 items-stretch border-b border-(--lh-border-subtle) transition-colors has-[[data-side-toggle]:hover]:bg-accent/50">
+				<header className="flex min-h-9 items-center">
 					{view.thread ? (
 						<button
 							type="button"
@@ -350,21 +348,21 @@ function OpenWindow({
 								blurAfterPointerClick(e);
 								store.setOpen(view.key, false);
 							}}
-							className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-3 pr-2 text-left"
+							className="flex min-w-0 flex-1 items-center gap-2 text-left"
 						>
 							<ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" />
 							<SideHeaderTitle excerpt={excerpt} />
 						</button>
 					) : (
-						<div className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-3 pr-2">
+						<div className="flex min-w-0 flex-1 items-center gap-2">
 							<SideHeaderTitle excerpt={excerpt} />
 						</div>
 					)}
 					<div
 						className={
 							confirming
-								? "flex shrink-0 items-center gap-1 pr-3"
-								: "flex shrink-0 items-center gap-1 pr-3 opacity-60 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover/sidechat:opacity-100"
+								? "flex shrink-0 items-center gap-1"
+								: "flex shrink-0 items-center gap-1 opacity-60 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover/sidechat:opacity-100"
 						}
 					>
 						{confirming ? (
@@ -451,7 +449,7 @@ function OpenWindow({
 					view.answering ||
 					view.error ||
 					actionError) && (
-					<div className="flex flex-col gap-4 px-4 py-4">
+					<div className="flex flex-col gap-4">
 						{messages.map((m, i) => {
 							if (m.role === "user") {
 								return <SideQuestionRow key={m.id} message={m} />;
@@ -487,12 +485,14 @@ function OpenWindow({
 							(view.streamText ? (
 								<div
 									data-testid="side-chat-streaming"
-									className="flex flex-col gap-1.5"
+									className="flex flex-col gap-2.5"
 								>
 									<TierPill tier={view.streamTier} />
-									<MessageResponse isAnimating>
-										{view.streamText}
-									</MessageResponse>
+									<div className="lh-prose min-w-0">
+										<MessageResponse isAnimating>
+											{view.streamText}
+										</MessageResponse>
+									</div>
 								</div>
 							) : (
 								<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -540,28 +540,19 @@ function OpenWindow({
 
 function SideHeaderTitle({ excerpt }: { excerpt: string }) {
 	return (
-		<>
-			<MessageCircleQuestionIcon className="size-3.5 shrink-0 text-muted-foreground" />
-			<span className="min-w-0 truncate font-prose text-sm italic leading-snug text-muted-foreground">
-				“{excerpt}”
-			</span>
-		</>
+		<span className="min-w-0 truncate font-prose text-sm italic leading-snug text-muted-foreground">
+			“{excerpt}”
+		</span>
 	);
 }
 
 function SideQuestionRow({ message }: { message: SideChatMessage }) {
 	return (
-		<div
-			data-testid="side-chat-question"
-			className="w-full rounded-lg border-l-2 border-(--lh-border-subtle) bg-background/60 py-2 pl-3 pr-3"
-		>
-			<div className="font-ui text-xs font-medium uppercase tracking-wider text-muted-foreground">
-				You
-			</div>
+		<div data-testid="side-chat-question" className="w-full">
 			{(message.quotes ?? []).map((q, i) => (
 				<blockquote
 					key={i}
-					className="lh-prose my-1.5 line-clamp-4 whitespace-pre-wrap text-sm italic leading-relaxed text-muted-foreground"
+					className="lh-prose mb-1.5 line-clamp-4 whitespace-pre-wrap text-sm italic leading-relaxed text-muted-foreground"
 				>
 					“{q}”
 				</blockquote>
@@ -611,14 +602,16 @@ function SideAnswer({
 				</span>
 			) : (
 				displayText && (
-					<MessageResponse isAnimating={isReplacing}>
-						{displayText}
-					</MessageResponse>
+					<div className="lh-prose min-w-0">
+						<MessageResponse isAnimating={isReplacing}>
+							{displayText}
+						</MessageResponse>
+					</div>
 				)
 			)}
 
 			{!isReplacing && (
-				<div className="flex flex-wrap items-center gap-1 border-t border-(--lh-border-subtle) pt-2">
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
 					<button
 						type="button"
 						data-testid="side-chat-log-mistake"
@@ -626,7 +619,7 @@ function SideAnswer({
 							blurAfterPointerClick(e);
 							onLogMistake();
 						}}
-						className="inline-flex items-center gap-1 rounded-full px-2 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+						className="inline-flex items-center gap-1 py-1 font-ui text-xs text-muted-foreground transition-colors hover:text-foreground"
 					>
 						<CircleXIcon className="size-3" />
 						Log as Mistake
@@ -639,7 +632,7 @@ function SideAnswer({
 							onClipToNotes();
 						}}
 						className={cn(
-							"inline-flex items-center gap-1 rounded-full px-2 py-1 font-ui text-xs transition-colors hover:bg-accent/60",
+							"inline-flex items-center gap-1 py-1 font-ui text-xs transition-colors",
 							clipped
 								? "text-success"
 								: "text-muted-foreground hover:text-foreground",
@@ -666,7 +659,7 @@ function SideAnswer({
 								blurAfterPointerClick(e);
 								onRetryStrong();
 							}}
-							className="inline-flex items-center gap-1 rounded-full px-2 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+							className="inline-flex items-center gap-1 py-1 font-ui text-xs text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
 						>
 							<SparklesIcon className="size-3" />
 							Retry with Strong
@@ -732,14 +725,11 @@ function SideComposer({
 	};
 
 	return (
-		<div className={cn("px-3 pb-3", !hasMessages && !view.error && "pt-3")}>
+		<div>
 			{view.quotes.length > 0 && (
 				<div className="mb-2 flex flex-col gap-1" data-testid="side-chat-quotes">
 					{view.quotes.map((q, i) => (
-						<div
-							key={i}
-							className="flex items-start gap-2 rounded-md border border-(--lh-border-subtle) bg-background/60 px-2 py-1"
-						>
+						<div key={i} className="flex items-start gap-2 px-1 py-0.5">
 							<span className="lh-prose line-clamp-2 min-w-0 flex-1 text-sm italic text-muted-foreground">
 								“{q}”
 							</span>
@@ -760,7 +750,6 @@ function SideComposer({
 					<Button
 						size="icon-xs"
 						variant="ghost"
-						className="-ml-1.5"
 						data-testid="side-chat-collapse-bottom"
 						aria-label="Collapse side question"
 						title="Collapse"
@@ -792,7 +781,7 @@ function SideComposer({
 						placeholder={
 							hasMessages ? "Ask a follow-up…" : "Ask about this paragraph…"
 						}
-						className="field-sizing-content lh-input max-h-40 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 font-prose text-sm outline-none placeholder:text-muted-foreground"
+						className="field-sizing-content lh-input max-h-40 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 font-ui text-sm outline-none placeholder:text-muted-foreground"
 					/>
 					{view.answering ? (
 						<button

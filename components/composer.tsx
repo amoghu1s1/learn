@@ -242,7 +242,9 @@ export function Composer({
 				autoFocus={autoFocus}
 				className="field-sizing-content lh-input max-h-48 min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground"
 			/>
-			<AttachFilesButton editorRef={editorRef} />
+			<span className="inline-flex shrink-0 opacity-70 transition-opacity focus-within:opacity-100 hover:opacity-100">
+				<AttachFilesButton editorRef={editorRef} />
+			</span>
 			{/* The button follows the text (owner report 2026-10-03): while
 				 a turn runs WITH text typed it stays the SEND affordance
 				 (click = steer — steering must be clickable, not Enter-only);
@@ -262,7 +264,7 @@ export function Composer({
 						type="submit"
 						data-testid="next-problem-button"
 						aria-label={nextLabel}
-						className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-success px-4 font-ui text-xs font-medium text-background transition-colors outline-none hover:bg-success/85 focus-visible:ring-2 focus-visible:ring-ring/50"
+						className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-success px-4 font-ui text-xs font-medium text-background shadow-sm ring-1 ring-foreground/20 transition-colors outline-none hover:bg-success/85 focus-visible:ring-2 focus-visible:ring-ring"
 					>
 						{nextLabel}
 						<ArrowRightIcon className="size-4" />
@@ -275,10 +277,10 @@ export function Composer({
 						className={cn(
 							"flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors",
 							busy && !canSend
-								? "bg-secondary text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
+								? "bg-secondary text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 								: canSend
-									? "bg-primary text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
-									: "bg-secondary text-muted-foreground",
+									? "bg-primary text-primary-foreground shadow-sm ring-1 ring-foreground/20 outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+									: "bg-secondary text-foreground/80 ring-1 ring-border",
 						)}
 					>
 						{busy && !canSend ? <SquareIcon className="size-4" /> : <CornerDownLeftIcon className="size-5" />}

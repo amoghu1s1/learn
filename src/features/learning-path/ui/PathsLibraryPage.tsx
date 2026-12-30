@@ -15,6 +15,7 @@ import {
 	SparklesIcon,
 	Trash2Icon,
 	UploadIcon,
+	WaypointsIcon,
 	XIcon,
 } from "@/components/icons";
 import type {
@@ -291,7 +292,10 @@ export function PathsLibraryPage() {
 	return (
 		<div className="flex h-dvh min-w-0 flex-col bg-background">
 			<TopBar>
-				<h1 className="min-w-0 truncate font-title text-3xl tracking-tight">Learning Paths</h1>
+				<span className="flex min-w-0 items-center gap-1.5 font-ui text-sm font-medium text-foreground">
+					<WaypointsIcon className="size-4 text-primary" />
+					<span className="truncate">Learning Paths</span>
+				</span>
 			</TopBar>
 
 			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-6 py-5">

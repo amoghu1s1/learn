@@ -19,9 +19,9 @@ const MODE_SHORT: Record<string, string> = {
 };
 
 /**
- * Slim clickable progress strip mounted beneath PracticeToolbar:
- * displays live problem/target/retest counts from `foldPracticeLedger`
- * and expands to show per-target mastery & modes tested.
+ * Ultra-quiet clickable progress strip mounted beneath PracticeToolbar:
+ * borderless `min-h-8` line displaying live problem/target/retest counts
+ * from `foldPracticeLedger`, expanding to per-target mastery & modes tested.
  */
 export function PracticeProgressStrip({ messages }: { messages: readonly LhMessage[] }) {
 	const [open, setOpen] = useState(false);
@@ -46,7 +46,7 @@ export function PracticeProgressStrip({ messages }: { messages: readonly LhMessa
 	const expandable = rows.length > 0 || ledger.retestQueue.length > 0;
 
 	return (
-		<div data-testid="practice-progress-strip" className="border-b border-(--lh-border-subtle) px-4">
+		<div data-testid="practice-progress-strip" className="flex min-h-8 items-start px-4 py-0.5">
 			<div className="mx-auto w-full max-w-[46rem]">
 				<button
 					type="button"
@@ -54,7 +54,7 @@ export function PracticeProgressStrip({ messages }: { messages: readonly LhMessa
 					aria-expanded={open}
 					disabled={!expandable}
 					onClick={() => setOpen((v) => !v)}
-					className="flex w-full cursor-pointer items-center gap-2 rounded-md py-1 text-left font-ui text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:text-muted-foreground"
+					className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md py-0.5 text-left font-ui text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:text-muted-foreground"
 				>
 					{expandable &&
 						(open ? <ChevronDownIcon className="size-3.5 shrink-0" /> : <ChevronRightIcon className="size-3.5 shrink-0" />)}
