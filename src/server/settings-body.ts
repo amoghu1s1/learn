@@ -13,7 +13,14 @@
 
 import path from "node:path";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
-import { isHexColor, type ChatSettings } from "../core";
+import {
+	isHexColor,
+	isPracticeCoachingLevel,
+	isPracticeDepth,
+	isPracticePresentation,
+	type ChatSettings,
+	type PracticeSettings,
+} from "../core";
 import { COLOR_OVERRIDE_KEYS, isThemeId, type AppearanceColorOverrides, type ColorOverrideKey } from "../core/themes.ts";
 import type {
 	AgentSettings,
@@ -527,6 +534,37 @@ export function parseCustomModelOverridesBody(
 	return { ok: true, settings: out };
 }
 
+export function parsePracticeSettingsBody(body: unknown): SettingsBodyResult<PracticeSettings> {
+	const raw = asRecord(body);
+	if (!raw) return { ok: false, error: "expected a JSON object" };
+	const out: PracticeSettings = {};
+	if (raw.defaultCoaching !== undefined) {
+		if (!isPracticeCoachingLevel(raw.defaultCoaching)) {
+			return { ok: false, error: "defaultCoaching must be socratic, balanced, or direct" };
+		}
+		out.defaultCoaching = raw.defaultCoaching;
+	}
+	if (raw.defaultDepth !== undefined) {
+		if (!isPracticeDepth(raw.defaultDepth)) {
+			return { ok: false, error: "defaultDepth must be recall, adaptive, or deep" };
+		}
+		out.defaultDepth = raw.defaultDepth;
+	}
+	if (raw.defaultPresentation !== undefined) {
+		if (!isPracticePresentation(raw.defaultPresentation)) {
+			return { ok: false, error: "defaultPresentation must be auto, theory, or applied" };
+		}
+		out.defaultPresentation = raw.defaultPresentation;
+	}
+	if (raw.defaultVerifySolutions !== undefined) {
+		if (typeof raw.defaultVerifySolutions !== "boolean") {
+			return { ok: false, error: "defaultVerifySolutions must be true or false" };
+		}
+		out.defaultVerifySolutions = raw.defaultVerifySolutions;
+	}
+	return { ok: true, settings: out };
+}
+
 /** The section→parser map for PUT /api/settings/[section]. The custom endpoint
  *  is NOT a section — it connects via POST /api/custom-provider. */
 export const SETTINGS_SECTIONS = {
@@ -536,6 +574,7 @@ export const SETTINGS_SECTIONS = {
 	appearance: parseAppearanceSettingsBody,
 	graph: parseGraphSettingsBody,
 	compaction: parseCompactionSettingsBody,
+	practice: parsePracticeSettingsBody,
 	models: parseModelsSettingsBody,
 	dictation: parseDictationSettingsBody,
 	antigravity: parseAntigravitySettingsBody,

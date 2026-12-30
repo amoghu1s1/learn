@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { foldPracticeLedger, formatPracticeLedgerForPrompt } from "../src/core/practice-ledger.ts";
+import { newCompactionMarker } from "../src/core/compaction.ts";
+import {
+	newGraphContextMessage,
+	newMessageId,
+	type LhMarkerMessage,
+	type LhMessage,
+} from "../src/core/native-messages.ts";
+
+function thinkingMarker(
+	problemCallId: string,
+	text: string,
+	action: "submit" | "ask" | "hint" | "show-solution" | "step-down" | "flag-bad" = "submit",
+): LhMarkerMessage {
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "practice-thinking",
+		content: text,
+		display: true,
+		details: { problemCallId, action },
+		timestamp: Date.now(),
+	};
+}
+
+function structuredSubmitMarker(problemCallId: string): LhMarkerMessage {
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "practice-structured-submit",
+		content: "Matched 1/1",
+		display: true,
+		details: { problemCallId, format: "match", payload: {}, passed: true },
+		timestamp: Date.now(),
+	};
+}
+
+function poseCall(id: string, name: string, args: Record<string, unknown>, ok = true): LhMessage[] {
+	return [
+		{
+			id: newMessageId(),
+			role: "assistant",
+			api: "faux",
+			provider: "faux",
+			model: "faux",
+			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+			stopReason: "toolUse",
+			timestamp: 1,
+			content: [{ type: "toolCall", id, name, arguments: args as never }],
+		},
+		{
+			id: newMessageId(),
+			role: "toolResult",
+			toolCallId: id,
+			toolName: name,
+			content: [{ type: "text", text: "ok" }],
+			isError: !ok,
+			timestamp: 2,
+		},
+	];
+}
+
+function concludeCall(id: string, args: Record<string, unknown>): LhMessage[] {
+	return [
+		{
+			id: newMessageId(),
+			role: "assistant",
+			api: "faux",
+			provider: "faux",
+			model: "faux",
+			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+			stopReason: "toolUse",
+			timestamp: 3,
+			content: [{ type: "toolCall", id, name: "conclude", arguments: args as never }],
+		},
+		{
+			id: newMessageId(),
+			role: "toolResult",
+			toolCallId: id,
+			toolName: "conclude",
+			content: [{ type: "text", text: "Concluded." }],
+			isError: false,
+			timestamp: 4,
+		},
+	];
+}
+
+describe("foldPracticeLedger & formatPracticeLedgerForPrompt", () => {
+	it("tracks targets, modes, retest queue add/clear, voided exclusion, and survives compaction", () => {
+		const seed = newGraphContextMessage(
+			[
+				{ id: "t1", name: "Group order", statement: "Orders divide |G|" },
+				{ id: "t2", name: "Cosets", statement: "Cosets partition G" },
+			],
+			[],
+		);
+
+		const messages: LhMessage[] = [
+			seed,
+			...poseCall("p1", "problem", { statement: "First problem on t1", mode: "recall", target: ["t1"], modelSolution: "S" }),
+			thinkingMarker("p1", "hint pls", "hint"),
+			thinkingMarker("p1", "my try", "submit"),
+			...concludeCall("c1", { outcome: "surrendered", verdict: "Missed.", rung: "R3", missClass: "cue", retest: true }),
+			newCompactionMarker("Compacted", { firstKeptMessageId: seed.id, tokensBefore: 1000, at: new Date(1000).toISOString() }),
+			...poseCall("p2", "practice_check", { statement: "Bad question", mode: "discrimination", target: ["t2"], modelSolution: "S", options: [{ label: "A" }, { label: "B" }], correctAnswer: "A" }),
+			thinkingMarker("p2", "", "flag-bad"),
+			...concludeCall("c2", { outcome: "voided", verdict: "Malformed.", rung: null, missClass: null, retest: false }),
+			...poseCall("p3", "practice_match", { statement: "Retest t1", mode: "discrimination", target: ["t1"], modelSolution: "S", categories: [{ id: "c", label: "C" }, { id: "d", label: "D" }], items: [{ id: "i", prompt: "P" }], correctMapping: { i: "c" } }),
+			structuredSubmitMarker("p3"),
+			...concludeCall("c3", { outcome: "solved", verdict: "Clean.", rung: null, missClass: null, retest: false }),
+			...poseCall("p4", "problem", { statement: "Coset proof", mode: "composition", target: ["t2"], modelSolution: "S" }),
+			thinkingMarker("p4", "attempt 1", "submit"),
+			thinkingMarker("p4", "", "hint"),
+			thinkingMarker("p4", "attempt 2", "submit"),
+		];
+
+		const ledger = foldPracticeLedger(messages);
+		assert.equal(ledger.problemsAttempted, 2);
+		assert.equal(ledger.problemsSolved, 1);
+		assert.equal(ledger.problemsRevealed, 1);
+		assert.equal(ledger.problemsVoided, 1);
+		assert.equal(ledger.retestQueue.length, 0);
+
+		const t1 = ledger.targets.find((t) => t.id === "t1")!;
+		assert.equal(t1.status, "solid");
+		assert.deepEqual(t1.modesTested, ["recall", "discrimination"]);
+		assert.equal(t1.needsRetest, false);
+		assert.equal(t1.highestRung, 3);
+
+		const t2 = ledger.targets.find((t) => t.id === "t2")!;
+		assert.equal(t2.status, "untested");
+		assert.equal(t2.attempts, 0);
+
+		assert.deepEqual(ledger.activeProblem, {
+			toolCallId: "p4",
+			toolName: "problem",
+			attempts: 2,
+			hints: 1,
+		});
+
+		const formatted = formatPracticeLedgerForPrompt(ledger, {
+			coaching: "balanced",
+			depth: "deep",
+			presentation: "theory",
+			verifySolutions: true,
+		});
+		assert.match(formatted, /Coaching = BALANCED/);
+		assert.match(formatted, /2\+ attempts\/hints on this active problem/);
+		assert.match(formatted, /Depth = DEEP MULTI-STEP/);
+		assert.match(formatted, /Style = THEORY/);
+		assert.match(formatted, /\[t1\] Group order: solid/);
+	});
+
+	it("clears untagged retests per matching topic without wiping unrelated untagged items, and ask skips attempts/hints", () => {
+		const messages: LhMessage[] = [
+			...poseCall("p_a", "problem", { statement: "Cosets Q1", topic: "Cosets", mode: "recall", modelSolution: "S" }),
+			...concludeCall("c_a", { outcome: "surrendered", verdict: "Missed", rung: "R2", missClass: "cue", retest: true }),
+			...poseCall("p_b", "problem", { statement: "Rings Q1", topic: "Rings", mode: "recall", modelSolution: "S" }),
+			...concludeCall("c_b", { outcome: "surrendered", verdict: "Missed", rung: "R2", missClass: "cue", retest: true }),
+			...poseCall("p_a2", "practice_check", { statement: "Cosets retest", topic: "cosets", mode: "recall", modelSolution: "S", options: [{ label: "A" }, { label: "B" }], correctAnswer: "A" }),
+			...concludeCall("c_a2", { outcome: "solved", verdict: "Clean", rung: null, missClass: null, retest: false }),
+			...poseCall("p_b2", "problem", { statement: "Rings follow-up", topic: "Rings", mode: "recall", modelSolution: "S" }),
+			thinkingMarker("p_b2", "What notation is used for the ideal?", "ask"),
+		];
+		const ledger = foldPracticeLedger(messages);
+		assert.deepEqual(ledger.retestQueue.map((r) => [r.topic, r.statement]), [["Rings", "Rings Q1"]]);
+		assert.equal(ledger.activeProblem?.attempts, 0);
+		assert.equal(ledger.activeProblem?.hints, 0);
+	});
+
+	it("clears multi-target retestQueue entries once all targets are solved across separate retests", () => {
+		const messages: LhMessage[] = [
+			...poseCall("p1", "problem", { statement: "Combined Q", target: ["t1", "t2"], mode: "composition", modelSolution: "S" }),
+			...concludeCall("c1", { outcome: "surrendered", verdict: "Missed", rung: "R2", missClass: "cue", retest: true }),
+			...poseCall("p2", "problem", { statement: "Retest t1", target: ["t1"], mode: "recall", modelSolution: "S" }),
+			...concludeCall("c2", { outcome: "solved", verdict: "Clean", rung: null, missClass: null, retest: false }),
+		];
+		const midLedger = foldPracticeLedger(messages);
+		assert.equal(midLedger.retestQueue.length, 1);
+		assert.deepEqual(midLedger.retestQueue[0]!.targets, ["t2"]);
+
+		messages.push(
+			...poseCall("p3", "problem", { statement: "Retest t2", target: ["t2"], mode: "recall", modelSolution: "S" }),
+			...concludeCall("c3", { outcome: "solved", verdict: "Clean", rung: null, missClass: null, retest: false }),
+		);
+		const finalLedger = foldPracticeLedger(messages);
+		assert.equal(finalLedger.retestQueue.length, 0);
+	});
+
+	it("tracks per-topic mastery rows in free-form sessions without graph targets", () => {
+		const messages: LhMessage[] = [
+			...poseCall("p1", "problem", { statement: "Q1", topic: "Errors and approximations (Unit IV)", mode: "composition", modelSolution: "S" }),
+			...concludeCall("c1", { outcome: "surrendered", verdict: "Missed", rung: "R3", missClass: "cue", retest: true }),
+			...poseCall("p2", "practice_check", { statement: "Q2", topic: "Quadratic forms", mode: "recall", modelSolution: "S", options: [{ label: "A" }, { label: "B" }], correctAnswer: "A" }),
+			...concludeCall("c2", { outcome: "solved", verdict: "Clean", rung: null, missClass: null, retest: false }),
+			...poseCall("p3", "problem", { statement: "Q3", topic: "errors and approximations (unit iv)", mode: "recall", modelSolution: "S" }),
+			...concludeCall("c3", { outcome: "solved", verdict: "Clean", rung: null, missClass: null, retest: false }),
+		];
+		const ledger = foldPracticeLedger(messages);
+		assert.equal(ledger.targets.length, 0);
+		assert.equal(ledger.topics.length, 2);
+		const errTopic = ledger.topics[0]!;
+		assert.equal(errTopic.name, "Errors and approximations (Unit IV)");
+		assert.equal(errTopic.status, "solid");
+		assert.equal(errTopic.attempts, 2);
+		assert.deepEqual(errTopic.modesTested, ["composition", "recall"]);
+		assert.equal(errTopic.needsRetest, false);
+		const quadTopic = ledger.topics[1]!;
+		assert.equal(quadTopic.name, "Quadratic forms");
+		assert.equal(quadTopic.status, "solid");
+		const formatted = formatPracticeLedgerForPrompt(ledger);
+		assert.match(formatted, /Topics status:/);
+		assert.match(formatted, /Errors and approximations \(Unit IV\): solid/);
+	});
+});

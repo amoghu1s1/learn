@@ -48,7 +48,9 @@ export {
 	activeProblemOf,
 	activeProblemOccurrenceOf,
 	answeredCallIds,
+	cleanToolCallIds,
 	cliContextWindowOf,
+	concludedByAutoSolvePair,
 	concludedByDismissalPair,
 	danglingQuestionOf,
 	endsInDismissal,
@@ -58,6 +60,7 @@ export {
 	INTERRUPTED_TEXT,
 	isLiveQuestionPlaceholder,
 	isNeutralTailMarker,
+	isPracticePoseTool,
 	isSideQuestionMarker,
 	malformedQuestionsOf,
 	modelSolutionForConclude,
@@ -66,6 +69,7 @@ export {
 	nativeInputCause,
 	nativePoseBlocked,
 	nativePoseSources,
+	NATIVE_PRACTICE_POSE_TOOLS,
 	nativeSubmissionDraftKey,
 	needsContinuation,
 	newAnswerResult,
@@ -74,13 +78,17 @@ export {
 	newMessageId,
 	newNextMessage,
 	newPlanBlockMessage,
+	newPracticeStructuredSubmitMessage,
 	newProblemDismissedMarker,
 	newThinkingMessage,
 	newUserMessage,
 	newUserSteer,
 	pendingQuestionOf,
+	PRACTICE_CHECK_TOOL,
 	PRACTICE_CONCLUDE_TOOL,
+	PRACTICE_MATCH_TOOL,
 	PRACTICE_PROBLEM_TOOL,
+	PRACTICE_SUMMARY_TOOL,
 	practiceProblemForCall,
 	probeDoneResultIds,
 	probeHandoffOwed,
@@ -95,6 +103,7 @@ export {
 	type LhMarkerMessage,
 	type LhMessage,
 	type NativeInputCause,
+	type PracticeStructuredSubmitDetails,
 	type QuestionCall,
 	type ReconstructedCause,
 	type RequestCause,
@@ -156,3 +165,7 @@ export * from "./coverage.ts";
 export * from "./session-markdown.ts";
 // Session kinds: native teach/practice helpers shared by host and client chrome.
 export { hasNoBoundRecord, isNativeSessionKind, isSessionKindId, sessionShapeOf } from "./session-kinds.ts";
+export * from "./practice-formats.ts";
+export * from "./practice-ledger.ts";
+export * from "./practice-problems.ts";
+export * from "./practice-summary.ts";

@@ -125,19 +125,23 @@ describe("the practice tool gating law", () => {
 		assert.equal(result.terminate, undefined);
 	});
 
-	it("THE BKT INCIDENT — a mid-turn conclude → pose pair works (the gate is turn-scoped, not record-frozen)", async () => {
-		// One turn, one toolset: the record froze at the write-ahead with
-		// the old problem active. The gates used to re-read that frozen
-		// record per execute, so the pose after a successful conclude
-		// always died on "a problem is already active" until the model
-		// gave up ("the problem slot is stuck").
-		const gate = createPracticeGate(ctxOf(activeProblemRecord()));
-		const tools = { problem: problemTool(gate), conclude: concludeTool(gate) };
-		const conclude = await tools.conclude.execute("call_c1", CONCLUDE_INPUT as never);
-		assert.equal(conclude.isError, undefined, "the conclude acks against the seeded record");
-		const pose = await tools.problem.execute("call_p2", PROBLEM_INPUT as never);
-		assert.equal(pose.isError, undefined, "the freed gate lets the next problem through — SAME turn");
-		const greedy = await tools.problem.execute("call_p3", PROBLEM_INPUT as never);
+	it("THE BKT INCIDENT — turn-scoped conclude gate blocks same-turn pose after solved, frees after voided", async () => {
+		// Solved conclude ends the turn (no same-turn pose).
+		const solvedGate = createPracticeGate(ctxOf(activeProblemRecord()));
+		const solvedTools = { problem: problemTool(solvedGate), conclude: concludeTool(solvedGate) };
+		const solvedConclude = await solvedTools.conclude.execute("call_c1", CONCLUDE_INPUT as never);
+		assert.equal(solvedConclude.isError, undefined, "the conclude acks against the seeded record");
+		const blockedPose = await solvedTools.problem.execute("call_p2", PROBLEM_INPUT as never);
+		assert.equal(blockedPose.isError, true, "solved conclude requires waiting for learner go-ahead");
+
+		// Voided conclude (flagged/step-down) frees the gate for an immediate replacement pose.
+		const voidGate = createPracticeGate(ctxOf(activeProblemRecord()));
+		const voidTools = { problem: problemTool(voidGate), conclude: concludeTool(voidGate) };
+		const voidConclude = await voidTools.conclude.execute("call_c2", { ...CONCLUDE_INPUT, outcome: "voided" } as never);
+		assert.equal(voidConclude.isError, undefined, "voided conclude acks against the seeded record");
+		const pose = await voidTools.problem.execute("call_p3", PROBLEM_INPUT as never);
+		assert.equal(pose.isError, undefined, "voided conclude lets the replacement problem through — SAME turn");
+		const greedy = await voidTools.problem.execute("call_p4", PROBLEM_INPUT as never);
 		assert.equal(greedy.isError, true, "the gate re-arms on the successful pose");
 	});
 });
@@ -201,11 +205,11 @@ describe("target validation — names normalize to ids, unknowns reject", () => 
 // ── the registry + the agent ────────────────────────────────────────────────
 
 describe("the practice agent", () => {
-	it("bare registry: the session pair + the learner-filesystem set — no question, plan, or lesson tools", () => {
+	it("bare registry: Practice v2 pose + conclude + summary + learner-filesystem set", () => {
 		const tools = practiceTools(ctxOf([]));
 		assert.deepEqual(
 			Object.keys(tools).sort(),
-			["conclude", "find", "grep", "ls", "problem", "read"],
+			["conclude", "find", "grep", "ls", "practice_check", "practice_match", "practice_summary", "problem", "read"],
 		);
 	});
 
@@ -213,12 +217,9 @@ describe("the practice agent", () => {
 		const jobs = { chatId: "c1", jobStore: null as never, spawn: (() => {}) as never, searchAvailable: () => false };
 		const graph = { chatStore: null as never, graphStore: null as never };
 		const tools = practiceTools({ ...ctxOf([]), jobs, graph });
-		// Both jobs remain available keylessly; the prober's two map
-		// readers stay behind their existing settings gate. Practice does
-		// not apply the teacher/prober user tool-toggle filter.
 		assert.deepEqual(
 			Object.keys(tools).sort(),
-			["conclude", "find", "grep", "list_propositions", "list_sessions", "ls", "pdf", "problem", "read", "research"],
+			["conclude", "find", "grep", "list_propositions", "list_sessions", "ls", "pdf", "practice_check", "practice_match", "practice_summary", "problem", "read", "research"],
 		);
 		const withSearch = practiceTools({ ...ctxOf([]), jobs: { ...jobs, searchAvailable: () => true }, graph });
 		assert.ok(withSearch.research, "a live engine also keeps research");
@@ -277,7 +278,7 @@ describe("persistent practice nudges", () => {
 		assert.match(description, /Nothing may conclude unless a problem is active/);
 		assert.doesNotMatch(description, /turn CONTINUES|reveal, then pose the next problem/);
 		assert.deepEqual(concludeInputObject.properties.outcome.anyOf.map((outcome) => outcome.const), [
-			"solved", "solvedWithHints", "movedOn", "surrendered", "dismissed",
+			"solved", "solvedWithHints", "movedOn", "surrendered", "dismissed", "voided",
 		]);
 		const result = await tool.execute("call_persistent_nudges", CONCLUDE_INPUT as never);
 		assert.equal((result.content[0] as { text: string }).text, CONCLUDE_ACK_TEXT);

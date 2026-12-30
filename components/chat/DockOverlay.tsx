@@ -5,8 +5,11 @@ import { useStickToBottomContext } from "use-stick-to-bottom";
 import { ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import { QuestionDock } from "@/components/question-dock";
 import { PracticeDock } from "@/components/practice-dock";
+import { PracticeCheckDock } from "@/components/practice-check-dock";
+import { PracticeMatchDock } from "@/components/practice-match-dock";
 import { ReadingThinkingField } from "@/components/reading-thinking";
 import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
 import { StatsBar } from "@/components/stats-bar";
@@ -27,6 +30,7 @@ import type {
 	cliContextWindowOf,
 	pendingQuestionOf,
 	Phase3,
+	PracticeThinkingAction,
 	QuestionAnswerData,
 	QuestionFormDraft,
 	SessionPricing,
@@ -61,6 +65,7 @@ export function DockOverlay({
 	practice,
 	compactionRunning,
 	onSubmitThinking,
+	onSubmitStructuredPractice,
 	requiresReveal,
 	readingThinking,
 	readingThinkingRevision,
@@ -95,8 +100,15 @@ export function DockOverlay({
 	initialQuestionDraft?: QuestionFormDraft;
 	onSaveQuestionDraft: (draft: QuestionFormDraft) => void;
 	compactionRunning: boolean;
-	practice: { toolCallId: string; input: unknown } | null;
-	onSubmitThinking: (text: string) => void;
+	practice: { toolCallId: string; toolName?: string; input: unknown } | null;
+	onSubmitThinking: (text: string, action?: PracticeThinkingAction, images?: ImageContent[]) => void;
+	onSubmitStructuredPractice?: (submission: {
+		format: "check" | "match";
+		payload: Record<string, unknown>;
+		passed: boolean;
+		thinking?: string;
+		summaryText: string;
+	}) => void;
 	requiresReveal: boolean;
 	readingThinking: string;
 	readingThinkingRevision: number;
@@ -447,16 +459,47 @@ export function DockOverlay({
 									);
 								}
 								if (practice) {
+									const expandPractice = () => {
+										setExpanded(true);
+										void suppressFoldDuringReveal();
+									};
+									if (practice.toolName === "practice_check" && onSubmitStructuredPractice) {
+										return (
+											<PracticeCheckDock
+												problemCallId={practice.toolCallId}
+												input={practice.input}
+												expanded={expanded}
+												onExpand={expandPractice}
+												onSubmitStructured={onSubmitStructuredPractice}
+												onAction={(action, text) => onSubmitThinking(text, action)}
+												onEscape={dictationCancel}
+												compactionRunning={compactionRunning}
+												disabled={preparing}
+											/>
+										);
+									}
+									if (practice.toolName === "practice_match" && onSubmitStructuredPractice) {
+										return (
+											<PracticeMatchDock
+												problemCallId={practice.toolCallId}
+												input={practice.input}
+												expanded={expanded}
+												onExpand={expandPractice}
+												onSubmitStructured={onSubmitStructuredPractice}
+												onAction={(action, text) => onSubmitThinking(text, action)}
+												onEscape={dictationCancel}
+												compactionRunning={compactionRunning}
+												disabled={preparing}
+											/>
+										);
+									}
 									return (
 										<PracticeDock
 											viewReader={practiceViewReader}
 											problemCallId={practice.toolCallId}
 											input={practice.input as { statement: string }}
 											expanded={expanded}
-											onExpand={() => {
-												setExpanded(true);
-												void suppressFoldDuringReveal();
-											}}
+											onExpand={expandPractice}
 											onSubmit={onSubmitThinking}
 											onPrepareSubmission={onPrepareThinking}
 											preparing={preparing}

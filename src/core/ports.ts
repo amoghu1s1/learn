@@ -23,6 +23,7 @@ import type {
 	ExtractionRunUsage,
 	PlanTree,
 	Position,
+	PracticeSessionMeta,
 	CoverageEntry,
 	SessionCheckpoint,
 	TurnUsage,
@@ -58,7 +59,7 @@ export interface ChatWriteOptions {
 
 export interface ChatStore {
 	/** Persist a new native chat (absent kind = teach). */
-	createChat(title: string, kind?: "practice"): SavedChatRecord;
+	createChat(title: string, kind?: "practice" | "architect"): SavedChatRecord;
 	/** The full record, or null if unknown id / corrupt file. */
 	getChat(id: string): StoredChatRecord | null;
 	/** Local provider resume cache; absent clears it without changing activity. */
@@ -82,6 +83,8 @@ export interface ChatStore {
 	/** Persist the per-chat model/thinking settings (the model control).
 	 *  Replace-whole: the picker sends the complete settings object. */
 	saveSettings(id: string, settings: ChatSettings): void;
+	/** Persist per-chat Practice v2 dials (coaching, depth, presentation, verifySolutions). */
+	savePracticeMeta?(id: string, practiceMeta: PracticeSessionMeta): void;
 	/** Rename a session (the header's click-to-edit title, 2026-09-17).
 	 * Like saveSettings: a rename is NOT conversation activity — updatedAt
 	 * stays put, so sidebar order never churns on a rename. */

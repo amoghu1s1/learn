@@ -43,6 +43,7 @@ import {
 	type CompactionSettings,
 	type DisclosureKind,
 	type GraphSettings,
+	type PracticeSettings,
 	type UserSettings,
 } from "@/src/core";
 import { useAppearance } from "./appearance.tsx";
@@ -335,7 +336,7 @@ export function SettingsDialogBody({
 	 *  schema mistake caught by the validation surface). */
 	const write = useCallback(
 		async (
-			section: "general" | "agent" | "models" | "appearance" | "graph" | "compaction" | "records",
+			section: "general" | "agent" | "models" | "appearance" | "graph" | "compaction" | "practice" | "records",
 			body: object,
 			confirms?: (stored: UserSettings) => boolean,
 		): Promise<boolean> => {
@@ -611,6 +612,7 @@ export function SettingsDialogBody({
 										models={record.models}
 										graph={record.graph}
 										compaction={record.compaction}
+										practice={record.practice}
 										onModelsChange={(next: ModelsSettings) =>
 											void write("models", next)
 										}
@@ -620,6 +622,9 @@ export function SettingsDialogBody({
 										onDeletePromptOverride={deletePromptOverride}
 										onCompactionChange={(next: CompactionSettings) =>
 											write("compaction", next)
+										}
+										onPracticeChange={(next: PracticeSettings) =>
+											write("practice", next)
 										}
 									/>
 								</SettingsSection>

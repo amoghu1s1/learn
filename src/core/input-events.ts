@@ -34,18 +34,26 @@ import type { LhMessage } from "./native-messages.ts";
 import {
 	activeProblemOf,
 	activeProblemOccurrenceOf,
+	concludedByAutoSolvePair,
 	concludedByDismissalPair,
 	isSideQuestionMarker,
 	danglingQuestionOf,
 	newAnswerResult,
 	newNextMessage,
+	newPracticeStructuredSubmitMessage,
 	newProblemDismissedMarker,
 	newThinkingMessage,
 	newUserMessage,
 	newMessageId,
+	PRACTICE_CHECK_TOOL,
+	PRACTICE_MATCH_TOOL,
 	questionCallsOf,
 	pendingProblemDismissalOf,
 } from "./native-messages.ts";
+import { isPracticeThinkingAction, type PracticeThinkingAction } from "./contracts/practice.ts";
+import { gradePracticeCheck, gradePracticeMatch } from "./practice-formats.ts";
+import { foldPracticeLedger } from "./practice-ledger.ts";
+import { parsePracticeCheckInput, parsePracticeMatchInput } from "./tool-parts.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
 import { shapeOfRecord, type ShapedRecord } from "./session-kinds.ts";
 import { ANTIGRAVITY_LEARNER_WRITE_FAILED, ANTIGRAVITY_PROVIDER } from "./contracts/antigravity.ts";
@@ -70,7 +78,17 @@ export type ChatInput =
 	 *  thinking on the ACTIVE problem — one lane (owner 2026-10-05):
 	 *  whether it claims an answer is read from the text. One
 	 *  problem may carry many submissions; each is its own turn. */
-	| { type: "thinking"; problemCallId: string; text: string; images?: ImageContent[]; occurrence?: SubmissionOccurrence }
+	| { type: "thinking"; problemCallId: string; text: string; action?: PracticeThinkingAction; images?: ImageContent[]; occurrence?: SubmissionOccurrence }
+	| {
+			type: "practice-structured-submit";
+			problemCallId: string;
+			format: "check" | "match";
+			payload: Record<string, unknown>;
+			passed: boolean;
+			thinking?: string;
+			summaryText: string;
+			occurrence?: SubmissionOccurrence;
+	  }
 	/** The practice move-on signal (owner round 16): the learner's
 	 *  explicit go-ahead during the between-problems pause — the Next
 	 *  chip or Enter on an empty composer. Practice sessions only, and
@@ -258,12 +276,59 @@ export function parseChatInput(input: unknown): ChatInput {
 			if (typeof i.problemCallId !== "string" || i.problemCallId.length === 0) {
 				throw new ChatInputError("thinking input requires problemCallId");
 			}
+			let action: PracticeThinkingAction | undefined;
+			if (i.action !== undefined) {
+				if (!isPracticeThinkingAction(i.action)) {
+					throw new ChatInputError("thinking input has invalid action");
+				}
+				action = i.action;
+			}
 			const images = parseImages(i.images);
 			const occurrence = parseOptionalOccurrence(i.occurrence, images);
-			if (typeof i.text !== "string" || (!i.text.trim() && !images)) {
+			const text = typeof i.text === "string" ? i.text : "";
+			const allowsEmpty = action !== undefined && action !== "submit" && action !== "ask";
+			if (typeof i.text !== "string" || (!allowsEmpty && !text.trim() && !images)) {
 				throw new ChatInputError("thinking input requires non-empty text or images");
 			}
-			return { type: "thinking", problemCallId: i.problemCallId, text: i.text, ...(images ? { images } : {}), ...(occurrence ? { occurrence } : {}) };
+			return {
+				type: "thinking",
+				problemCallId: i.problemCallId,
+				text,
+				...(action ? { action } : {}),
+				...(images ? { images } : {}),
+				...(occurrence ? { occurrence } : {}),
+			};
+		}
+		case "practice-structured-submit": {
+			if (typeof i.problemCallId !== "string" || i.problemCallId.length === 0) {
+				throw new ChatInputError("practice-structured-submit requires problemCallId");
+			}
+			if (i.format !== "check" && i.format !== "match") {
+				throw new ChatInputError("practice-structured-submit requires format check or match");
+			}
+			if (typeof i.payload !== "object" || i.payload === null || Array.isArray(i.payload)) {
+				throw new ChatInputError("practice-structured-submit requires payload object");
+			}
+			if (typeof i.passed !== "boolean") {
+				throw new ChatInputError("practice-structured-submit requires boolean passed");
+			}
+			if (typeof i.summaryText !== "string" || !i.summaryText.trim()) {
+				throw new ChatInputError("practice-structured-submit requires summaryText");
+			}
+			if (i.thinking !== undefined && typeof i.thinking !== "string") {
+				throw new ChatInputError("practice-structured-submit thinking must be text");
+			}
+			const occurrence = parseOptionalOccurrence(i.occurrence, undefined);
+			return {
+				type: "practice-structured-submit",
+				problemCallId: i.problemCallId,
+				format: i.format,
+				payload: i.payload as Record<string, unknown>,
+				passed: i.passed,
+				...(typeof i.thinking === "string" && i.thinking.trim() ? { thinking: i.thinking } : {}),
+				summaryText: i.summaryText,
+				...(occurrence ? { occurrence } : {}),
+			};
 		}
 		case "next":
 			return { type: "next" };
@@ -309,7 +374,68 @@ export function inputAppends(
 			if (!active || active.toolCallId !== input.problemCallId) {
 				throw new ChatInputError("thinking input targets no active problem");
 			}
-			return [...dismissalConclusion(record), newThinkingMessage(input.problemCallId, input.text, input.images)];
+			return [...dismissalConclusion(record), newThinkingMessage(input.problemCallId, input.text, input.images, input.action)];
+		}
+		case "practice-structured-submit": {
+			const active = activeProblemOf(record.messages);
+			const occurrence = activeProblemOccurrenceOf(record.messages);
+			if (!active || !occurrence || active.toolCallId !== input.problemCallId) {
+				throw new ChatInputError("structured submission targets no active problem");
+			}
+			const expectedTool = input.format === "check" ? PRACTICE_CHECK_TOOL : PRACTICE_MATCH_TOOL;
+			if (occurrence.toolName !== expectedTool) {
+				throw new ChatInputError("structured submission format does not match the active problem");
+			}
+			let verifiedPassed = input.passed;
+			let sanitizedPayload: Record<string, unknown> = input.payload;
+			if (input.format === "check") {
+				const pose = parsePracticeCheckInput(active.input);
+				if (!pose) throw new ChatInputError("active check problem is missing grading data");
+				const selected = Array.isArray(input.payload.selected)
+					? input.payload.selected.filter((x): x is string => typeof x === "string")
+					: [];
+				const grade = gradePracticeCheck(pose, selected);
+				verifiedPassed = grade.correct;
+				const { expectedValues: _e, missedValues: _m, extraValues: _x, ...safePayload } = input.payload;
+				void _e; void _m; void _x;
+				sanitizedPayload = { ...safePayload, selected };
+			} else {
+				const pose = parsePracticeMatchInput(active.input);
+				if (!pose) throw new ChatInputError("active match problem is missing grading data");
+				const rawMapping = input.payload.mapping;
+				const mapping: Record<string, string> = {};
+				if (rawMapping && typeof rawMapping === "object" && !Array.isArray(rawMapping)) {
+					for (const [k, v] of Object.entries(rawMapping)) {
+						if (typeof v === "string") mapping[k] = v;
+					}
+				}
+				const grade = gradePracticeMatch(pose, mapping);
+				verifiedPassed = grade.correct;
+				sanitizedPayload = {
+					mapping,
+					perItem: grade.perItem,
+					score: grade.score,
+				};
+			}
+			const marker = newPracticeStructuredSubmitMessage({
+				problemCallId: input.problemCallId,
+				format: input.format,
+				payload: sanitizedPayload,
+				passed: verifiedPassed,
+				...(input.thinking ? { thinking: input.thinking } : {}),
+				summaryText: input.summaryText,
+			});
+			const ledger = foldPracticeLedger(record.messages);
+			const cleanFirstPass =
+				verifiedPassed === true &&
+				!(input.thinking?.trim()) &&
+				(ledger.activeProblem?.attempts ?? 0) === 0 &&
+				(ledger.activeProblem?.hints ?? 0) === 0;
+			return [
+				...dismissalConclusion(record),
+				marker,
+				...(cleanFirstPass ? concludedByAutoSolvePair(input.problemCallId, input.summaryText) : []),
+			];
 		}
 		case "next": {
 			// Honest 400s, the thinking gate's discipline: the signal is a

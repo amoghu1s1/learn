@@ -9,7 +9,7 @@ import { Home } from "@/components/home";
 import { NewSession } from "@/components/new-session";
 import { ChatFromSeed } from "@/components/chat";
 import { Link } from "@/components/navigation";
-import type { AppearanceSettings, ChatKind, Theme } from "@/src/core";
+import type { AppearanceSettings, ChatKind, PracticeSessionMeta, Theme } from "@/src/core";
 
 export interface ThemeBoot {
 	appearance: AppearanceSettings | undefined;
@@ -29,6 +29,7 @@ interface ChatBootData {
 	title: string;
 	kind: ChatKind;
 	hasRecord: boolean;
+	practiceMeta?: PracticeSessionMeta;
 	seedJson: string;
 	initialError: ComponentProps<typeof ChatFromSeed>["initialError"];
 	initialConfigured: boolean;
@@ -161,6 +162,7 @@ function ChatRoute({ id }: { id: string }) {
 			title={data.title}
 			kind={data.kind}
 			hasRecord={data.hasRecord}
+			initialPracticeMeta={data.practiceMeta}
 			seedJson={data.seedJson}
 			initialError={data.initialError}
 			initialConfigured={data.initialConfigured}

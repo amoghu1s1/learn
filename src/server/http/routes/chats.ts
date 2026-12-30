@@ -1,5 +1,11 @@
 import { Hono } from "hono";
-import { slotsConfigured } from "../../../core/index.ts";
+import {
+	isPracticeCoachingLevel,
+	isPracticeDepth,
+	isPracticePresentation,
+	normalizePracticeMeta,
+	slotsConfigured,
+} from "../../../core/index.ts";
 import {
 	compactionInFlight,
 	firstComposerModel,
@@ -8,6 +14,7 @@ import {
 	projectChatClientMessages,
 	readDispatchJobStatuses,
 	readSettingsRecord,
+	stores,
 	turnFailure,
 } from "../../index.ts";
 
@@ -36,6 +43,15 @@ chatsRoutes.get("/api/chats/:id/boot", (c) => {
 	}
 	const record = readSettingsRecord();
 	const inFlight = isTurnRunning(chat.id);
+	const practiceDefaults = record?.practice;
+	const practiceMeta = chat.kind === "practice"
+		? normalizePracticeMeta(chat.practiceMeta, {
+				coaching: practiceDefaults?.defaultCoaching,
+				depth: practiceDefaults?.defaultDepth,
+				presentation: practiceDefaults?.defaultPresentation,
+				verifySolutions: practiceDefaults?.defaultVerifySolutions,
+			})
+		: undefined;
 	const seedJson = JSON.stringify({
 		messages: projectChatClientMessages(chat, inFlight).messages,
 		jobs: readDispatchJobStatuses(chat.id),
@@ -47,6 +63,7 @@ chatsRoutes.get("/api/chats/:id/boot", (c) => {
 			title: chat.title,
 			kind: chat.kind ?? "teach",
 			hasRecord: chat.kind !== "practice",
+			...(practiceMeta ? { practiceMeta } : {}),
 			seedJson,
 			initialError: turnFailure(chat.id),
 			initialConfigured: slotsConfigured(record?.models),
@@ -78,6 +95,36 @@ chatsRoutes.get("/api/chats/:id/markdown", (c) =>
 chatsRoutes.put("/api/chats/:id/settings", (c) =>
 	chatSettingsRoute.PUT(c.req.raw, { params: Promise.resolve({ id: c.req.param("id") }) }),
 );
+chatsRoutes.patch("/api/chats/:id/practice", async (c) => {
+	const id = c.req.param("id");
+	const chat = getChat(id);
+	if (!chat) return c.json({ error: "Not found" }, 404);
+	if (chat.kind !== "practice") {
+		return c.json({ error: "Not a practice session" }, 400);
+	}
+	const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+	if (!body || typeof body !== "object") {
+		return c.json({ error: "Invalid JSON body" }, 400);
+	}
+	const defaults = readSettingsRecord()?.practice;
+	const current = normalizePracticeMeta(chat.practiceMeta, {
+		coaching: defaults?.defaultCoaching,
+		depth: defaults?.defaultDepth,
+		presentation: defaults?.defaultPresentation,
+		verifySolutions: defaults?.defaultVerifySolutions,
+	});
+	const next = normalizePracticeMeta(
+		{
+			...(isPracticeCoachingLevel(body.coaching) ? { coaching: body.coaching } : {}),
+			...(isPracticeDepth(body.depth) ? { depth: body.depth } : {}),
+			...(isPracticePresentation(body.presentation) ? { presentation: body.presentation } : {}),
+			...(typeof body.verifySolutions === "boolean" ? { verifySolutions: body.verifySolutions } : {}),
+		},
+		current,
+	);
+	stores.chatStore.savePracticeMeta?.(id, next);
+	return c.json({ practiceMeta: next });
+});
 chatsRoutes.post("/api/chats/:id/steer", (c) =>
 	chatSteerRoute.POST(c.req.raw, { params: Promise.resolve({ id: c.req.param("id") }) }),
 );

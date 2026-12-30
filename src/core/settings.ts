@@ -34,6 +34,14 @@ import { AUTH_PROVIDER_KEYS } from "./auth-keys.ts";
 import { ANTIGRAVITY_PROVIDER } from "./contracts/antigravity.ts";
 import type { ModelRole } from "../../config.ts";
 import type { ChatSettings } from "./contracts/chat.ts";
+import {
+	isPracticeCoachingLevel,
+	isPracticeDepth,
+	isPracticePresentation,
+	type PracticeCoachingLevel,
+	type PracticeDepth,
+	type PracticePresentation,
+} from "./contracts/practice.ts";
 import { isSearchEngineId, type SearchEngineId } from "./search.ts";
 import { isDictationLanguage, isDictationEngineId, isGroqDictationModel, type DictationEngineId, type DictationLanguage, type GroqDictationModel } from "./dictation.ts";
 import { parseFileAccessSettings, type FileAccessSettings } from "./file-access.ts";
@@ -559,6 +567,14 @@ export interface CompactionSettings {
  *  extraction absent = on; off = no trigger, no ring, manual extract refused. */
 export type RecordsSettings = Record<string, { extraction?: boolean }>;
 
+/** Practice v2 default session dials (delta section). */
+export interface PracticeSettings {
+	defaultCoaching?: PracticeCoachingLevel;
+	defaultDepth?: PracticeDepth;
+	defaultPresentation?: PracticePresentation;
+	defaultVerifySolutions?: boolean;
+}
+
 /** THE record. Every section optional (delta); unknown top-level keys are
  *  preserved verbatim by the sanitizer (forward-compat with newer records). */
 export interface UserSettings {
@@ -576,6 +592,7 @@ export interface UserSettings {
 	graph?: GraphSettings;
 	records?: RecordsSettings;
 	compaction?: CompactionSettings;
+	practice?: PracticeSettings;
 	[key: string]: unknown;
 }
 
@@ -615,6 +632,7 @@ export interface FactorySettings {
 	};
 	graph: Required<GraphSettings>;
 	compaction: Required<CompactionSettings>;
+	practice: Required<PracticeSettings>;
 }
 
 export const FACTORY_SETTINGS: FactorySettings = {
@@ -645,6 +663,12 @@ export const FACTORY_SETTINGS: FactorySettings = {
 	},
 	graph: { enabled: true, rendering: true, extractionChunkTokens: 4096 },
 	compaction: { thresholdTokens: 150_000, includeReasoning: false },
+	practice: {
+		defaultCoaching: "balanced",
+		defaultDepth: "adaptive",
+		defaultPresentation: "auto",
+		defaultVerifySolutions: false,
+	},
 };
 
 /** The chunk budget's validated floor (GraphSettings.extractionChunkTokens
@@ -984,6 +1008,16 @@ function sanitizeCompaction(raw: Record<string, unknown>): CompactionSettings {
 	return out;
 }
 
+function sanitizePractice(raw: Record<string, unknown>): PracticeSettings {
+	const out: PracticeSettings = {};
+	if (isPracticeCoachingLevel(raw.defaultCoaching)) out.defaultCoaching = raw.defaultCoaching;
+	if (isPracticeDepth(raw.defaultDepth)) out.defaultDepth = raw.defaultDepth;
+	if (isPracticePresentation(raw.defaultPresentation)) out.defaultPresentation = raw.defaultPresentation;
+	const verify = boolOrDrop(raw.defaultVerifySolutions);
+	if (verify !== undefined) out.defaultVerifySolutions = verify;
+	return out;
+}
+
 /**
  * Coerce arbitrary JSON (disk file, network body) into a valid delta record:
  * known fields validated strictly (invalid ones drop/clamp per module doc),
@@ -1032,6 +1066,9 @@ export function sanitizeUserSettings(raw: unknown): UserSettings | null {
 	}
 	if (r.compaction !== undefined && r.compaction !== null && typeof r.compaction === "object") {
 		out.compaction = sanitizeCompaction(r.compaction as Record<string, unknown>);
+	}
+	if (r.practice !== undefined && r.practice !== null && typeof r.practice === "object" && !Array.isArray(r.practice)) {
+		out.practice = sanitizePractice(r.practice as Record<string, unknown>);
 	}
 	// Unknown top-level keys ride along untouched (forward-compat). One
 	// known-DEAD key is stripped instead of riding: `chat` (the old

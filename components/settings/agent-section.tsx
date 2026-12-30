@@ -72,6 +72,7 @@ import {
 	type GraphSettings,
 	type ModelSlotName,
 	type ModelsSettings,
+	type PracticeSettings,
 	type SearchEngineId,
 } from "@/src/core";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
@@ -79,6 +80,7 @@ import { prettyModel } from "@/components/usage-format";
 import { cn } from "@/lib/utils";
 import { SettingsGroup, SettingsRow, SettingsMenuTrigger, SettingsSegmentedControl, Toggle, CommitInput } from "./controls.tsx";
 import { ModelMenuList, ThinkingMenuList } from "./model-menu";
+import { PracticeSettingsRows } from "./practice-rows";
 
 /** One slot's display identity — the tier's roster as the row hint rides
  *  with the resolved default (owner: the hint ALWAYS names the default). */
@@ -355,10 +357,12 @@ export function AgentSection({
 	models,
 	graph,
 	compaction,
+	practice,
 	onSectionChange,
 	onDeletePromptOverride,
 	onModelsChange,
 	onCompactionChange,
+	onPracticeChange,
 }: {
 	agent: AgentSettings | undefined;
 	fileAccessError?: string | null;
@@ -371,6 +375,8 @@ export function AgentSection({
 	/** The `compaction` section — its own PUT (the threshold is engine
 	 *  behavior, not an agent-section key; owner round 14, Agent tab). */
 	compaction: CompactionSettings | undefined;
+	/** Practice v2 default session dials (its own PUT /api/settings/practice). */
+	practice?: PracticeSettings;
 	/** Writes the composed WHOLE agent section (replace-PUT discipline). */
 	onSectionChange: (next: AgentSettings, confirms?: (stored: AgentSettings) => boolean) => boolean | Promise<boolean>;
 	/** Order the override DELETE against Settings' full-record acknowledgements. */
@@ -379,6 +385,8 @@ export function AgentSection({
 	onModelsChange: (next: ModelsSettings) => void;
 	/** Writes the whole compaction section (replace-PUT discipline). */
 	onCompactionChange: (next: CompactionSettings) => boolean | Promise<boolean>;
+	/** Writes the whole practice settings section (replace-PUT discipline). */
+	onPracticeChange?: (next: PracticeSettings) => boolean | Promise<boolean>;
 }) {
 	const { catalog: body, failed: catalogFailed, refresh: refreshCatalog } = useModelCatalog();
 	const catalog = body?.models;
@@ -920,6 +928,13 @@ export function AgentSection({
 					);
 				})()}
 			</SettingsGroup>
+
+			{onPracticeChange && (
+				<PracticeSettingsRows
+					practice={practice}
+					onPracticeChange={onPracticeChange}
+				/>
+			)}
 
 			<SettingsGroup label="Context" testid="group-context">
 				<SettingsRow

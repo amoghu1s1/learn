@@ -75,6 +75,7 @@ export const chatStore: ChatStore = {
 	saveImageSnapshot: (...args) => getChatStore().saveImageSnapshot(...args),
 	saveTree: (...args) => getChatStore().saveTree(...args),
 	saveSettings: (...args) => getChatStore().saveSettings(...args),
+	savePracticeMeta: (...args) => getChatStore().savePracticeMeta?.(...args),
 	renameChat: (...args) => getChatStore().renameChat(...args),
 	deleteChat: (...args) => getChatStore().deleteChat(...args),
 	appendTurnUsage: (...args) => getChatStore().appendTurnUsage(...args),

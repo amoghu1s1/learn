@@ -12,6 +12,8 @@ import { piEngineForSpec, type DispatchTransportPolicy, type PiEngine } from "..
 import { reconstructRequestCause } from "../core/native-messages.ts";
 import { createJobRunner } from "../agent/subagents/runner.ts";
 import { createExtractionPipeline } from "../agent/subagents/extraction.ts";
+import { verifyPracticeProblem } from "../agent/subagents/practice-verifier.ts";
+import { normalizePracticeMeta } from "../core/contracts/practice.ts";
 import type { ModelRole } from "../../config.ts";
 import {
 	deliverJobResult,
@@ -311,7 +313,7 @@ export async function handleChatInput(
 	if (backgroundInput && hasPendingAcpLearnerWriteFailure(record.messages)) return failedLearnerWake();
 
 	const capturedSession = { createdAt: record.createdAt, kind: record.kind };
-	const freshSubmission = input.type === "text" || input.type === "thinking" || input.type === "answer";
+	const freshSubmission = input.type === "text" || input.type === "thinking" || input.type === "practice-structured-submit" || input.type === "answer";
 	const nativePoseAdmission = (candidate: typeof record) => {
 		if (!freshSubmission) return;
 		return nativePoseError(candidate);
@@ -696,21 +698,37 @@ export async function handleChatInput(
 	const constructed: TeachingAgent = buildAgent
 		? buildAgent({ ...agentOpts, teaching, phase })
 		: phase === "practice"
-			? createPracticeAgent(
-					{
-						chatId,
-						chatStore: stores.chatStore,
-						graphNodes: () => stores.graphStore.readNodes(),
-						jobs: {
+			? (() => {
+					const practiceDefaults = effective.practice;
+					const practiceMeta = normalizePracticeMeta(record.practiceMeta, {
+						coaching: practiceDefaults.defaultCoaching,
+						depth: practiceDefaults.defaultDepth,
+						presentation: practiceDefaults.defaultPresentation,
+						verifySolutions: practiceDefaults.defaultVerifySolutions,
+					});
+					const verifierEngine = practiceMeta.verifySolutions ? resolveEngine("auditor") : undefined;
+					return createPracticeAgent(
+						{
 							chatId,
-							jobStore: stores.jobStore,
-							spawn: (job, input) => void jobRunner.runJob(job.id, input, canUseSession, sessionSignal),
-							searchAvailable,
+							chatStore: stores.chatStore,
+							graphNodes: () => stores.graphStore.readNodes(),
+							getPracticeMeta: () => practiceMeta,
+							...(verifierEngine
+								? {
+										verifyProblem: (req, signal) => verifyPracticeProblem(verifierEngine, req, signal),
+								  }
+								: {}),
+							jobs: {
+								chatId,
+								jobStore: stores.jobStore,
+								spawn: (job, input) => void jobRunner.runJob(job.id, input, canUseSession, sessionSignal),
+								searchAvailable,
+							},
+							...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: stores.graphStore } } : {}),
 						},
-						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: stores.graphStore } } : {}),
-					},
-					agentOpts,
-				)
+						agentOpts,
+					);
+				})()
 			: phase === "teach"
 			? createTeacherAgent(
 					{

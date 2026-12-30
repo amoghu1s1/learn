@@ -45,6 +45,7 @@ import {
 	type GraphSettings,
 	type ModelSlot,
 	type ModelSlotName,
+	type PracticeSettings,
 	type RoleModelOverride,
 	type UserSettings,
 } from "./settings.ts";
@@ -107,6 +108,8 @@ export interface EffectiveSettings {
 	/** Compaction (owner round 14): resolved concrete — absent record
 	 *  section resolves to the factory 150k. */
 	compaction: Required<CompactionSettings>;
+	/** Practice v2 default session dials. */
+	practice: Required<PracticeSettings>;
 	/** Custom endpoint, resolved concrete: baseUrl defaults "", models and
 	 *  user pins default to empty. */
 	customProvider: { baseUrl: string; models: CustomModel[]; overrides: Record<string, CustomModelOverride>; manualModels: string[] };
@@ -249,6 +252,12 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 		compaction: {
 			thresholdTokens: record?.compaction?.thresholdTokens ?? FACTORY_SETTINGS.compaction.thresholdTokens,
 			includeReasoning: record?.compaction?.includeReasoning ?? FACTORY_SETTINGS.compaction.includeReasoning,
+		},
+		practice: {
+			defaultCoaching: record?.practice?.defaultCoaching ?? FACTORY_SETTINGS.practice.defaultCoaching,
+			defaultDepth: record?.practice?.defaultDepth ?? FACTORY_SETTINGS.practice.defaultDepth,
+			defaultPresentation: record?.practice?.defaultPresentation ?? FACTORY_SETTINGS.practice.defaultPresentation,
+			defaultVerifySolutions: record?.practice?.defaultVerifySolutions ?? FACTORY_SETTINGS.practice.defaultVerifySolutions,
 		},
 		customProvider: {
 			baseUrl: record?.customProvider?.baseUrl ?? "",

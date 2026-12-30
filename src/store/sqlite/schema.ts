@@ -1,11 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export interface SqliteMigration {
 	readonly version: number;
 	readonly name: string;
 	readonly sql: string;
+	/** Set when the migration rebuilds a referenced table; PRAGMA foreign_keys
+	 *  is a no-op inside a transaction so applySchema toggles it around BEGIN. */
+	readonly disableForeignKeys?: boolean;
 }
 
 const SCHEMA_V1_SQL = `
@@ -226,8 +229,50 @@ CREATE TRIGGER IF NOT EXISTS trg_graph_nodes_fts_ad AFTER DELETE ON graph_nodes 
 END;
 `;
 
+const SCHEMA_V2_SQL = `
+CREATE TABLE chats_new (
+  id                  TEXT PRIMARY KEY,
+  title               TEXT NOT NULL,
+  kind                TEXT NOT NULL DEFAULT 'teach' CHECK (kind IN ('teach', 'practice', 'architect')),
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL,
+  tree_json           TEXT,
+  settings_json       TEXT,
+  practice_meta_json  TEXT,
+  antigravity_resume  TEXT,
+  active_branch_id    TEXT,
+  version             INTEGER NOT NULL DEFAULT 2
+);
+
+INSERT INTO chats_new (
+  id, title, kind, created_at, updated_at, tree_json, settings_json,
+  practice_meta_json, antigravity_resume, active_branch_id, version
+)
+SELECT
+  id, title, kind, created_at, updated_at, tree_json, settings_json,
+  NULL, antigravity_resume, active_branch_id, version
+FROM chats;
+
+DROP TABLE chats;
+ALTER TABLE chats_new RENAME TO chats;
+
+CREATE INDEX IF NOT EXISTS idx_chats_updated_at ON chats(updated_at DESC);
+
+CREATE TRIGGER IF NOT EXISTS trg_chats_fts_ai AFTER INSERT ON chats BEGIN
+  INSERT INTO fts_chats (chat_id, title) VALUES (NEW.id, NEW.title);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_chats_fts_au AFTER UPDATE OF title ON chats BEGIN
+  DELETE FROM fts_chats WHERE chat_id = OLD.id;
+  INSERT INTO fts_chats (chat_id, title) VALUES (NEW.id, NEW.title);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_chats_fts_ad AFTER DELETE ON chats BEGIN
+  DELETE FROM fts_chats WHERE chat_id = OLD.id;
+END;
+`;
+
 export const MIGRATIONS: readonly SqliteMigration[] = [
 	{ version: 1, name: "initial_schema_and_fts5", sql: SCHEMA_V1_SQL },
+	{ version: 2, name: "practice_meta_and_architect_kind", sql: SCHEMA_V2_SQL, disableForeignKeys: true },
 ];
 
 /** Apply pending schema migrations in order, tracked by `PRAGMA user_version`. */
@@ -276,24 +321,32 @@ export function applySchema(
 	for (const migration of migrations) {
 		if (migration.version <= currentVersion) continue;
 
-		db.exec("BEGIN IMMEDIATE");
+		const prevFk = migration.disableForeignKeys
+			? ((db.prepare("PRAGMA foreign_keys").get() as { foreign_keys?: number } | undefined)?.foreign_keys ?? 0) === 1
+			: false;
+		if (prevFk) db.exec("PRAGMA foreign_keys = OFF");
 		try {
-			db.exec(migration.sql);
-			db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(
-				migration.version,
-				new Date().toISOString(),
-			);
-			// The version is a validated positive integer; SQLite PRAGMA cannot
-			// take bound parameters.
-			db.exec(`PRAGMA user_version = ${migration.version}`);
-			db.exec("COMMIT");
-		} catch (error) {
+			db.exec("BEGIN IMMEDIATE");
 			try {
-				db.exec("ROLLBACK");
-			} catch {
-				/* original error takes precedence */
+				db.exec(migration.sql);
+				db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(
+					migration.version,
+					new Date().toISOString(),
+				);
+				// The version is a validated positive integer; SQLite PRAGMA cannot
+				// take bound parameters.
+				db.exec(`PRAGMA user_version = ${migration.version}`);
+				db.exec("COMMIT");
+			} catch (error) {
+				try {
+					db.exec("ROLLBACK");
+				} catch {
+					/* original error takes precedence */
+				}
+				throw error;
 			}
-			throw error;
+		} finally {
+			if (prevFk) db.exec("PRAGMA foreign_keys = ON");
 		}
 		currentVersion = migration.version;
 	}

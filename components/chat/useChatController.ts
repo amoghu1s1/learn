@@ -39,6 +39,7 @@ import { ALL_FEATURE_SHORTCUTS, ALL_SELECTION_ACTIONS } from "@/src/features/cli
 import type { RightPanelTabId } from "@/components/registries/right-panel-tabs";
 import type { AbortMode } from "@/components/abort-turn-dialog";
 import type { SessionImage } from "@/components/session-overlay";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import {
 	activeProblemOccurrenceOf,
 	activeProblemOf,
@@ -52,9 +53,11 @@ import {
 	kbdEventForAction as kbdEventForChat,
 	malformedQuestionsOf,
 	messageAnchorId,
+	normalizePracticeMeta,
 	pendingQuestionOf,
 	phaseAt3,
 	phaseTimeline,
+	PRACTICE_WRAP_UP_TEXT,
 	questionNeedsReveal,
 	toolQuestionKind,
 	type ChatKind,
@@ -62,6 +65,8 @@ import {
 	type LhMessage,
 	type LhViewMessage,
 	type LhViewPart,
+	type PracticeSessionMeta,
+	type PracticeThinkingAction,
 	type SessionPricing,
 	type TurnUsage,
 } from "@/src/core";
@@ -102,6 +107,7 @@ export interface UseChatControllerArgs {
 	initiallyInFlight?: boolean;
 	initiallyCompacting?: boolean;
 	initialConfigured?: boolean;
+	initialPracticeMeta?: PracticeSessionMeta;
 	kind: ChatKind;
 	pathname: string;
 }
@@ -116,6 +122,7 @@ export function useChatController({
 	initiallyInFlight,
 	initiallyCompacting = false,
 	initialConfigured = false,
+	initialPracticeMeta,
 	kind,
 	pathname,
 }: UseChatControllerArgs) {
@@ -181,6 +188,21 @@ export function useChatController({
 
 	const [turnInFlight, setTurnInFlight] = useState(initiallyInFlight ?? false);
 	const [compacting, setCompacting] = useState(initiallyCompacting);
+	const [practiceMeta, setPracticeMeta] = useState<PracticeSessionMeta>(() => normalizePracticeMeta(initialPracticeMeta));
+	const updatePracticeMeta = useCallback((patch: Partial<PracticeSessionMeta>) => {
+		setPracticeMeta((prev) => normalizePracticeMeta(patch, prev));
+		void fetch(`/api/chats/${encodeURIComponent(chatId)}/practice`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(patch),
+		})
+			.then(async (res) => {
+				if (!res.ok) return;
+				const data = (await res.json()) as { practiceMeta?: PracticeSessionMeta };
+				if (data.practiceMeta) setPracticeMeta(normalizePracticeMeta(data.practiceMeta));
+			})
+			.catch(() => {});
+	}, [chatId]);
 	const [titleText, setTitleText] = useState(title);
 	const [renaming, setRenaming] = useState(false);
 	const [titleDraft, setTitleDraft] = useState("");
@@ -459,11 +481,53 @@ export function useChatController({
 	});
 	const [openingError, setOpeningError] = useState<string>();
 
-	const submitThinking = useCallback((text: string) => {
+	const submitThinking = useCallback((text: string, action?: PracticeThinkingAction, images?: ImageContent[]) => {
 		const problem = activeProblemRef.current;
 		if (!problem || !canStartModelWork()) return;
-		void send({ type: "thinking", problemCallId: problem.toolCallId, text });
+		const occurrence = activeProblemOccurrenceOf(submissionLive.current.nativeMessages) ?? undefined;
+		void send({
+			type: "thinking",
+			problemCallId: problem.toolCallId,
+			text,
+			...(action && action !== "submit" ? { action } : {}),
+			...(images?.length ? { images } : {}),
+			...(occurrence ? { occurrence } : {}),
+		});
 	}, [send, canStartModelWork]);
+
+	const submitStructuredPractice = useCallback((submission: {
+		format: "check" | "match";
+		payload: Record<string, unknown>;
+		passed: boolean;
+		thinking?: string;
+		summaryText: string;
+	}) => {
+		const problem = activeProblemRef.current;
+		const occurrence = activeProblemOccurrenceOf(submissionLive.current.nativeMessages);
+		if (!problem || !occurrence || !canStartModelWork() || busyRef.current || compacting) return;
+		void send({
+			type: "practice-structured-submit",
+			problemCallId: occurrence.toolCallId,
+			occurrence,
+			...submission,
+		});
+	}, [send, canStartModelWork, compacting]);
+
+	const wrapUpPractice = useCallback(() => {
+		if (kind !== "practice" || busyRef.current || compacting || activeProblemRef.current || !canStartModelWork()) return;
+		void send({ type: "text", text: PRACTICE_WRAP_UP_TEXT });
+	}, [kind, compacting, send, canStartModelWork]);
+
+	const activePracticeDock = useMemo(
+		() => activeProblem
+			? {
+					toolCallId: activeProblem.toolCallId,
+					toolName: activeProblemOccurrence?.toolName,
+					input: activeProblem.input,
+				}
+			: null,
+		[activeProblem, activeProblemOccurrence?.toolName],
+	);
 
 	const prepareBuiltin: PrepareBuiltinSubmission = ({ question, capture, isCurrent, captureImages }: BuiltinSubmissionCapture) => {
 		const original = pending;
@@ -1029,10 +1093,15 @@ export function useChatController({
 		malformedQuestions,
 		activeProblem,
 		activeProblemOccurrence,
+		activePracticeDock,
+		practiceMeta,
+		updatePracticeMeta,
+		wrapUpPractice,
 		requiresReveal,
 		readingThinkingSeed,
 		applyReadingThinking,
 		submitThinking,
+		submitStructuredPractice,
 		submitPendingAnswer,
 		prepareBuiltin,
 		prepareThinking,

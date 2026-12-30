@@ -40,10 +40,15 @@ import { ANTIGRAVITY_PROVIDER, ANTIGRAVITY_POSE_UNSYNCHRONIZED, ANTIGRAVITY_POSE
 import {
 	COMPACTED_HISTORY_HEADER,
 	CONCLUDE_ACK_TEXT,
+	FLAG_BAD_TEXT,
 	HANDOFF_TEXT,
+	HINT_REQUEST_LABEL,
 	NEXT_PROBLEM_TEXT,
+	SHOW_SOLUTION_TEXT,
+	STEP_DOWN_TEXT,
 	THINKING_LABEL,
 } from "./contracts/chat.ts";
+import type { PracticeThinkingAction } from "./contracts/practice.ts";
 import { compactAnswerForModel, type QuestionAnswerData, type SubmissionImages } from "./question-core.ts";
 import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
@@ -84,6 +89,7 @@ export interface LhMarkerMessage {
 		| "subagent-abort"
 		| "plan-block"
 		| "practice-thinking"
+		| "practice-structured-submit"
 		| "practice-next"
 		| "problem-dismissed"
 		| "compaction"
@@ -315,7 +321,20 @@ export function newPlanBlockMessage(
 /** The practice agent's two tools (the conclude-before-next-problem gate's
  *  vocabulary — the tool-execute layer owns the tools themselves). */
 export const PRACTICE_PROBLEM_TOOL = "problem";
+export const PRACTICE_CHECK_TOOL = "practice_check";
+export const PRACTICE_MATCH_TOOL = "practice_match";
 export const PRACTICE_CONCLUDE_TOOL = "conclude";
+export const PRACTICE_SUMMARY_TOOL = "practice_summary";
+
+export const NATIVE_PRACTICE_POSE_TOOLS: ReadonlySet<string> = new Set([
+	PRACTICE_PROBLEM_TOOL,
+	PRACTICE_CHECK_TOOL,
+	PRACTICE_MATCH_TOOL,
+]);
+
+export function isPracticePoseTool(name: string): boolean {
+	return NATIVE_PRACTICE_POSE_TOOLS.has(name);
+}
 
 /** One picked proposition of the graph-context marker (the learner's map
  *  pick — name + statement as the learner SAW them at pick time). */
@@ -369,14 +388,76 @@ export function newGraphContextMessage(picks: readonly GraphContextPick[], chain
  *  content label is the single "Your thinking"; `details` keeps the raw
  *  payload for the transcript card. One problem may carry many
  *  submissions. */
-export function newThinkingMessage(problemCallId: string, text: string, images?: readonly ImageContent[]): LhMarkerMessage {
+export function newThinkingMessage(
+	problemCallId: string,
+	text: string,
+	images?: readonly ImageContent[],
+	action?: PracticeThinkingAction,
+): LhMarkerMessage {
+	const trimmed = text.trim();
+	let content: string;
+	switch (action) {
+		case "hint":
+			content = trimmed ? `${HINT_REQUEST_LABEL}\n${THINKING_LABEL}:\n${text}` : HINT_REQUEST_LABEL;
+			break;
+		case "show-solution":
+			content = trimmed ? `${SHOW_SOLUTION_TEXT}\n${THINKING_LABEL}:\n${text}` : SHOW_SOLUTION_TEXT;
+			break;
+		case "step-down":
+			content = trimmed ? `${STEP_DOWN_TEXT}\n${THINKING_LABEL}:\n${text}` : STEP_DOWN_TEXT;
+			break;
+		case "flag-bad":
+			content = trimmed ? `${FLAG_BAD_TEXT}\n${THINKING_LABEL}:\n${text}` : FLAG_BAD_TEXT;
+			break;
+		case "ask":
+			content = `[CLARIFYING QUESTION]\n${text}`;
+			break;
+		default:
+			content = `${THINKING_LABEL}:\n${text}`;
+			break;
+	}
 	return {
 		id: newMessageId(),
 		role: "custom",
 		customType: "practice-thinking",
-		content: `${THINKING_LABEL}:\n${text}`,
+		content,
 		display: true,
-		details: { problemCallId, text, ...(images?.length ? { images: images.map(image => ({ ...image })) } : {}) },
+		details: {
+			problemCallId,
+			text,
+			...(action && action !== "submit" ? { action } : {}),
+			...(images?.length ? { images: images.map(image => ({ ...image })) } : {}),
+		},
+		timestamp: Date.now(),
+	};
+}
+
+export interface PracticeStructuredSubmitDetails {
+	problemCallId: string;
+	format: "check" | "match";
+	payload: Record<string, unknown>;
+	passed: boolean;
+	thinking?: string;
+	summaryText: string;
+}
+
+export function newPracticeStructuredSubmitMessage(
+	details: PracticeStructuredSubmitDetails,
+): LhMarkerMessage {
+	const lines = [
+		`[Structured submission — ${details.format}, ${details.passed ? "PASSED" : "MISSED"}]`,
+		details.summaryText,
+	];
+	if (details.thinking?.trim()) {
+		lines.push(`${THINKING_LABEL}:\n${details.thinking.trim()}`);
+	}
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "practice-structured-submit",
+		content: lines.join("\n"),
+		display: true,
+		details,
 		timestamp: Date.now(),
 	};
 }
@@ -469,6 +550,62 @@ export function concludedByDismissalPair(
 	];
 }
 
+/** Auto-conclude pair for clean first-try structured Practice submissions
+ *  (zero extra LLM latency; reveals committed modelSolution immediately). */
+export function concludedByAutoSolvePair(
+	problemCallId: string,
+	verdict: string,
+): [LhMessage & AssistantMessage, LhMessage & ToolResultMessage] {
+	const callId = `call_auto_conc_${problemCallId}`;
+	const now = Date.now();
+	const syntheticStamps = {
+		api: "faux",
+		provider: "synthetic",
+		model: "synthetic-conclude",
+		usage: {
+			input: 0,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+			totalTokens: 0,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+		},
+		stopReason: "toolUse",
+	} as const;
+	return [
+		{
+			id: newMessageId(),
+			role: "assistant",
+			content: [
+				{
+					type: "toolCall",
+					id: callId,
+					name: PRACTICE_CONCLUDE_TOOL,
+					arguments: {
+						outcome: "solved",
+						verdict,
+						rung: null,
+						missClass: null,
+						retest: false,
+					},
+				},
+			],
+			timestamp: now,
+			...syntheticStamps,
+		},
+		{
+			id: newMessageId(),
+			role: "toolResult",
+			toolCallId: callId,
+			toolName: PRACTICE_CONCLUDE_TOOL,
+			content: [{ type: "text", text: CONCLUDE_ACK_TEXT }],
+			details: { outcome: "solved", problemCallId, autoConcluded: true },
+			isError: false,
+			timestamp: now,
+		},
+	];
+}
+
 function isDismissalConcludeSource(message: AssistantMessage): boolean {
 	return message.api === DISMISSAL_CONCLUDE_SOURCE.api && message.provider === DISMISSAL_CONCLUDE_SOURCE.provider && message.model === DISMISSAL_CONCLUDE_SOURCE.model;
 }
@@ -520,7 +657,7 @@ export function writeAheadDismissalConcludeIndex(record: readonly LhMessage[], f
  *  subject is the call, not a dangling result). */
 /** The ids of tool calls whose results are CLEAN (not errored) — the only
  *  calls that ever happened, per the honest-activation ruling. */
-function cleanToolCallIds(messages: readonly LhMessage[]): Set<string> {
+export function cleanToolCallIds(messages: readonly LhMessage[]): Set<string> {
 	const ids = new Set<string>();
 	for (const m of messages) {
 		if ((m as { role?: string }).role !== "toolResult") continue;
@@ -538,7 +675,7 @@ export function practiceProblemForCall(messages: readonly LhMessage[], occurrenc
 	const owner = messages[ownerIndex];
 	const call = owner?.role === "assistant" ? owner.content[occurrence.contentIndex] : undefined;
 	if (call?.type !== "toolCall" || call.id !== occurrence.toolCallId || call.name !== occurrence.toolName) return null;
-	if (call.name === PRACTICE_PROBLEM_TOOL) {
+	if (isPracticePoseTool(call.name)) {
 		return { input: call.arguments };
 	}
 	return null;
@@ -586,7 +723,7 @@ export function problemInputForConclude(
 		for (let bi = lastIndex; bi >= 0; bi--) {
 			const block = assistant.content[bi]!;
 			if (block.type !== "toolCall" || !clean.has(block.id)) continue;
-			if (block.name !== PRACTICE_PROBLEM_TOOL) continue;
+			if (!isPracticePoseTool(block.name)) continue;
 			return publicLegacyProblemInput(block.arguments);
 		}
 	}
@@ -1110,7 +1247,7 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 	// "Problem posed" result later). Without this fold a reload after a
 	// pose would wake a phantom continuation turn.
 	const posedProblem = results.some(
-		(m) => !m.isError && m.toolName === PRACTICE_PROBLEM_TOOL && m.details == null,
+		(m) => !m.isError && isPracticePoseTool(m.toolName) && m.details == null,
 	);
 	if (posedProblem) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));

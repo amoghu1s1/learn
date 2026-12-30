@@ -451,6 +451,14 @@ function projectMarker(marker: LhMarkerMessage, messageIndex: number, out: LhVie
 			});
 			return;
 		}
+		case "practice-structured-submit": {
+			out.push({
+				id: marker.id,
+				role: "user",
+				parts: [{ type: "data-practice-structured-submit", id: `pss_${marker.id}`, data: marker.details }],
+			});
+			return;
+		}
 		case "practice-next": {
 			// The learner's explicit move-on signal (owner round 16): a compact
 			// centered system line — the mono-caps chrome register, not prose.

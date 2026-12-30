@@ -14,7 +14,7 @@ import { describeSubagentSteer, SubagentSteerCard } from "@/components/artifacts
 import { PlanBlock } from "@/components/plan-block";
 import { PhaseDivider } from "@/components/phase-divider";
 import { CompactionCutDivider, CompactionMomentDivider, type CompactionDividerData } from "@/components/compaction-divider";
-import { ThinkingCard, type PracticeThinkingData } from "@/components/practice-cards";
+import { PracticeStructuredSubmitCard, ThinkingCard, type PracticeThinkingData } from "@/components/practice-cards";
 import { GraphContextCard, type GraphContextData } from "@/components/graph-context-card";
 import { Button } from "@/components/ui/button";
 import { SessionMessageNavigation } from "@/components/session-navigation";
@@ -40,6 +40,7 @@ import {
 	type LhViewMessage,
 	type LhViewPart,
 	type PlanBlockData,
+	type PracticeStructuredSubmitDetails,
 	type QuestionAnswerData,
 } from "@/src/core";
 import type { CodingQuestionToolInput } from "@/src/features/coding-questions/contract";
@@ -460,6 +461,7 @@ export const ChatTranscript = memo(function ChatTranscript({
 						case "data-compaction-cut":
 							node = <CompactionCutDivider data={part.data as CompactionDividerData} />; flowKind = "cut"; break;
 						case "data-practice-thinking": node = <ThinkingCard data={part.data as PracticeThinkingData} />; break;
+						case "data-practice-structured-submit": node = <PracticeStructuredSubmitCard data={part.data as PracticeStructuredSubmitDetails} />; break;
 						case "data-practice-next":
 							node = (
 								<div data-testid="practice-next-line" className="flex items-center justify-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">

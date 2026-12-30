@@ -32,6 +32,16 @@ import type { TSchema } from "typebox";
 import { quizDisplayInputSchema, askInputSchema, askOptionProblems, quizInputProblems, explainInputProblems, explainDisplayInputSchema, type AskToolInput, type QuizToolInput, type ExplainToolInput } from "./question-core.ts";
 import { healEncodedArguments } from "./argument-heal.ts";
 import { probeDoneInputSchema, type ProbeDoneInput } from "./contracts/probe.ts";
+import {
+	practiceCheckInputProblems,
+	practiceCheckInputSchema,
+	practiceMatchInputProblems,
+	practiceMatchInputSchema,
+	repairPracticeCheckDisplay,
+	repairPracticeMatchDisplay,
+	type PracticeCheckInput,
+	type PracticeMatchInput,
+} from "./practice-formats.ts";
 
 /** The pi-boundary parse step, mirrored here (live-smoke fix, 2026-09-26):
  *  pi-ai's validateToolArguments runs TypeBox's Value.Convert on the model's
@@ -127,4 +137,61 @@ export function parseQuestionInput(tool: string, input: unknown): QuizToolInput 
 /** probe_done parse — the core-owned schema the tool itself declares. */
 export function parseProbeDoneInput(input: unknown): ProbeDoneInput | undefined {
 	return boundaryParse<ProbeDoneInput>(probeDoneInputSchema, input);
+}
+
+export function parsePracticeCheckInput(input: unknown): PracticeCheckInput | undefined {
+	const healed = healEncodedArguments(input, practiceCheckInputSchema);
+	const cleaned = boundaryParse<PracticeCheckInput>(practiceCheckInputSchema, healed);
+	if (!cleaned) return undefined;
+	if (practiceCheckInputProblems(cleaned).length > 0) return undefined;
+	return repairPracticeCheckDisplay(cleaned);
+}
+
+/** Display-safe parser for client views where commitments (modelSolution, correctAnswer)
+ *  are stripped while the problem is active. */
+export function parsePracticeCheckPrompt(input: unknown): (Omit<PracticeCheckInput, "modelSolution" | "correctAnswer"> & Partial<Pick<PracticeCheckInput, "modelSolution" | "correctAnswer">>) | undefined {
+	const full = parsePracticeCheckInput(input);
+	if (full) return full;
+	const healed = healEncodedArguments(input, practiceCheckInputSchema);
+	if (!healed || typeof healed !== "object" || Array.isArray(healed)) return undefined;
+	const r = healed as Record<string, unknown>;
+	if (typeof r.statement !== "string" || !r.statement.trim() || !Array.isArray(r.options) || r.options.length < 2) return undefined;
+	const stub = { ...r, modelSolution: typeof r.modelSolution === "string" && r.modelSolution.trim() ? r.modelSolution : "(hidden)", correctAnswer: r.correctAnswer ?? (r.options[0] as { value?: string; label?: string })?.value ?? (r.options[0] as { label?: string })?.label ?? "a" };
+	const parsed = parsePracticeCheckInput(stub);
+	if (!parsed) return undefined;
+	const { modelSolution: _m, correctAnswer: _c, ...rest } = parsed;
+	void _m; void _c;
+	return { ...rest, ...(typeof r.modelSolution === "string" ? { modelSolution: parsed.modelSolution } : {}), ...(r.correctAnswer !== undefined ? { correctAnswer: parsed.correctAnswer } : {}) };
+}
+
+export function parsePracticeMatchInput(input: unknown): PracticeMatchInput | undefined {
+	const healed = healEncodedArguments(input, practiceMatchInputSchema);
+	const cleaned = boundaryParse<PracticeMatchInput>(practiceMatchInputSchema, healed);
+	if (!cleaned) return undefined;
+	if (practiceMatchInputProblems(cleaned).length > 0) return undefined;
+	return repairPracticeMatchDisplay(cleaned);
+}
+
+/** Display-safe parser for client views where commitments (modelSolution, correctMapping)
+ *  are stripped while the problem is active. */
+export function parsePracticeMatchPrompt(input: unknown): (Omit<PracticeMatchInput, "modelSolution" | "correctMapping"> & Partial<Pick<PracticeMatchInput, "modelSolution" | "correctMapping">>) | undefined {
+	const full = parsePracticeMatchInput(input);
+	if (full) return full;
+	const healed = healEncodedArguments(input, practiceMatchInputSchema);
+	if (!healed || typeof healed !== "object" || Array.isArray(healed)) return undefined;
+	const r = healed as Record<string, unknown>;
+	if (typeof r.statement !== "string" || !r.statement.trim() || !Array.isArray(r.categories) || !Array.isArray(r.items) || r.categories.length < 2 || r.items.length < 2) return undefined;
+	const defaultCat = (r.categories[0] as { id?: string })?.id?.trim();
+	if (typeof defaultCat !== "string" || !defaultCat) return undefined;
+	const stubMapping: Record<string, string> = {};
+	for (const it of r.items) {
+		const id = (it as { id?: string })?.id?.trim();
+		if (typeof id === "string" && id) stubMapping[id] = defaultCat;
+	}
+	const stub = { ...r, modelSolution: typeof r.modelSolution === "string" && r.modelSolution.trim() ? r.modelSolution : "(hidden)", correctMapping: r.correctMapping ?? stubMapping };
+	const parsed = parsePracticeMatchInput(stub);
+	if (!parsed) return undefined;
+	const { modelSolution: _m, correctMapping: _c, ...rest } = parsed;
+	void _m; void _c;
+	return { ...rest, ...(typeof r.modelSolution === "string" ? { modelSolution: parsed.modelSolution } : {}), ...(r.correctMapping !== undefined ? { correctMapping: parsed.correctMapping } : {}) };
 }

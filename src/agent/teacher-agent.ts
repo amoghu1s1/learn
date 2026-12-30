@@ -41,7 +41,9 @@ import { createReadTool, readTool } from "./tools/read.ts";
 import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { QUERY_SESSIONS_TOOL, QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
 import type { ChatKind } from "../core/contracts/chat.ts";
-import { toLlmMessages, nativeInputCause, PRACTICE_PROBLEM_TOOL, PRACTICE_CONCLUDE_TOOL } from "../core/native-messages.ts";
+import { toLlmMessages, nativeInputCause, isPracticePoseTool, PRACTICE_CONCLUDE_TOOL } from "../core/native-messages.ts";
+import { normalizePracticeMeta } from "../core/contracts/practice.ts";
+import { foldPracticeLedger, formatPracticeLedgerForPrompt } from "../core/practice-ledger.ts";
 import { usageWasAdmitted, type SubscriptionRequestCycle } from "./subscription-request-cycle.ts";
 
 /**
@@ -207,7 +209,7 @@ function makeQuestionStopper(kind: AgentKind) {
 		const probeDoneCalled = new Set<string>();
 		for (const c of context.message.content) {
 			if (c.type !== "toolCall" || c.name === undefined || c.id === undefined) continue;
-			if ((QUESTION_TOOLS as readonly string[]).includes(c.name) || (kind === "practice" && c.name === PRACTICE_PROBLEM_TOOL)) {
+			if ((QUESTION_TOOLS as readonly string[]).includes(c.name) || (kind === "practice" && isPracticePoseTool(c.name))) {
 				questionCalled.add(c.id);
 			} else if (kind === "prober" && c.name === "probe_done") {
 				probeDoneCalled.add(c.id);
@@ -322,7 +324,7 @@ function guardEmptyLengthStream(streamFn: StreamFunction): StreamFunction {
 	};
 }
 
-function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: AgentTool<any, any>[]) {
+function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: AgentTool<any, any>[], extraSystemPrompt?: string) {
 	const engine = opts.engine ?? piEngineFor(kind === "free" ? "teacher" : kind as "prober" | "teacher");
 	const stopper = makeQuestionStopper(kind);
 	const narrationGuard = narrationGuardApplies(kind, engine.model, opts.tools !== undefined);
@@ -342,7 +344,8 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const composedPrompt = opts.promptSwitches || memory
 		? composeInstructions(kind, opts.promptSwitches, evidenceTools.length === SESSION_EVIDENCE_DEFAULTS.length)
 		: composedInstructions[kind]!;
-	const systemPrompt = narrationGuard ? `${composedPrompt}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : composedPrompt;
+	const basePrompt = narrationGuard ? `${composedPrompt}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : composedPrompt;
+	const systemPrompt = extraSystemPrompt ? `${basePrompt}\n\n---\n\n${extraSystemPrompt}` : basePrompt;
 	// Debug recorder (owner, 2026-10-04): raw provider events when
 	// LH_PROVIDER_EVENTS=1 and the caller handed a chatId; undefined is
 	// the normal no-observer path (tests, env-off).
@@ -498,7 +501,15 @@ export function bareQuestionTools(): Record<string, AgentTool<any>> {
 export function createPracticeAgent(ctx: PracticeToolContext, opts: AgentBuildOptions = {}) {
 	if (opts.tools !== undefined) return baseAgentOptions("practice", opts, Object.values(opts.tools));
 	const gate = createPracticeGate(ctx);
-	return baseAgentOptions("practice", opts, Object.values(practiceTools(ctx, gate)));
+	const record = ctx.chatStore.getChat(ctx.chatId);
+	const ledger = foldPracticeLedger(record?.messages ?? []);
+	const meta = normalizePracticeMeta(ctx.getPracticeMeta?.());
+	return baseAgentOptions(
+		"practice",
+		opts,
+		Object.values(practiceTools(ctx, gate)),
+		formatPracticeLedgerForPrompt(ledger, meta),
+	);
 }
 
 /** A free kind keeps the usual conversation runner without learning-tool classes. */

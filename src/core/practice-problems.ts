@@ -1,4 +1,4 @@
-/** The native common practice pose fields, shared unchanged by plugin poses. */
+/** The native common practice pose fields. */
 import { Type } from "typebox";
 
 export const practiceProblemInputSchema = Type.Object({
@@ -17,6 +17,12 @@ export const practiceProblemInputSchema = Type.Object({
 				"The proposition id(s) this problem exercises, from the session context's [id] list — include when " +
 				"the material is in the map; OMIT entirely when it is not (a topic session poses untagged problems). " +
 				"Names are normalized to ids at the seam; an unknown proposition is rejected.",
+		}),
+	),
+	topic: Type.Optional(
+		Type.String({
+			description:
+				"Optional short concept label for free-form sessions without graph target ids (e.g. 'chain rule', 'integration by parts') so retests track per concept.",
 		}),
 	),
 	modelSolution: Type.String({

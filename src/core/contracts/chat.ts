@@ -10,13 +10,15 @@ import type { LhMessage } from "../native-messages.ts";
 import type { Phase3 } from "../phases.ts";
 import type { PlanNodeStatus, PlanTree } from "./plan.ts";
 import type { EmissionStats } from "./graph.ts";
+import type { PracticeSessionMeta } from "./practice.ts";
 
 // ─── Chat records (the session store's on-disk format) ───────────────────────
 
 /** Session kind ID. A saved record that omits `kind` reads as `teach`,
  * without migration. Native `practice` uses the adaptive-practice agent
- * without teaching extraction or graph writes. */
-export type ChatKind = "teach" | "practice";
+ * without teaching extraction or graph writes. `architect` is reserved for
+ * Learning Paths Path Architect chats (Phase 7D). */
+export type ChatKind = "teach" | "practice" | "architect";
 
 /** One persisted native session under data/chats/<id>.json. Messages retain
  * native agent history; transcript rendering groups them into a separate view.
@@ -43,6 +45,8 @@ export interface ChatRecord {
 	extractions?: ExtractionRunUsage[];
 	/** Per-chat model/thinking overrides for the conversation agents. */
 	settings?: ChatSettings;
+	/** Per-chat Practice v2 session dials (coaching, depth, presentation, verifySolutions). */
+	practiceMeta?: PracticeSessionMeta;
 	/** Schema version. Absence denotes version 1. Native writes stamp 2.
 	 * Reads refuse records stamped newer than this build. */
 	version?: number;
@@ -186,6 +190,17 @@ export const HANDOFF_TEXT =
  *  lane — whether a submission claims an answer is read from the text,
  *  not declared by a button. */
 export const THINKING_LABEL = "Your thinking";
+
+/** Model-facing labels for structured Practice v2 dock actions. */
+export const HINT_REQUEST_LABEL = "[HINT REQUEST] — the learner asked for a hint on the active problem";
+export const SHOW_SOLUTION_TEXT =
+	"[SHOW SOLUTION] — the learner wants to end this problem and see the committed model solution.";
+export const STEP_DOWN_TEXT =
+	"[EASIER / STEP DOWN] — the learner wants to drop this problem and try an easier step on the same target.";
+export const FLAG_BAD_TEXT =
+	"[FLAG BAD QUESTION] — the learner flagged the active problem as unclear, ambiguous, or broken.";
+export const PRACTICE_WRAP_UP_TEXT =
+	"[WRAP UP] — the learner wants to end this practice session. Call `practice_summary` grounded in the session ledger to summarize what was solid, what needs more practice, and what needs remedial teaching.";
 
 /** The conclude tool's ack — shared by the executed call (agent layer) and
  *  the dismissal-synthesized pair (input-events), so a concluded problem

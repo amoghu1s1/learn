@@ -47,7 +47,7 @@ export function shapeOfRecord(record: ShapedRecord): SessionShape {
 	return record.shape ?? sessionShapeOf(record.kind as ChatKind | undefined);
 }
 
-/** The record kind a chat extracts into; null for practice (no extraction). */
+/** The record kind a chat extracts into; null for practice/architect (no extraction). */
 export function recordKindIdOf(kind: ChatKind | undefined): string | null {
-	return kind === "practice" ? null : NATIVE_GRAPH_RECORD_KIND;
+	return kind === "practice" || kind === "architect" ? null : NATIVE_GRAPH_RECORD_KIND;
 }

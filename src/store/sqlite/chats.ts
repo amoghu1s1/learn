@@ -8,6 +8,7 @@ import type {
 	ExtractionRunUsage,
 	ImageSnapshot,
 	PlanTree,
+	PracticeSessionMeta,
 	SavedChatRecord,
 	TurnUsage,
 } from "../../core/contracts.ts";
@@ -150,6 +151,7 @@ interface ChatRow {
 	updated_at: string;
 	tree_json: string | null;
 	settings_json: string | null;
+	practice_meta_json: string | null;
 	antigravity_resume: string | null;
 	active_branch_id: string | null;
 	version: number;
@@ -178,7 +180,7 @@ function loadStoredChat(db: DatabaseSync, id: string): StoredChatRecord | null {
 	const row = db
 		.prepare(
 			`SELECT id, title, kind, created_at, updated_at, tree_json, settings_json,
-			        antigravity_resume, active_branch_id, version
+			        practice_meta_json, antigravity_resume, active_branch_id, version
 			 FROM chats WHERE id = ?`,
 		)
 		.get(id) as ChatRow | undefined;
@@ -231,7 +233,7 @@ function loadStoredChat(db: DatabaseSync, id: string): StoredChatRecord | null {
 		updatedAt: row.updated_at,
 		messages,
 		version: row.version,
-		...(row.kind === "practice" ? { kind: "practice" } : {}),
+		...(row.kind === "practice" || row.kind === "architect" ? { kind: row.kind } : {}),
 	};
 
 	const tree = parseJson<PlanTree>(row.tree_json);
@@ -239,6 +241,9 @@ function loadStoredChat(db: DatabaseSync, id: string): StoredChatRecord | null {
 
 	const settings = parseJson<ChatSettings>(row.settings_json);
 	if (settings !== undefined) record.settings = settings;
+
+	const practiceMeta = parseJson<PracticeSessionMeta>(row.practice_meta_json);
+	if (practiceMeta !== undefined) record.practiceMeta = practiceMeta;
 
 	if (snapshotRows.length > 0) {
 		const imageSnapshots: Record<string, ImageSnapshot> = {};
@@ -270,11 +275,11 @@ function loadStoredChat(db: DatabaseSync, id: string): StoredChatRecord | null {
  * `renameChat`, and `deleteChat`).
  */
 export function createSqliteChatStore(db: DatabaseSync): ChatStore {
-	function createChat(title: string, kind?: "practice"): SavedChatRecord {
+	function createChat(title: string, kind?: "practice" | "architect"): SavedChatRecord {
 		const now = new Date().toISOString();
 		const id = `chat_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 8)}`;
 		const normalizedTitle = title.trim() || "Untitled session";
-		const dbKind = kind === "practice" ? "practice" : "teach";
+		const dbKind = kind === "practice" || kind === "architect" ? kind : "teach";
 		db.prepare(
 			`INSERT INTO chats (id, title, kind, created_at, updated_at, version)
 			 VALUES (?, ?, ?, ?, ?, ?)`,
@@ -598,6 +603,27 @@ export function createSqliteChatStore(db: DatabaseSync): ChatStore {
 		notifyChatObservers(db, id, updated, false);
 	}
 
+	function savePracticeMeta(id: string, practiceMeta: PracticeSessionMeta): void {
+		const observers = getChatObservers(db, id);
+		let updated: StoredChatRecord;
+		try {
+			updated = withTransaction(db, () => {
+				const existing = loadStoredChat(db, id);
+				if (!existing) throw new Error(`Chat not found: ${id}`);
+				db.prepare("UPDATE chats SET practice_meta_json = ?, version = ? WHERE id = ?").run(
+					JSON.stringify(practiceMeta),
+					CURRENT_CHAT_VERSION,
+					id,
+				);
+				return { ...existing, practiceMeta, version: CURRENT_CHAT_VERSION };
+			});
+		} catch (error) {
+			invalidateChatObservers(observers);
+			throw error;
+		}
+		notifyChatObservers(db, id, updated, false);
+	}
+
 	function renameChat(id: string, title: string): SavedChatRecord {
 		const observers = getChatObservers(db, id);
 		let updated: StoredChatRecord;
@@ -644,6 +670,7 @@ export function createSqliteChatStore(db: DatabaseSync): ChatStore {
 		saveImageSnapshot,
 		saveTree,
 		saveSettings,
+		savePracticeMeta,
 		renameChat,
 		deleteChat,
 		appendTurnUsage,

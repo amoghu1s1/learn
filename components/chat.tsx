@@ -13,7 +13,9 @@ import { ZeroKeysPill } from "@/components/setup-cta";
 import { Conversation } from "@/components/ai-elements/conversation";
 import { DictationBar } from "@/components/dictation";
 import { JobsContext, SavedDispatchReturnsContext } from "@/components/jobs-context";
-import { cliContextWindowOf, nativeSubmissionDraftKey, type ChatKind, type DispatchJobStatus, type LhMessage } from "@/src/core";
+import { cliContextWindowOf, nativeSubmissionDraftKey, type ChatKind, type DispatchJobStatus, type LhMessage, type PracticeSessionMeta } from "@/src/core";
+import { PracticeToolbar } from "@/components/practice-toolbar";
+import { PracticeProgressStrip } from "@/components/practice-progress-strip";
 import { PlanPopup, SessionPlanPopup } from "@/components/plan-block";
 import { PlanMarginalia } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext } from "@/components/session-overlay";
@@ -72,6 +74,7 @@ export function Chat({
 	initiallyInFlight,
 	initiallyCompacting = false,
 	initialConfigured = false,
+	initialPracticeMeta,
 	kind = "teach",
 	hasRecord = kind !== "practice",
 }: {
@@ -86,11 +89,12 @@ export function Chat({
 	initiallyInFlight?: boolean;
 	initiallyCompacting?: boolean;
 	initialConfigured?: boolean;
+	initialPracticeMeta?: PracticeSessionMeta;
 }) {
 	const pathname = usePathname();
 	const c = useChatController({
 		chatId, title, initialMessages, initialJobs, initialError, initialPrompt,
-		initiallyInFlight, initiallyCompacting, initialConfigured, kind, pathname,
+		initiallyInFlight, initiallyCompacting, initialConfigured, initialPracticeMeta, kind, pathname,
 	});
 	const notesActive = c.rightPanelState.activeTab === "notes";
 
@@ -130,6 +134,18 @@ export function Chat({
 											else c.openRightTab("notes", { focus: true });
 										}}
 									/>
+									{kind === "practice" && (
+										<>
+											<PracticeToolbar
+												meta={c.practiceMeta}
+												onChange={c.updatePracticeMeta}
+												onWrapUp={c.wrapUpPractice}
+												disabled={c.compacting}
+												wrapUpDisabled={c.busy || c.compacting || c.activeProblem !== null}
+											/>
+											<PracticeProgressStrip messages={c.nativeMessages} />
+										</>
+									)}
 									<SessionFind scopeRef={c.sessionFindScopeRef} scrollContextRef={c.scrollContextRef} />
 									<div ref={c.sessionFindScopeRef} data-page-main-body="" className="lh-chat-session-layout relative flex min-h-0 flex-1">
 										<Conversation className="h-full min-w-0 flex-1" initial="instant" contextRef={c.scrollContextRef}>
@@ -178,9 +194,10 @@ export function Chat({
 												onRetrySync={() => { void c.reconcile(); }}
 												initialQuestionDraft={c.pending ? c.questionDraft(c.pending.key)?.form : undefined}
 												onSaveQuestionDraft={(form) => { if (c.pending) c.saveQuestionDraft(c.pending.key, { form }); }}
-												practice={c.activeProblem}
+												practice={c.activePracticeDock}
 												compactionRunning={c.compacting}
 												onSubmitThinking={c.submitThinking}
+												onSubmitStructuredPractice={c.submitStructuredPractice}
 												chatId={chatId}
 												onModelChange={c.recordSelectedModel}
 												plan={c.hasPlan ? <PlanMarginalia messages={c.messages} /> : undefined}
