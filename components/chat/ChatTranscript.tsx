@@ -9,6 +9,7 @@ import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-e
 import { PathText } from "@/components/file-path-chip";
 import { SubmittedImages } from "@/components/submitted-images";
 import { AnsweredCard } from "@/components/answered-card";
+import { CardCollapseProvider, CardCollapseStore } from "@/components/card-collapse-state";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { describeSubagentSteer, SubagentSteerCard } from "@/components/artifacts/steer-card";
 import { PlanBlock } from "@/components/plan-block";
@@ -148,6 +149,38 @@ export const ChatTranscript = memo(function ChatTranscript({
 	const chatActions = useOptionalChatActions();
 	const localStream = chatStatus === "streaming";
 	const transcriptColumnRef = useRef<HTMLDivElement>(null);
+	const cardCollapseRef = useRef<CardCollapseStore | null>(null);
+	if (!cardCollapseRef.current || cardCollapseRef.current.chatId !== chatId) {
+		cardCollapseRef.current = new CardCollapseStore(chatId);
+	}
+	const cardCollapseStore = cardCollapseRef.current;
+
+	const latestAnsweredCardId = useMemo(() => {
+		let latest: string | null = null;
+		for (const m of messages as LhViewMessage[]) {
+			if (m.role !== "assistant") continue;
+			for (const part of m.parts) {
+				if (
+					(part.type === "tool-quiz" ||
+						part.type === "tool-probe" ||
+						part.type === "tool-ask_user_question" ||
+						part.type === "tool-explain" ||
+						part.type === "tool-recall") &&
+					part.state === "output-available" &&
+					part.toolCallId
+				) {
+					const answer = part.output as QuestionAnswerData | undefined;
+					if (answer && !answer.dismissed) {
+						latest = part.toolCallId;
+					}
+				}
+			}
+		}
+		return latest;
+	}, [messages]);
+	useEffect(() => {
+		cardCollapseStore.setLatestCardId(latestAnsweredCardId);
+	}, [cardCollapseStore, latestAnsweredCardId]);
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
@@ -387,7 +420,7 @@ export const ChatTranscript = memo(function ChatTranscript({
 				if (part.state !== "output-available") return questionAnchor();
 				const answer = part.output as QuestionAnswerData;
 				const reading = answer.dismissed ? null : readingThinkingEntry(key, answer.readingThinking || undefined, answer.images?.readingThinking);
-				return entry(<AnsweredCard answer={answer} input={part.input} toolCallId={part.toolCallId} toolName={part.type.slice(5)} />, "block", true, reading);
+				return entry(<AnsweredCard answer={answer} input={part.input} toolCallId={part.toolCallId} toolName={part.type.slice(5)} cardId={part.toolCallId} />, "block", true, reading);
 			}
 			default: {
 				if (!part.type.startsWith("tool-")) return [];
@@ -624,6 +657,7 @@ export const ChatTranscript = memo(function ChatTranscript({
 				className="min-h-full gap-0 p-0"
 				style={dockExitFloor ? { minHeight: `max(100%, ${dockExitFloor}px)` } : undefined}
 			>
+				<CardCollapseProvider store={cardCollapseStore}>
 				<SvgEscalationContext.Provider value={svgEscalationValue}>
 					<div
 						ref={transcriptColumnRef}
@@ -636,6 +670,7 @@ export const ChatTranscript = memo(function ChatTranscript({
 						])}
 					</div>
 				</SvgEscalationContext.Provider>
+				</CardCollapseProvider>
 				<div aria-hidden data-testid="dock-spacer" style={{ height: dockReserve }} />
 			</ConversationContent>
 			<SelectionToolbar viewport={transcriptElement} pageTarget={surfaceTarget} actions={selectionActions} />

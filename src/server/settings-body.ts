@@ -37,7 +37,26 @@ import type {
 	RecordsSettings,
 	RoleModelOverride,
 } from "../core/settings.ts";
-import { BACKGROUND_MODEL_ROLES, CACHE_RETENTIONS, COMPACTION_THRESHOLD_FLOOR, CUSTOM_MODEL_PIN_FLOOR, DISCLOSURE_KINDS, EXTRACTION_CHUNK_TOKENS_FLOOR, isTranscriptMaxWidth, MODEL_SLOTS, TRANSCRIPT_WIDTH_MAX_REM, TRANSCRIPT_WIDTH_MIN_REM } from "../core/settings.ts";
+import {
+	BACKGROUND_MODEL_ROLES,
+	CACHE_RETENTIONS,
+	COMPACTION_THRESHOLD_FLOOR,
+	CUSTOM_MODEL_PIN_FLOOR,
+	DISCLOSURE_KINDS,
+	EXTRACTION_CHUNK_TOKENS_FLOOR,
+	isTranscriptMaxWidth,
+	MODEL_SLOTS,
+	PROSE_LETTER_SPACING_MAX,
+	PROSE_LETTER_SPACING_MIN,
+	PROSE_LINE_HEIGHT_MAX,
+	PROSE_LINE_HEIGHT_MIN,
+	PROSE_WIDTH_MAX,
+	PROSE_WIDTH_MIN,
+	PROSE_WORD_SPACING_MAX,
+	PROSE_WORD_SPACING_MIN,
+	TRANSCRIPT_WIDTH_MAX_REM,
+	TRANSCRIPT_WIDTH_MIN_REM,
+} from "../core/settings.ts";
 import { WRITABLE_TOOL_KEYS } from "../core/pending.ts";
 import { isSearchEngineId, SEARCH_ENGINES } from "../core/search.ts";
 import { isDictationLanguage, isDictationEngineId, isGroqDictationModel } from "../core/dictation.ts";
@@ -255,6 +274,12 @@ export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<A
 	const raw = asRecord(body);
 	if (!raw) return { ok: false, error: "Invalid JSON body" };
 	const settings: AppearanceSettings = {};
+	if (raw.mode !== undefined) {
+		if (raw.mode !== "dark" && raw.mode !== "light" && raw.mode !== "system") {
+			return { ok: false, error: 'mode must be "dark", "light", or "system"' };
+		}
+		settings.mode = raw.mode;
+	}
 	if (raw.theme !== undefined) {
 		if (!isThemeId(raw.theme)) return { ok: false, error: "theme must be a theme id (lowercase slug)" };
 		settings.theme = raw.theme;
@@ -294,6 +319,52 @@ export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<A
 			return { ok: false, error: "proseFontSize must be an integer between 12 and 24" };
 		}
 		settings.proseFontSize = raw.proseFontSize;
+	}
+	if (raw.proseWidth !== undefined) {
+		if (
+			typeof raw.proseWidth !== "number" ||
+			!Number.isInteger(raw.proseWidth) ||
+			raw.proseWidth < PROSE_WIDTH_MIN ||
+			raw.proseWidth > PROSE_WIDTH_MAX
+		) {
+			return { ok: false, error: `proseWidth must be an integer between ${PROSE_WIDTH_MIN} and ${PROSE_WIDTH_MAX}` };
+		}
+		settings.proseWidth = raw.proseWidth;
+	}
+	if (raw.proseLineHeight !== undefined) {
+		if (
+			typeof raw.proseLineHeight !== "number" ||
+			!Number.isFinite(raw.proseLineHeight) ||
+			raw.proseLineHeight < PROSE_LINE_HEIGHT_MIN ||
+			raw.proseLineHeight > PROSE_LINE_HEIGHT_MAX
+		) {
+			return { ok: false, error: `proseLineHeight must be a number between ${PROSE_LINE_HEIGHT_MIN} and ${PROSE_LINE_HEIGHT_MAX}` };
+		}
+		settings.proseLineHeight = Math.round(raw.proseLineHeight * 100) / 100;
+	}
+	if (raw.proseLetterSpacing !== undefined) {
+		if (
+			typeof raw.proseLetterSpacing !== "number" ||
+			!Number.isFinite(raw.proseLetterSpacing) ||
+			raw.proseLetterSpacing < PROSE_LETTER_SPACING_MIN ||
+			raw.proseLetterSpacing > PROSE_LETTER_SPACING_MAX
+		) {
+			return { ok: false, error: `proseLetterSpacing must be a number between ${PROSE_LETTER_SPACING_MIN} and ${PROSE_LETTER_SPACING_MAX}` };
+		}
+		const rounded = Math.round(raw.proseLetterSpacing * 100) / 100;
+		settings.proseLetterSpacing = rounded === 0 ? 0 : rounded;
+	}
+	if (raw.proseWordSpacing !== undefined) {
+		if (
+			typeof raw.proseWordSpacing !== "number" ||
+			!Number.isFinite(raw.proseWordSpacing) ||
+			raw.proseWordSpacing < PROSE_WORD_SPACING_MIN ||
+			raw.proseWordSpacing > PROSE_WORD_SPACING_MAX
+		) {
+			return { ok: false, error: `proseWordSpacing must be a number between ${PROSE_WORD_SPACING_MIN} and ${PROSE_WORD_SPACING_MAX}` };
+		}
+		const rounded = Math.round(raw.proseWordSpacing * 100) / 100;
+		settings.proseWordSpacing = rounded === 0 ? 0 : rounded;
 	}
 	if (raw.codeLigatures !== undefined) {
 		if (typeof raw.codeLigatures !== "boolean") {

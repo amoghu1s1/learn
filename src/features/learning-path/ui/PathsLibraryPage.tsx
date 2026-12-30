@@ -5,11 +5,10 @@ import { apiFetch } from "@/client/api";
 import { TopBar } from "@/components/top-bar";
 import { HostDialog } from "@/components/host-dialog";
 import { uploadAttachments } from "@/components/file-path-drop-zone";
-import { Link, useRouter } from "@/components/navigation";
+import { useRouter } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
-	ArrowRightIcon,
 	DownloadIcon,
 	Loader2Icon,
 	PaperclipIcon,
@@ -30,9 +29,11 @@ import {
 	LEARNING_PATHS_CHANGED_EVENT,
 	SOURCE_KIND_OPTIONS,
 	basenameOfPath,
+	downloadJson,
 	formatRelativeDate,
 	formatSpinePill,
 	notifyLearningPathsChanged,
+	slugifyFilename,
 	sourceSpineKindLabel,
 } from "./path-ui-helpers.ts";
 
@@ -261,6 +262,18 @@ export function PathsLibraryPage() {
 		}
 	};
 
+	const handleExportJson = async (item: LearningPathListItem) => {
+		setError(null);
+		try {
+			const res = await apiFetch<{ path: LearningPathDetail }>(
+				`/api/learning-paths/${encodeURIComponent(item.id)}`,
+			);
+			downloadJson(`${slugifyFilename(item.title)}.json`, res.path);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not export learning path JSON.");
+		}
+	};
+
 	const confirmDelete = async () => {
 		if (!deleteTarget) return;
 		setDeleting(true);
@@ -282,26 +295,20 @@ export function PathsLibraryPage() {
 	return (
 		<div className="flex h-dvh min-w-0 flex-col bg-background">
 			<TopBar>
-				<div className="flex min-w-0 flex-1 items-center justify-between gap-3">
-					<div className="flex min-w-0 items-center gap-2">
-						<WaypointsIcon className="size-4 shrink-0 text-muted-foreground" />
-						<span className="truncate font-ui text-sm font-medium text-foreground">
-							Learning Paths
-						</span>
-					</div>
-					<Button type="button" size="sm" onClick={openCreateDialog}>
-						<PlusIcon className="size-3.5" />
-						New path
-					</Button>
+				<div className="flex min-w-0 flex-1 items-center gap-2">
+					<WaypointsIcon className="size-4 shrink-0 text-muted-foreground" />
+					<span className="truncate font-title text-xl font-bold text-foreground">
+						Learning Paths
+					</span>
 				</div>
 			</TopBar>
 
 			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-8">
 				<div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
 					{/* Editorial header (Twig library-view.ts) */}
-					<header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+					<header className="flex flex-wrap items-end justify-between gap-4 border-b border-(--lh-border-subtle) pb-4">
 						<div className="flex flex-col gap-1">
-							<h1 className="font-serif text-2xl font-medium tracking-tight text-foreground">
+							<h1 className="font-title text-2xl font-bold tracking-tight text-(--lh-ink-code)">
 								Learning Paths
 							</h1>
 							<p className="font-ui text-sm text-muted-foreground">
@@ -311,7 +318,7 @@ export function PathsLibraryPage() {
 						</div>
 						<Button type="button" size="sm" onClick={openCreateDialog}>
 							<PlusIcon className="size-3.5" />
-							New path
+							New Path
 						</Button>
 					</header>
 
@@ -323,9 +330,9 @@ export function PathsLibraryPage() {
 								type="search"
 								value={searchQuery}
 								onChange={(e) => setSearchQuery(e.target.value)}
-								placeholder="Filter paths by title, goal, or source…"
+								placeholder="Filter paths by title, goal, source, or tag..."
 								aria-label="Filter learning paths"
-								className="h-9 w-full rounded-md border border-border bg-card pr-3 pl-9 font-ui text-sm text-foreground outline-none transition-colors focus:border-primary"
+								className="h-9 w-full rounded-md border border-(--lh-border-subtle) bg-(--lh-surface-sunken) pr-3 pl-9 font-ui text-sm text-foreground outline-none transition-colors focus:border-(--lh-accent)"
 							/>
 						</div>
 						<SegmentedControl<SortKey>
@@ -333,8 +340,8 @@ export function PathsLibraryPage() {
 							value={sortKey}
 							onChange={setSortKey}
 							options={[
-								{ value: "updated", label: "Updated" },
-								{ value: "title", label: "Title" },
+								{ value: "updated", label: "Recently updated" },
+								{ value: "title", label: "Title A–Z" },
 							]}
 						/>
 					</div>
@@ -384,7 +391,7 @@ export function PathsLibraryPage() {
 								return (
 									<article
 										key={item.id}
-										className="flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/30"
+										className="flex flex-col overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card transition-colors hover:border-(--lh-accent)"
 									>
 										<button
 											type="button"
@@ -393,22 +400,22 @@ export function PathsLibraryPage() {
 										>
 											<div className="flex flex-wrap items-center gap-1.5">
 												{firstSpine ? (
-													<span className="max-w-full truncate rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-xs font-medium text-foreground">
+													<span className="max-w-full truncate rounded-full border border-(--lh-border-subtle) bg-card px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground">
 														{formatSpinePill(firstSpine)}
 													</span>
 												) : (
-													<span className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
+													<span className="rounded-full border border-(--lh-border-subtle) bg-card px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
 														No source spine
 													</span>
 												)}
 												{extraSpines > 0 && (
-													<span className="rounded-full border border-border bg-background px-2 py-0.5 font-mono text-xs text-muted-foreground">
+													<span className="rounded-full border border-(--lh-border-subtle) bg-background px-2 py-0.5 font-mono text-xs text-muted-foreground">
 														+{extraSpines} more
 													</span>
 												)}
 											</div>
 
-											<h2 className="font-serif text-lg font-medium leading-snug text-foreground">
+											<h2 className="font-title text-base font-bold leading-snug text-(--lh-ink-code)">
 												{item.title}
 											</h2>
 
@@ -443,13 +450,13 @@ export function PathsLibraryPage() {
 												)}
 											</div>
 
-											<div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+											<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
 												<span className="font-mono text-xs text-muted-foreground">
 													{item.statusCounts.consolidated}/{item.nodeCount} consolidated ·{" "}
 													{formatRelativeDate(item.updatedAt)}
 												</span>
 												{item.pendingPivotCount > 0 && (
-													<span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-xs font-semibold text-warning">
+													<span className="rounded-full border border-warning/45 bg-(--lh-surface-sunken) px-2 py-0.5 font-mono text-xs font-semibold text-warning">
 														{item.pendingPivotCount} pivot
 														{item.pendingPivotCount === 1 ? "" : "s"}
 													</span>
@@ -457,32 +464,33 @@ export function PathsLibraryPage() {
 											</div>
 										</button>
 
-										<footer className="flex items-center justify-between gap-2 border-t border-border bg-muted/40 px-3 py-2">
-											<Link
-												href={`/paths/${encodeURIComponent(item.id)}`}
-												className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-ui text-xs font-medium text-foreground transition-colors hover:bg-accent"
+										<footer className="flex items-center justify-end gap-1 border-t border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2">
+											<Button
+												type="button"
+												variant="ghost"
+												size="xs"
+												onClick={() => void handleExportJson(item)}
 											>
-												Open studio
-												<ArrowRightIcon className="size-3.5" />
-											</Link>
-											<div className="flex items-center gap-1">
-												<a
-													href={`/api/learning-paths/${encodeURIComponent(item.id)}/export`}
-													className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-												>
-													<DownloadIcon className="size-3.5" />
-													Export Study Sheet
-												</a>
-												<Button
-													type="button"
-													variant="ghost"
-													size="icon-xs"
-													aria-label={`Delete ${item.title}`}
-													onClick={() => setDeleteTarget(item)}
-												>
-													<Trash2Icon className="size-3.5 text-muted-foreground hover:text-destructive" />
-												</Button>
-											</div>
+												<DownloadIcon className="size-3" />
+												Export JSON
+											</Button>
+											<a
+												href={`/api/learning-paths/${encodeURIComponent(item.id)}/export`}
+												className="inline-flex h-6 items-center gap-1 rounded-md px-2 font-ui text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+											>
+												Export MD
+											</a>
+											<Button
+												type="button"
+												variant="ghost"
+												size="xs"
+												aria-label={`Delete ${item.title}`}
+												onClick={() => setDeleteTarget(item)}
+												className="text-muted-foreground hover:text-destructive"
+											>
+												<Trash2Icon className="size-3" />
+												Delete
+											</Button>
 										</footer>
 									</article>
 								);

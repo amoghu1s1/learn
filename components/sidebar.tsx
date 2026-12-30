@@ -240,7 +240,7 @@ export function SessionRow({
 			data-testid={kbdSelected ? "session-row-kbd" : "session-row"}
 			data-session-id={chat.id}
 			className={cn(
-				"relative flex w-full items-center gap-2 pr-3 text-left hover:bg-accent",
+				"relative mb-0.5 flex w-full items-center gap-2 rounded-lg pr-3 text-left transition-colors hover:bg-accent",
 				compact ? SIDEBAR_COMPACT_ROW : "py-2",
 				active && "bg-accent",
 				kbdSelected && !active && "bg-accent/60 ring-1 ring-inset ring-border",
@@ -250,7 +250,18 @@ export function SessionRow({
 			<SessionStatus busy={chat.busy || chat.compacting} />
 			<span className="min-w-0 flex-1">
 				<span className={cn("block truncate", sidebarNameFont(compact))}>{chat.title}</span>
-				{!compact && <span className="block text-xs text-muted-foreground">{sessionMeta(chat, kind)}</span>}
+				{!compact && (
+					<span
+						className={cn(
+							"block text-xs",
+							chat.pendingQuestion || ((chat.kind ?? "teach") === "practice" && chat.pendingProblem) || chat.busy || chat.compacting
+								? "text-foreground/80"
+								: "text-muted-foreground",
+						)}
+					>
+						{sessionMeta(chat, kind)}
+					</span>
+				)}
 			</span>
 			{/* The dumbbell rides the FAR RIGHT (owner round 6, 2026-10-05) —
 			    was left of the name; right-aligned keeps the titles flush with
@@ -784,7 +795,7 @@ function SessionsSidebar() {
 					</Hint>
 				</div>
 
-				<div className="mx-3 mb-2 flex flex-col gap-0.5">
+				<div className="mb-2 grid grid-cols-2 gap-1 px-2">
 					<button
 						type="button"
 						data-testid="new-session"
@@ -912,7 +923,7 @@ function SessionsSidebar() {
 				    hatch on the right, mirroring the create-buttons above.
 				    Persisted client-side. */}
 				<div data-testid="session-kind-filter-band" className="pb-2">
-				<div className="mx-3 flex flex-wrap items-center gap-0.5 rounded-md border border-border/60 bg-background p-0.5" data-testid="session-kind-filter">
+				<div className="mx-3 flex flex-wrap items-center gap-0.5 rounded-lg border border-border/60 bg-background p-0.5" data-testid="session-kind-filter">
 					{filters.map((f) => (
 						<button
 							key={f}
@@ -920,7 +931,7 @@ function SessionsSidebar() {
 							data-testid={`kind-filter-${f}`}
 							onClick={() => setFilter(f)}
 							className={cn(
-								"min-w-0 flex-1 truncate rounded-sm px-2 py-1 text-xs uppercase tracking-wider transition-colors",
+								"min-w-0 flex-1 truncate rounded-md px-2 py-1 text-xs uppercase tracking-wider transition-colors",
 								kindFilter === f
 									? "bg-accent text-foreground"
 									: "text-muted-foreground hover:text-foreground",

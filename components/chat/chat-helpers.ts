@@ -10,7 +10,7 @@ import { isProviderKeyRefusal, type ChatInput, type ModelSlotName } from "@/src/
  * same place — width polish only.
  */
 export const COLUMN = "lh-transcript-column mx-auto w-full";
-export const DOCK = "lh-chat-dock mx-auto w-full max-w-[46rem] px-4";
+export const DOCK = "lh-chat-dock mx-auto w-full max-w-[var(--lh-prose-width,46rem)] px-4";
 export const MARGIN_GAP = 16;
 export const MARGIN_MIN_W = 220;
 export const GRADIENT_H = 96;

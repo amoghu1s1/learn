@@ -60,6 +60,7 @@ export function NodeCommandCenter({
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [busyAction, setBusyAction] = useState<string | null>(null);
+	const [selectedReadingId, setSelectedReadingId] = useState("");
 
 	// Inline "Add artifact" form
 	const [artifactOpen, setArtifactOpen] = useState(false);
@@ -80,6 +81,11 @@ export function NodeCommandCenter({
 				`/api/learning-paths/${encodeURIComponent(pathId)}/nodes/${encodeURIComponent(nodeId)}/command-center`,
 			);
 			setData(res.commandCenter);
+			setSelectedReadingId((prev) => {
+				const readings = res.commandCenter.readings;
+				if (prev && readings.some((r) => r.id === prev)) return prev;
+				return readings[0]?.id ?? "";
+			});
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Failed to load node command center.");
 		} finally {
@@ -291,7 +297,7 @@ export function NodeCommandCenter({
 					)}
 				</div>
 
-				<h2 className="font-serif text-xl font-medium leading-snug text-foreground">
+				<h2 className="font-title text-xl font-bold leading-snug text-foreground">
 					{data.node.title}
 				</h2>
 
@@ -379,24 +385,23 @@ export function NodeCommandCenter({
 			)}
 
 			{/* 3. Study Sessions */}
-			<section className="flex flex-col gap-2 border-t border-border pt-3">
-				<h3 className="font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+			<section className="flex flex-col gap-2 border-t border-(--lh-border-subtle) pt-3">
+				<h3 className="font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
 					Study sessions
 				</h3>
-				<div className="grid grid-cols-3 gap-1.5">
+				<div className="flex flex-wrap items-center gap-2">
 					<Button
 						type="button"
 						size="sm"
 						disabled={busyAction !== null}
 						onClick={() => void handleStartChat("teach")}
-						className="w-full"
 					>
 						{busyAction === "chat:teach" ? (
 							<Loader2Icon className="size-3.5 animate-spin" />
 						) : (
 							<MessageSquareIcon className="size-3.5" />
 						)}
-						Start Teach
+						Start Teaching
 					</Button>
 					<Button
 						type="button"
@@ -404,7 +409,6 @@ export function NodeCommandCenter({
 						size="sm"
 						disabled={busyAction !== null}
 						onClick={() => void handleStartChat("practice")}
-						className="w-full"
 					>
 						{busyAction === "chat:practice" ? (
 							<Loader2Icon className="size-3.5 animate-spin" />
@@ -412,21 +416,6 @@ export function NodeCommandCenter({
 							<DumbbellIcon className="size-3.5" />
 						)}
 						Start Practice
-					</Button>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						disabled={busyAction !== null}
-						onClick={() => void handleGeneratePrimer()}
-						className="w-full"
-					>
-						{busyAction === "primer" ? (
-							<Loader2Icon className="size-3.5 animate-spin" />
-						) : (
-							<BookOpenIcon className="size-3.5" />
-						)}
-						Primer
 					</Button>
 				</div>
 
@@ -436,11 +425,11 @@ export function NodeCommandCenter({
 							<Link
 								key={c.chatId}
 								href={`/chat/${encodeURIComponent(c.chatId)}`}
-								className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 font-ui text-xs transition-colors hover:border-foreground/30"
+								className="flex items-center justify-between gap-2 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2 font-ui text-xs transition-colors hover:border-(--lh-accent)"
 							>
 								<span className="truncate font-medium text-foreground">{c.title}</span>
-								<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs uppercase text-muted-foreground">
-									{c.kind}
+								<span className="shrink-0 rounded-full border border-(--lh-border-subtle) bg-card px-2 py-0 font-mono text-xs text-muted-foreground">
+									{c.kind === "teach" ? "teaching" : c.kind}
 								</span>
 							</Link>
 						))}
@@ -448,27 +437,73 @@ export function NodeCommandCenter({
 				)}
 			</section>
 
-			{/* 4. Canonical Anchor & Pre-Read */}
-			{(data.node.anchor || data.node.preRead) && (
-				<section className="flex flex-col gap-2 border-t border-border pt-3">
-					<h3 className="font-ui text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-						Canonical anchor
-					</h3>
-					{data.node.anchor && (
-						<p className="rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground">
-							{data.node.anchor}
-						</p>
-					)}
-					{data.node.preRead && (
-						<aside className="rounded-lg border border-border bg-background px-3 py-2">
-							<div className="font-ui text-xs font-semibold text-foreground">
-								Optional light pre-reading
-							</div>
-							<p className="mt-0.5 font-ui text-xs text-muted-foreground">{data.node.preRead}</p>
-						</aside>
-					)}
-				</section>
-			)}
+			{/* 4. Canonical Anchor, Reading & Optional Pre-Read */}
+			<section className="flex flex-col gap-2 border-t border-(--lh-border-subtle) pt-3">
+				<h3 className="font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
+					Canonical anchor & reading
+				</h3>
+				{data.node.anchor && (
+					<p className="rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2 font-mono text-xs text-foreground">
+						{data.node.anchor}
+					</p>
+				)}
+				<div className="flex items-center gap-2">
+					<select
+						value={selectedReadingId}
+						onChange={(e) => setSelectedReadingId(e.target.value)}
+						aria-label="Linked reading"
+						className="h-8 min-w-0 flex-1 rounded-md border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-2 font-ui text-xs text-foreground outline-none focus:border-(--lh-accent)"
+					>
+						{data.readings.length === 0 ? (
+							<option value="">No linked reading</option>
+						) : (
+							data.readings.map((r) => (
+								<option key={r.id} value={r.id}>
+									{r.title}
+								</option>
+							))
+						)}
+					</select>
+					<Button
+						type="button"
+						variant="outline"
+						size="xs"
+						disabled={!selectedReadingId}
+						onClick={() => {
+							if (selectedReadingId) {
+								router.push(`/readings/${encodeURIComponent(selectedReadingId)}`);
+							}
+						}}
+					>
+						<BookOpenIcon className="size-3" />
+						Open in Reader
+					</Button>
+				</div>
+				<div>
+					<Button
+						type="button"
+						variant="outline"
+						size="xs"
+						disabled={busyAction !== null}
+						onClick={() => void handleGeneratePrimer()}
+					>
+						{busyAction === "primer" ? (
+							<Loader2Icon className="size-3 animate-spin" />
+						) : (
+							<SparklesIcon className="size-3" />
+						)}
+						Primer
+					</Button>
+				</div>
+				{data.node.preRead && (
+					<aside className="rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2">
+						<div className="font-ui text-xs font-semibold text-foreground">
+							Optional light pre-reading
+						</div>
+						<p className="mt-0.5 font-ui text-xs text-muted-foreground">{data.node.preRead}</p>
+					</aside>
+				)}
+			</section>
 
 			{/* 5. Interleaved Prior Nodes */}
 			{data.node.interleaveIds.length > 0 && (

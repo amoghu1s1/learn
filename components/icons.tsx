@@ -1143,14 +1143,14 @@ export const WandSparklesIcon = /*#__PURE__*/ createIcon(
 export const WaypointsIcon = /*#__PURE__*/ createIcon(
 	"waypoints",
 	<>
-		<circle cx="12" cy="4.5" r="2.25" />
-		<circle cx="5" cy="12" r="2.25" />
-		<circle cx="19" cy="12" r="2.25" />
-		<circle cx="12" cy="19.5" r="2.25" />
-		<path d="m10.4 6.1-3.8 4.3" />
-		<path d="M7.25 12h9.5" />
-		<path d="m17.4 13.6-3.8 4.3" />
+		<circle cx="5.25" cy="6" r="2.625" />
+		<circle cx="18.75" cy="6" r="2.625" />
+		<circle cx="12" cy="18" r="2.625" />
+		<path d="M7.875 6h8.25" />
+		<path d="M6.75 8.25 10.5 15.75" />
+		<path d="M17.25 8.25 13.5 15.75" />
 	</>,
+	{ cap: "round", join: "round" },
 );
 
 export const WrenchIcon = /*#__PURE__*/ createIcon(

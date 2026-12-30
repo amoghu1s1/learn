@@ -103,6 +103,14 @@ export function TopologyMap({
 		return map;
 	}, [path.pivots]);
 
+	const chatCountByNode = useMemo(() => {
+		const map = new Map<string, number>();
+		for (const link of path.chatLinks) {
+			map.set(link.nodeId, (map.get(link.nodeId) ?? 0) + 1);
+		}
+		return map;
+	}, [path.chatLinks]);
+
 	const edges = useMemo(() => collectEdges(path), [path]);
 
 	const focusId = hoveredId ?? focusedId;
@@ -218,6 +226,7 @@ export function TopologyMap({
 	) => {
 		const isSelected = node.id === selectedNodeId;
 		const pivotCount = pendingPivotCountByNode.get(node.id) ?? 0;
+		const chatCount = chatCountByNode.get(node.id) ?? 0;
 		const isNeighbor = Boolean(neighbors && node.id !== focusId && neighbors.has(node.id));
 		const isDimmed = Boolean(neighbors && !neighbors.has(node.id));
 		return (
@@ -239,7 +248,7 @@ export function TopologyMap({
 				onKeyDown={(e) => handleKeyDown(e, colIdx, rowIdx)}
 				className={cn(
 					"lp-node-card",
-					isSelected && "is-selected",
+					isSelected && "is-selected border-(--lh-accent) ring-1 ring-(--lh-accent)/40",
 					pivotCount > 0 && "has-pivot",
 					isNeighbor && "is-neighbor",
 					isDimmed && "is-dimmed",
@@ -254,7 +263,16 @@ export function TopologyMap({
 					>
 						{NODE_TYPE_LABEL[node.type]}
 					</span>
-					<span className={cn("lp-prog-dot font-mono text-xs", `is-${node.status}`)}>
+					<span
+						className={cn(
+							"font-mono text-xs",
+							node.status === "consolidated"
+								? "text-success"
+								: node.status === "in_progress"
+									? "text-warning"
+									: "text-muted-foreground",
+						)}
+					>
 						{NODE_STATUS_LABEL[node.status]}
 					</span>
 				</div>
@@ -264,15 +282,15 @@ export function TopologyMap({
 				{node.anchor && (
 					<div className="truncate font-mono text-xs text-muted-foreground">{node.anchor}</div>
 				)}
-				{(node.interleaveIds.length > 0 || pivotCount > 0) && (
+				{(chatCount > 0 || pivotCount > 0) && (
 					<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-						{node.interleaveIds.length > 0 && (
-							<span className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
-								{node.interleaveIds.length} link{node.interleaveIds.length === 1 ? "" : "s"}
+						{chatCount > 0 && (
+							<span className="font-mono text-xs text-muted-foreground">
+								{chatCount} chat{chatCount === 1 ? "" : "s"}
 							</span>
 						)}
 						{pivotCount > 0 && (
-							<span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-xs font-semibold text-warning">
+							<span className="rounded-full border border-warning/45 bg-(--lh-surface-sunken) px-2 py-0.5 font-mono text-xs font-semibold text-warning">
 								Pivot{pivotCount > 1 ? ` (${pivotCount})` : ""}
 							</span>
 						)}

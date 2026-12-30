@@ -82,7 +82,9 @@ export function resolveAppearance(delta: AppearanceSettings | undefined) {
  *  installed copy wins by name, the bundled one fills in otherwise.
  *  Exported for the font menu and tests. */
 export const BUNDLED_READING_FONTS: Readonly<Record<string, string>> = {
+	"Atkinson Hyperlegible Next": "var(--font-atkinson)",
 	"JetBrains Mono": "var(--font-jetbrains)",
+	"Lexend": "var(--font-lexend)",
 };
 
 /** Resolve the `--font-prose` CSS font stack for a chosen family name. */

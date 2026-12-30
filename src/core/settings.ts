@@ -680,10 +680,10 @@ export const EXTRACTION_CHUNK_TOKENS_FLOOR = 500;
 
 const PROSE_FONT_MIN = 12;
 const PROSE_FONT_MAX = 24;
-const PROSE_WIDTH_MIN = 32;
-const PROSE_WIDTH_MAX = 72;
-const PROSE_LINE_HEIGHT_MIN = 1.2;
-const PROSE_LINE_HEIGHT_MAX = 2.2;
+export const PROSE_WIDTH_MIN = 32;
+export const PROSE_WIDTH_MAX = 72;
+export const PROSE_LINE_HEIGHT_MIN = 1.2;
+export const PROSE_LINE_HEIGHT_MAX = 2.2;
 export const PROSE_LETTER_SPACING_MIN = 0;
 export const PROSE_LETTER_SPACING_MAX = 0.15;
 export const PROSE_WORD_SPACING_MIN = 0;

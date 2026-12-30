@@ -12,8 +12,6 @@ import {
 	DownloadIcon,
 	Loader2Icon,
 	MessageSquareIcon,
-	PanelRightCloseIcon,
-	PanelRightOpenIcon,
 	PlusIcon,
 	SparklesIcon,
 	XIcon,
@@ -29,7 +27,12 @@ import { TopologyMap, type StudioViewMode } from "./TopologyMap.tsx";
 import { NodeCommandCenter } from "./NodeCommandCenter.tsx";
 import { WorkspacePane } from "./WorkspacePane.tsx";
 import { ArchitectPane } from "./ArchitectPane.tsx";
-import { NODE_TYPE_LABEL, notifyLearningPathsChanged } from "./path-ui-helpers.ts";
+import {
+	NODE_TYPE_LABEL,
+	downloadJson,
+	notifyLearningPathsChanged,
+	slugifyFilename,
+} from "./path-ui-helpers.ts";
 
 type RightTab = "node" | "workspace" | "architect";
 
@@ -164,12 +167,12 @@ export function PathStudioPage({ id }: { id: string }) {
 							<ArrowLeftIcon className="size-3.5" />
 							Library
 						</Link>
-						<h1 className="truncate font-serif text-lg font-medium text-foreground">
+						<h1 className="truncate font-title text-lg font-bold text-(--lh-ink-code)">
 							{path?.title ?? "Path Studio"}
 						</h1>
 						{path && (
-							<span className="hidden shrink-0 rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-xs font-medium text-foreground sm:inline-block">
-								{statusCounts.consolidated} / {path.nodes.length} consolidated
+							<span className="hidden shrink-0 rounded-full border border-(--lh-border-subtle) bg-card px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground sm:inline-block">
+								{statusCounts.consolidated}/{path.nodes.length} consolidated
 							</span>
 						)}
 					</div>
@@ -187,12 +190,23 @@ export function PathStudioPage({ id }: { id: string }) {
 								]}
 							/>
 						)}
+						{path && (
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								onClick={() => downloadJson(`${slugifyFilename(path.title)}.json`, path)}
+							>
+								<DownloadIcon className="size-3.5" />
+								<span className="hidden lg:inline">Export JSON</span>
+							</Button>
+						)}
 						<a
 							href={`/api/learning-paths/${encodeURIComponent(id)}/export`}
-							className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 font-ui text-xs font-medium text-foreground transition-colors hover:bg-accent"
+							className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--lh-border-subtle) bg-card px-2.5 font-ui text-xs font-medium text-foreground transition-colors hover:bg-accent"
 						>
 							<DownloadIcon className="size-3.5" />
-							<span className="hidden md:inline">Export Study Sheet</span>
+							<span className="hidden lg:inline">Export MD</span>
 						</a>
 						<Button
 							type="button"
@@ -207,23 +221,21 @@ export function PathStudioPage({ id }: { id: string }) {
 							type="button"
 							variant={dockOpen ? "outline" : "default"}
 							size="sm"
-							aria-label={dockOpen ? "Hide dock" : "Show dock"}
+							aria-label={dockOpen ? "Hide Inspector" : "Show Inspector"}
 							onClick={() => setDockOpen((o) => !o)}
 						>
-							{dockOpen ? (
-								<PanelRightCloseIcon className="size-3.5" />
-							) : (
-								<PanelRightOpenIcon className="size-3.5" />
-							)}
+							<span className="hidden sm:inline">
+								{dockOpen ? "Hide Inspector" : "Show Inspector"}
+							</span>
 						</Button>
 					</div>
 				</div>
 			</TopBar>
 
 			{/* Split-Screen Studio Body */}
-			<div className="flex min-h-0 flex-1 overflow-hidden">
+			<div className="flex min-h-0 flex-1 gap-4 overflow-hidden p-4">
 				{/* Left Main Stage: Topology / Lanes */}
-				<main className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-5 sm:px-6">
+				<main className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
 					{error && (
 						<div
 							role="alert"
@@ -371,9 +383,9 @@ export function PathStudioPage({ id }: { id: string }) {
 				{dockOpen && path && (
 					<aside
 						aria-label="Path inspector, workspace, and architect"
-						className="flex h-full w-full max-w-md shrink-0 flex-col border-l border-border bg-card"
+						className="flex h-full w-full max-w-sm shrink-0 flex-col overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card"
 					>
-						<div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+						<div className="flex items-center justify-between gap-2 border-b border-(--lh-border-subtle) px-4 py-3">
 							<SegmentedControl<RightTab>
 								ariaLabel="Studio dock tab"
 								size="sm"

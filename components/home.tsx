@@ -367,7 +367,7 @@ export function Home({
 						)}
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
-					<div data-attachment-composer="" className="rounded-2xl border bg-card lh-surface-pop">
+					<div data-attachment-composer="" className="lh-glass rounded-2xl border">
 						<Composer
 							inputRef={topicInputRef}
 							value={topic}
@@ -394,7 +394,7 @@ export function Home({
 						dictationSlot={<DictationBar dictation={dictation} disabled={busy} />}
 						turns={[] as TurnUsage[]}
 						leadingSlot={kinds.length > 1 ? (
-							<div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-background p-0.5" data-testid="home-mode-switch">
+							<div className="lh-glass flex items-center gap-0.5 rounded-full border p-0.5" data-testid="home-mode-switch">
 								{kinds.map((kind) => (
 									<button
 										key={kind.id}
@@ -403,7 +403,7 @@ export function Home({
 										aria-pressed={mode === kind.id}
 										onClick={() => setMode(kind.id)}
 										className={
-											"flex min-w-0 items-center gap-1 rounded-sm px-2 py-0.5 text-xs uppercase tracking-wider transition-colors " +
+											"flex min-w-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs uppercase tracking-wider transition-colors " +
 											(mode === kind.id
 												? "bg-accent text-foreground"
 												: "text-muted-foreground hover:text-foreground")

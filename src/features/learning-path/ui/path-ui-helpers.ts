@@ -40,17 +40,17 @@ export const SOURCE_KIND_OPTIONS = [
 export function nodeTypeBadgeClass(type: NodeType): string {
 	switch (type) {
 		case "holistic":
-			return "border-border bg-muted text-foreground";
+			return "border-(--lh-border-subtle) bg-(--lh-surface-sunken) text-(--lh-ink-italic)";
 		case "concept":
-			return "border-border bg-card text-foreground";
+			return "border-(--lh-border-subtle) bg-(--lh-surface-sunken) text-foreground";
 		case "contrast":
-			return "border-warning/40 bg-warning/10 text-warning";
+			return "border-warning/45 bg-(--lh-surface-sunken) text-warning";
 		case "skill":
-			return "border-border bg-accent text-accent-foreground";
+			return "border-(--lh-border-subtle) bg-(--lh-surface-sunken) text-(--lh-ink-code)";
 		case "checkpoint":
-			return "border-success/40 bg-success/10 text-success";
+			return "border-success/45 bg-(--lh-surface-sunken) text-success";
 		case "bridge":
-			return "border-destructive/40 bg-destructive/10 text-destructive";
+			return "border-destructive/45 bg-(--lh-surface-sunken) text-destructive";
 	}
 }
 
@@ -96,6 +96,29 @@ export function formatRelativeDate(iso: string): string {
 	const diffDay = Math.round(diffHr / 24);
 	if (diffDay < 30) return `${diffDay}d ago`;
 	return new Date(ms).toLocaleDateString();
+}
+
+export function slugifyFilename(title: string): string {
+	return (
+		title
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-+|-+$/g, "")
+			.slice(0, 64) || "learning-path"
+	);
+}
+
+export function downloadJson(filename: string, data: unknown): void {
+	if (typeof document === "undefined") return;
+	const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+	const url = URL.createObjectURL(blob);
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = filename;
+	document.body.appendChild(a);
+	a.click();
+	a.remove();
+	URL.revokeObjectURL(url);
 }
 
 export function summarizeRungs(rungDistribution: Readonly<Record<string, number>>): {

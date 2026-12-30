@@ -79,8 +79,8 @@
 }
 
 .lp-module-col {
-	flex: 1 1 240px;
-	min-width: 232px;
+	flex: 0 0 260px;
+	min-width: 248px;
 	max-width: 280px;
 	display: flex;
 	flex-direction: column;
@@ -148,8 +148,8 @@
 }
 
 .lp-node-card.is-selected {
-	border-color: var(--lh-line-strong, var(--foreground));
-	box-shadow: 0 0 0 2px color-mix(in oklab, var(--lh-accent, var(--ring)) 45%, transparent);
+	border-color: var(--lh-accent, var(--ring));
+	box-shadow: 0 0 0 1px color-mix(in oklab, var(--lh-accent, var(--ring)) 40%, transparent);
 }
 
 .lp-node-card.has-pivot {

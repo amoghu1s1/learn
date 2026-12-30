@@ -112,12 +112,14 @@ export const DEFAULT_READING_FONT = "Source Sans 3";
  *  the app's own knowns plus ubiquitous families. Exported for tests. */
 export const CURATED_FALLBACK_FONTS: readonly string[] = [
 	"Arial",
+	"Atkinson Hyperlegible Next",
 	"CMU Serif",
 	"Courier New",
 	"Georgia",
 	"Helvetica",
 	"Helvetica Neue",
 	"JetBrains Mono",
+	"Lexend",
 	"Menlo",
 	"Times New Roman",
 	"Trebuchet MS",

@@ -95,10 +95,6 @@
 	--lh-border-subtle: color-mix(in oklab, var(--border) 72%, var(--background));
 	/* Single unified easing curve for micro-interactions and enters. */
 	--lh-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-	--lh-prose-size: 16px;
-	--lh-prose-leading: 1.5;
-	/* Markdown heading weight (appearance settings; 900 = the Black cut). */
-	--lh-heading-weight: 900;
 	/* Chat diagrams (Pele): bind to house tokens so dark, light, and custom
 	   themes cascade into SVGs without re-rendering. */
 	--pele-bg: var(--background);
@@ -701,19 +697,9 @@ body {
 	font-family: var(--font-ui);
 }
 
-/* Teaching prose (the markdown renderer's container gets .lh-prose):
-   Source Sans 3 with the size/leading tokens; emphasis color bound to
-   the settings-ready tokens. */
-.lh-prose {
-	font-family: var(--font-prose);
-	font-size: var(--lh-prose-size);
-	line-height: var(--lh-prose-leading);
-}
-
-/* Transcript width (Appearance → Transcript width). The scroller reserves
-   equal native scrollbar space on both sides; keep equal padding here too,
-   including the reservation for the action rail. At a capped width X the
-   usable text stays X − 2rem, the same measure as a bottom card's content. */
+/* Transcript width (Appearance → Transcript width / Reading width). The
+   scroller reserves equal native scrollbar space on both sides; keep equal
+   padding here too, including the reservation for the action rail. */
 .lh-chat-session-layout {
 	container: lh-chat-session / inline-size;
 	--lh-compact-action-width: calc(var(--spacing) * 7);
@@ -722,7 +708,7 @@ body {
 .lh-transcript-column {
 	--lh-transcript-action-width: calc(var(--spacing) * 9);
 	padding-inline: var(--lh-transcript-action-width);
-	max-width: calc(var(--lh-transcript-max) - 2rem + 2 * var(--lh-transcript-action-width));
+	max-width: calc(var(--lh-transcript-max, var(--lh-prose-width, 46rem)) + 2 * var(--lh-transcript-action-width));
 	/* The rail needs visible overflow, but one unbroken word must not
 	   widen the transcript. Code and tables still own their scrollports. */
 	overflow-wrap: anywhere;

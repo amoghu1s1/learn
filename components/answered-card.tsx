@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ChevronDownIcon, ChevronRightIcon } from "@/components/icons";
 import { ConfidenceReadout } from "@/components/confidence-rail";
 import { AnsweredOptionRow, ANSWERED_OPTION_LIST } from "@/components/question-option-presentation";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -10,6 +11,8 @@ import { DismissedNativeQuestionCard } from "@/components/dismissed-question-car
 import { QUESTION_NEUTRAL_STATUS_COLOR, QUESTION_TRANSCRIPT_CARD, QuestionDisclosure, QuestionTranscriptPrompt } from "@/components/question-transcript-presentation";
 import { PathText } from "@/components/file-path-chip";
 import { ToolContentResponse } from "@/components/ai-elements/message";
+import { blurAfterPointerClick } from "@/components/focus-hygiene";
+import { useCardOpen } from "@/components/card-collapse-state";
 import type { QuestionAnswerData } from "@/src/core";
 import { answeredOptionLetters, answerForPresentation, parseAskInput, parseQuizInput } from "@/src/core";
 import { useAppearance } from "@/components/settings/appearance";
@@ -31,7 +34,12 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 	return null;
 }
 
-type AnsweredCardProps = { answer: QuestionAnswerData; input?: unknown; toolCallId?: string; toolName?: string };
+function answeredCardExcerpt(text: string, max = 90): string {
+	const flat = text.replace(/[$#*>`_`]+/g, " ").replace(/\s+/g, " ").trim();
+	return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
+type AnsweredCardProps = { answer: QuestionAnswerData; input?: unknown; toolCallId?: string; toolName?: string; cardId?: string };
 
 export function AnsweredCard(props: AnsweredCardProps) {
 	return props.answer.dismissed ? <DismissedNativeQuestionCard {...props} /> : <AnsweredQuestion {...props} />;
@@ -47,9 +55,12 @@ export function AnsweredCard(props: AnsweredCardProps) {
  * client — the card keeps the learner's answer visible and tucks the
  * committed answer (including its reasoning) behind Answer, with no verdict.
  */
-function AnsweredQuestion({ answer: savedAnswer, input, toolCallId }: AnsweredCardProps) {
+function AnsweredQuestion({ answer: savedAnswer, input, toolCallId, cardId }: AnsweredCardProps) {
 	const answer = answerForPresentation(savedAnswer, input);
 	const optionLetters = answeredOptionLetters(savedAnswer, input);
+	const effectiveCardId = cardId ?? toolCallId;
+	const { open: cardOpen, store: collapseStore } = useCardOpen(effectiveCardId, true);
+	const collapsible = Boolean(effectiveCardId && collapseStore);
 
 	// ADAPT QUESTION LAYOUT on the record (owner, session-appearance-layout):
 	// an answered question gets two columns exactly when its question card
@@ -131,6 +142,40 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId }: AnsweredCa
 
 	const isQuiz = answer.kind === "quiz";
 	const isExplain = answer.kind === "explain";
+	const verdictBadge = isQuiz
+		? answer.dontKnow
+			? <StatusBadge text="Didn't know" color={QUESTION_NEUTRAL_STATUS_COLOR} />
+			: answer.correct
+				? <StatusBadge text="correct" color="var(--lh-success)" />
+				: <StatusBadge text="incorrect" color="var(--lh-error)" />
+		: null;
+
+	if (collapsible && !cardOpen) {
+		const excerpt = answeredCardExcerpt(answer.questionText);
+		return (
+			<button
+				type="button"
+				data-testid="answered-card-bar"
+				data-answered-card={effectiveCardId}
+				aria-expanded={false}
+				aria-label={`Open ${label}: ${excerpt}`}
+				onClick={(e) => {
+					blurAfterPointerClick(e);
+					collapseStore!.setOpen(effectiveCardId!, true);
+				}}
+				className="flex w-full min-w-0 items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-left font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+			>
+				<ChevronRightIcon className="size-3 shrink-0" />
+				<span className="shrink-0 font-medium uppercase tracking-wide">{label}</span>
+				{verdictBadge}
+				<span className="min-w-0 truncate text-foreground/80">{excerpt}</span>
+				{isQuiz && answer.confidence != null && (
+					<span className="ml-auto shrink-0 font-mono tabular-nums">{answer.confidence}%</span>
+				)}
+			</button>
+		);
+	}
+
 	const selectedIdx = new Set(answer.answers.map((a) => a.index));
 	const correctIdx = new Set(answer.correctIndices ?? []);
 	// The question's own context rides the ORIGINAL CALL, not the answer
@@ -151,6 +196,7 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId }: AnsweredCa
 			ref={cardRef}
 			className={`${QUESTION_TRANSCRIPT_CARD} p-4 [&>*:last-child]:mb-0`}
 			data-testid="answered-card"
+			data-answered-card={effectiveCardId}
 			data-question-layout={columns ? "columns" : "stacked"}
 		>
 			{/* Two columns (Adapt question layout): question left; options,
@@ -159,20 +205,31 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId }: AnsweredCa
 			    card is exactly the stacked one. */}
 			<div className={columns ? "grid" : "contents"} style={columnStyle}>
 			<div ref={questionColRef} className={columns ? "min-w-0 [&>*:last-child]:mb-0" : "contents"}>
-			<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-				{/* The tool's OWN name first (owner 2026-10-09): probe-phase
-			    cards label Probe/Recall — the phase boundary visible in the
-			    transcript. No `tool` on old records: kind labels as before. */}
-				{label}
-				{isQuiz &&
-					(answer.dontKnow ? (
-						<StatusBadge text="Didn't know" color={QUESTION_NEUTRAL_STATUS_COLOR} />
-					) : answer.correct ? (
-						<StatusBadge text="correct" color="var(--lh-success)" />
-					) : (
-						<StatusBadge text="incorrect" color="var(--lh-error)" />
-					))}
-			</div>
+			{collapsible ? (
+				<button
+					type="button"
+					data-testid="answered-card-toggle"
+					aria-expanded={true}
+					aria-label={`Collapse ${label}`}
+					onClick={(e) => {
+						blurAfterPointerClick(e);
+						collapseStore!.setOpen(effectiveCardId!, false);
+					}}
+					className="mb-1 flex w-full items-center gap-2 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground"
+				>
+					<ChevronDownIcon className="size-3 shrink-0" />
+					{label}
+					{verdictBadge}
+				</button>
+			) : (
+				<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					{/* The tool's OWN name first (owner 2026-10-09): probe-phase
+				    cards label Probe/Recall — the phase boundary visible in the
+				    transcript. No `tool` on old records: kind labels as before. */}
+					{label}
+					{verdictBadge}
+				</div>
+			)}
 			<QuestionTranscriptPrompt question={answer.questionText} details={parsedDetails} questionRef={questionTextRef} detailsRef={detailsRef} />
 			</div>
 			<div className={columns ? "flex min-w-0 flex-col justify-center" : "contents"}>

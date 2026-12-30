@@ -64,6 +64,8 @@ export const sourceSpineEntrySchema = Type.Object({
 	author: Type.Optional(Type.String({ maxLength: 200 })),
 	edition: Type.Optional(Type.String({ maxLength: 120 })),
 	refId: Type.Optional(Type.String({ maxLength: 128 })),
+	url: Type.Optional(Type.String({ maxLength: 2000 })),
+	notes: Type.Optional(Type.String({ maxLength: 2000 })),
 });
 export type SourceSpineEntry = Static<typeof sourceSpineEntrySchema>;
 
