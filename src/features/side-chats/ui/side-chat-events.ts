@@ -1,11 +1,10 @@
 /**
- * Browser-safe events for opening/anchoring the unified Side Chat panel.
+ * Browser-safe events for opening/anchoring the inline per-element Side Chat.
  *
  * Used by:
  * - `"Ask in Side Chat"` selection action (`client.ts`)
  * - Sentence Reader's `a` shortcut (Wave 8C)
- * - `useChatController` (opens the `"side-chat"` right-panel tab)
- * - `SideChatPanel` (creates/focuses the anchored thread)
+ * - `SideChatProvider` (opens the inline side-chat card on that block)
  */
 
 export const OPEN_SIDE_CHAT_EVENT = "lh:open-side-chat";

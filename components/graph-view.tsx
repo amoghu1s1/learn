@@ -370,7 +370,7 @@ function GraphCostPanel({ costs }: { costs: GraphCostSummary }) {
 	// the pill and this panel must agree).
 	const { unpricedRuns } = displayCostTotals(costs);
 	return (
-		<div className="w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border bg-card/95 p-3 text-xs lh-surface-pop backdrop-blur">
+		<div className="lh-glass lh-pop-enter w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border p-3 text-xs">
 			<div className="mb-2 flex items-baseline justify-between">
 				<span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					Graph pipeline costs
@@ -452,7 +452,7 @@ function GraphSettingsControl({
 				type="button"
 				aria-expanded={open}
 				onClick={() => setOpen((o) => !o)}
-				className={`flex size-9 items-center justify-center rounded-xl border bg-card/85 lh-surface-pop backdrop-blur transition-colors hover:bg-accent ${
+				className={`lh-glass flex size-9 items-center justify-center rounded-xl border transition-colors hover:bg-accent ${
 					open ? "text-foreground" : "text-muted-foreground hover:text-foreground"
 				}`}
 			>
@@ -471,7 +471,7 @@ function GraphSettingsControl({
 				// (pr-2.5) -> scrollbar -> 10px (p-2.5) -> panel edge. The
 				// scrollbar itself does NOT move: it stays pinned at the same
 				// distance from the panel's right border.
-				<div ref={panelRef} style={{ zIndex: INTERACTION_LAYER_Z_BASE + popupLayer.order }} className="absolute right-0 top-full mt-2 flex max-h-[60vh] w-72 flex-col rounded-xl border bg-card/85 p-2.5 lh-surface-pop backdrop-blur">
+				<div ref={panelRef} style={{ zIndex: INTERACTION_LAYER_Z_BASE + popupLayer.order }} className="lh-glass lh-pop-enter absolute right-0 top-full mt-2 flex max-h-[60vh] w-72 flex-col rounded-xl border p-2.5">
 					<div className="flex flex-col gap-2 overflow-y-auto pr-2.5">
 							{/* Size/zoom/region sliders: LADDER-mapped 0-100, step 10 (11
 							    stops, every DEFAULT dead-center at 50, every value a nice
@@ -820,7 +820,7 @@ export function GraphChromeRow({
 	return (
 		<>
 			{!isEmpty && (
-				<div className="graph-chrome-fade-in w-56 min-w-0 shrink rounded-xl border bg-card/85 px-1 py-[3px] lh-surface-pop backdrop-blur">
+				<div className="lh-glass graph-chrome-fade-in w-56 min-w-0 shrink rounded-xl border px-1 py-[3px]">
 					<Hint
 						// ⌘F focuses node search (surface-scoped registry action).
 						label="Search nodes"
@@ -836,7 +836,7 @@ export function GraphChromeRow({
 							placeholder="Search nodes…"
 							aria-label="Search nodes"
 							spellCheck={false}
-							className="h-7 w-full rounded-lg border bg-background pl-8 text-xs outline-none placeholder:text-muted-foreground focus:border-ring"
+							className="h-7 w-full rounded-lg border bg-background/90 pl-8 text-xs outline-none placeholder:text-muted-foreground focus:border-ring"
 						/>
 					</div>
 					</Hint>
@@ -847,7 +847,7 @@ export function GraphChromeRow({
 			)}
 			{/* The chain table (chains overlay, owner plan 2026-09-29). Own
 			    container (36px band), between the search and Import. */}
-			<div className="graph-chrome-fade-in shrink-0 rounded-xl border bg-card/85 px-1 py-[3px] lh-surface-pop backdrop-blur">
+			<div className="lh-glass graph-chrome-fade-in shrink-0 rounded-xl border px-1 py-[3px]">
 					<Hint label="Every reasoning chain" side="bottom">
 						<button
 							type="button"
@@ -1557,7 +1557,7 @@ export function GraphView({
 					onClose={() => { setCtxNode(null); return "closed"; }}
 					testid="node-context-menu"
 					preferredSide="down"
-					menuClass="flex w-fit flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs lh-surface-pop"
+					menuClass="lh-surface-pop lh-pop-enter flex w-fit flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs"
 				>
 					<button
 						type="button"
@@ -1657,7 +1657,7 @@ export function GraphView({
 			{pipelineRuns.map((run) => (
 				<div
 					key={run.id}
-					className="flex items-center gap-2 rounded-full border bg-card/85 px-3 py-1.5 text-xs text-muted-foreground lh-surface-pop backdrop-blur"
+					className="lh-glass flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs text-muted-foreground"
 				>
 					<Loader2Icon className="size-3.5 shrink-0 animate-spin" />
 					<span className="capitalize">{run.phase}</span>

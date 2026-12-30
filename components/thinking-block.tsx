@@ -101,7 +101,7 @@ export function ThinkingBlock({
 		<LearnerRail
 			data-testid={testId}
 			data-commit={dataCommit === undefined ? undefined : dataCommit ? "true" : "false"}
-			className={cn("lh-card-enter", inCard ? "my-2" : "bg-card", className)}
+			className={cn("lh-card-enter rounded-r-md py-1.5", inCard ? "my-2" : "bg-card", className)}
 		>
 			<button
 				type="button"

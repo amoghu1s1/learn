@@ -35,7 +35,6 @@ import { revealCitationSource } from "@/components/citation-source";
 import { nativeSelectionAction, selectionActionsFor } from "@/components/selection-action-registry";
 import { selectionToMarkdown } from "@/components/selection-markdown";
 import { appendToSessionNotes } from "@/src/features/session-notes/ui";
-import { OPEN_SIDE_CHAT_EVENT, type OpenSideChatDetail } from "@/src/features/side-chats/ui/side-chat-events";
 import { ALL_FEATURE_SHORTCUTS, ALL_SELECTION_ACTIONS } from "@/src/features/client-registry";
 import type { RightPanelTabId } from "@/components/registries/right-panel-tabs";
 import type { AbortMode } from "@/components/abort-turn-dialog";
@@ -761,17 +760,6 @@ export function useChatController({
 		return () => window.removeEventListener("keydown", onKey);
 	}, [controller, openRightTab]);
 
-	// Open the Side Chat tab whenever an external trigger (e.g. Sentence Reader or selection action) fires.
-	useEffect(() => {
-		const onOpenSideChat = (event: Event) => {
-			const detail = (event as CustomEvent<OpenSideChatDetail>).detail;
-			if (detail?.chatId && detail.chatId !== chatId) return;
-			openRightTab("side-chat", { focus: true });
-		};
-		window.addEventListener(OPEN_SIDE_CHAT_EVENT, onOpenSideChat);
-		return () => window.removeEventListener(OPEN_SIDE_CHAT_EVENT, onOpenSideChat);
-	}, [chatId, openRightTab]);
-
 	const [transcriptElement, setTranscriptElement] = useState<HTMLElement | null>(null);
 	const [citationEdit, setCitationEdit] = useState<CitationEditTarget | null>(null);
 	const lastCiteInputRef = useRef<HTMLElement | null>(null);
@@ -805,7 +793,6 @@ export function useChatController({
 					if (!text) return false;
 					void action.run({ chatId, text, markdown: md, messageId: capture.messageId });
 					if (action.id === "add-to-notes") openRightTab("notes", { focus: false });
-					if (action.id === "ask-side-chat") openRightTab("side-chat", { focus: true });
 					return true;
 				},
 			}),

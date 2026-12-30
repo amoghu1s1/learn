@@ -39,6 +39,8 @@
 	color-scheme: dark;
 	--font-jetbrains: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 	--font-sans3: "Source Sans 3", system-ui, -apple-system, sans-serif;
+	--font-atkinson: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+	--font-lexend: "Lexend", system-ui, sans-serif;
 	--radius: 8px;
 	--background: #141414;
 	--foreground: #e6e6e6;

@@ -197,7 +197,11 @@ export function formatSourceSpine(spine: readonly SourceSpineEntry[]): string {
 	return spine
 		.map((entry) => {
 			const meta = [entry.author, entry.edition, entry.kind].filter(Boolean).join(", ");
-			return meta ? `${entry.title} (${meta})` : entry.title;
+			const loc = [entry.refId ? `file: ${entry.refId}` : null, entry.url ? `url: ${entry.url}` : null]
+				.filter(Boolean)
+				.join(", ");
+			const base = meta ? `${entry.title} (${meta})` : entry.title;
+			return loc ? `${base} — ${loc}` : base;
 		})
 		.join("; ");
 }

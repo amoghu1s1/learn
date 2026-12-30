@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ComponentProps } from "react";
+import { useEffect, useMemo, useRef, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "@/components/navigation";
 import { SurfaceRegion } from "./page-surfaces";
@@ -11,6 +11,7 @@ import { visibleQueuedSteers } from "@/components/session-core";
 import { SetupDialog } from "@/components/setup-dialog";
 import { ZeroKeysPill } from "@/components/setup-cta";
 import { LogMistakeDialog } from "@/src/features/mistakes/ui/LogMistakeDialog";
+import { SideChatProvider, SideChatStore } from "@/src/features/side-chats/ui/SideChatStore";
 import { Conversation } from "@/components/ai-elements/conversation";
 import { DictationBar } from "@/components/dictation";
 import { JobsContext, SavedDispatchReturnsContext } from "@/components/jobs-context";
@@ -98,9 +99,16 @@ export function Chat({
 		initiallyInFlight, initiallyCompacting, initialConfigured, initialPracticeMeta, kind, pathname,
 	});
 	const notesActive = c.rightPanelState.activeTab === "notes";
+	const sideStoreRef = useRef<SideChatStore | null>(null);
+	if (sideStoreRef.current === null || sideStoreRef.current.chatId !== chatId) {
+		sideStoreRef.current = new SideChatStore(chatId);
+	}
+	const sideStore = sideStoreRef.current;
+	useEffect(() => () => sideStore.dispose(), [sideStore]);
 
 	return (
 		<ChatSessionProvider store={c.store} actions={c.chatActions}>
+			<SideChatProvider store={sideStore}>
 			<SessionMermaidContext.Provider value={c.mermaidContextValue}>
 				<JobsContext.Provider value={c.jobs}>
 					<SavedDispatchReturnsContext.Provider value={c.dispatchReturns}>
@@ -282,6 +290,7 @@ export function Chat({
 					</SavedDispatchReturnsContext.Provider>
 				</JobsContext.Provider>
 			</SessionMermaidContext.Provider>
+			</SideChatProvider>
 			<SetupDialog open={c.setupOpen} onClose={() => c.setSetupOpen(false)} onDone={() => c.setSetupOpen(false)} />
 			<LogMistakeDialog />
 		</ChatSessionProvider>

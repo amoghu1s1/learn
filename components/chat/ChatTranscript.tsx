@@ -49,6 +49,7 @@ import type { CodingTestResult } from "@/src/features/coding-questions/test-resu
 import type { SurfaceTarget } from "@/components/surface-targets";
 import type { SelectionAction } from "@/components/selection-action-registry";
 import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/reader-events";
+import { SideAskBlock, SidePassage } from "@/src/features/side-chats/ui/InlineSideChat";
 import { useChatMessages, useChatStatus, useOptionalChatActions } from "./ChatSessionContext";
 import { COLUMN, useIsoLayoutEffect } from "./chat-helpers";
 
@@ -304,27 +305,38 @@ export const ChatTranscript = memo(function ChatTranscript({
 						data-transcript-entry-text={blank ? undefined : ""}
 					>
 						{!blank && !streaming && (
-							<div className="mb-1 flex justify-end opacity-60 transition-opacity hover:opacity-100 sm:opacity-0 sm:group-hover/passage:opacity-100 sm:focus-within:opacity-100">
-								<button
-									type="button"
-									data-testid="sentence-reader-open"
-									onClick={() =>
-										requestOpenSentenceReader({
-											sourceKind: "chat",
-											sourceId: part.id ?? sourceId ?? chatId,
-											markdown: part.text ?? "",
-											chatId,
-											...(sourceId ? { messageId: sourceId } : {}),
-										})
-									}
-									className="inline-flex select-none items-center gap-1 rounded px-1.5 py-0.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-								>
-									<BookOpenTextIcon className="size-3" />
-									Read by sentence
-								</button>
-							</div>
+							<button
+								type="button"
+								data-testid="sentence-reader-open"
+								onClick={() =>
+									requestOpenSentenceReader({
+										sourceKind: "chat",
+										sourceId: part.id ?? sourceId ?? chatId,
+										markdown: part.text ?? "",
+										chatId,
+										...(sourceId ? { messageId: sourceId } : {}),
+									})
+								}
+								className="mb-1 inline-flex select-none items-center gap-1 rounded px-1.5 py-0.5 font-ui text-xs text-muted-foreground opacity-60 transition-opacity hover:bg-accent hover:text-foreground hover:opacity-100"
+							>
+								<BookOpenTextIcon className="size-3" />
+								Read by sentence
+							</button>
 						)}
-						{!blank && <MessageResponse streaming={streaming}>{part.text}</MessageResponse>}
+						{!blank &&
+							(sourceId ? (
+								<SidePassage
+									messageId={sourceId}
+									partId={part.id ?? `${sourceId}-t0`}
+									enabled={!streaming && !sourceId.startsWith("c_")}
+								>
+									<MessageResponse streaming={streaming} BlockComponent={SideAskBlock}>
+										{part.text}
+									</MessageResponse>
+								</SidePassage>
+							) : (
+								<MessageResponse streaming={streaming}>{part.text}</MessageResponse>
+							))}
 					</div>,
 					blank ? "anchor" : "prose",
 				);
@@ -562,9 +574,9 @@ export const ChatTranscript = memo(function ChatTranscript({
 				data-learner-passage=""
 				data-transcript-row=""
 				data-older-transcript-row={older}
-				className={cn(transcriptLearnerSurfaceClass, "w-full py-1 pl-[14px] pr-4 font-ui text-xs")}
+				className="group my-2 w-full rounded-lg border border-border/60 bg-card/75 px-3.5 py-2.5 font-ui text-xs"
 			>
-				<div className="font-medium uppercase tracking-wide text-muted-foreground">You</div>
+				<div className="mb-1 flex items-center justify-between font-medium text-muted-foreground">You</div>
 				<div className="lh-prose whitespace-pre-wrap text-foreground" data-transcript-entry-text="">
 					<PathText text={learnerText} />
 				</div>
