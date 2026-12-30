@@ -1,90 +1,73 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lh_banner_dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/lh_banner_light.png">
-    <img src="docs/assets/lh_banner_light.png" alt="LearnHarness" width="640">
-  </picture>
-</p>
+# Learn
 
-<p align="center"><strong>An agent harness for learning.</strong></p>
+**A fast, lean, single-user agent harness for learning.**
 
-<p align="center">
-  <a href="https://learnharness.ai">Download</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="docs/README.md">Documentation</a> ·
-  <a href="https://github.com/amosblomqvist/learnharness/issues">Issues</a> ·
-  <a href="https://discord.gg/5tCHHQEB2e">Discord</a>
-</p>
+Learn uses AI agents to probe your starting understanding, plan a lesson dependency map, teach one reasoning step at a time, and run adaptive practice—backed by a persistent knowledge graph and local SQLite storage.
 
-LearnHarness uses AI agents to plan and teach lessons from your current understanding to your goal. It builds a detailed picture of what you understand and how you reason. That picture is updated as you learn.
-
-Instead of just giving you an explanation, it uses your answers and thinking to decide what you need next. Teaching builds understanding one reasoning step at a time. Practice makes it usable. A persistent knowledge graph carries it across sessions.
-
-![LearnHarness teaching session](docs/assets/teaching-session.png)
+![Learn teaching session](docs/assets/teaching-session.png)
 
 ## How it works
 
-1. **Measure.** Before teaching, the agent finds where your understanding ends on each part the lesson depends on. Your answers, confidence, and thinking show it where to start.
-2. **Plan.** It works out a dependency map from that starting point to your goal. You can see the plan, and the lesson adapts when your understanding turns out different.
-3. **Teach.** Each step builds on something you already understand. You predict, get an explanation, and check your understanding. Confusions are repaired before anything is built on them. The aim is for the goal to feel obviously true, not merely familiar.
-4. **Practice.** Separate sessions pose varied problems that require the right knowledge to come to mind without being named first. Problems and hints adapt to your reasoning.
+1. **Measure.** Before teaching, the prober finds where your understanding ends on each prerequisite. Your answers, confidence, and thinking show it where to start.
+2. **Plan.** The teacher builds a dependency DAG from that starting point to your goal, adapting as your understanding changes.
+3. **Teach.** Each step builds on what you already understand through predictions, explanations, multiple-choice quizzes, free-recall explanations, and interactive coding exercises.
+4. **Practice.** Separate practice sessions pose varied problems where the right knowledge must come to mind without being named first.
 
-**Think out loud.** The thinking fields let you explain your reasoning, uncertainties, and reactions in your own words. This is how the agent gets a detailed picture rather than just a record of right and wrong answers. You can type or use dictation.
+**Think out loud.** Thinking fields let you explain your reasoning, uncertainties, and reactions in your own words (typed or dictated).
 
-**Bring your files.** In the desktop app, attach PDFs, photos, or any other file with the paperclip, or drag them in. The file stays where it is: the message carries its path, and the agent reads it from there.
-
-The agent can also research questions in the background, create visual explanations, show your own images in the lesson and mark them up with arrows and labels (including figures it crops straight out of your PDFs, such as lecture slides), and build interactive demonstrations.
+**Bring your files.** Drag and drop files into the composer, use the paperclip picker (uploads locally to `data/attachments/`), or paste any local file path directly. The agent can read files, inspect PDFs, display and annotate your images or cropped PDF figures, research questions in the background, and build headlessly verified interactive HTML demos.
 
 ## Knowledge that carries forward
 
-What you are taught accumulates as propositions and reasoning chains: individual claims and the premises that lead to them. The graph shows this structure, with links back to the source sessions. You can also import notes.
+What you learn accumulates as objective propositions and reasoning chains in a persistent knowledge graph, with links back to source sessions and imported notes.
 
-Future teaching sessions can read the graph instead of starting from scratch. Practice sessions can draw their material from it. It stores the ideas and their connections, not ratings of your ability.
+![Learn knowledge graph](docs/assets/knowledge-graph.png)
 
-![LearnHarness knowledge graph](docs/assets/knowledge-graph.png)
+## Stack
 
-## Download and get started
+- **Frontend:** Vite + React 19 SPA (`wouter` router, Tailwind CSS v4, CodeMirror 6, KaTeX, Shiki, Mermaid via `pele` + `temml`, D3 graph canvas)
+- **Backend:** Node 26 + Hono (`@hono/node-server`) HTTP/SSE server
+- **Storage:** Persistent SQLite via built-in `node:sqlite` (WAL mode + FTS5 full-text search across chats, messages, session notes, and graph nodes, with `PRAGMA user_version` migrations) + separate `auth.json` (`0600`) for API keys
+- **Agent SDK:** Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`) supporting BYOK API keys, [Antigravity ACP](docs/antigravity-acp.md), and [Custom OpenAI-compatible endpoints](docs/custom-providers.md)
+- **Vertical-slice features:** `src/features/coding-questions/` (inline coding exercises + local test runner) and `src/features/session-notes/` (side-by-side Markdown notes per session)
 
-**[Download from learnharness.ai](https://learnharness.ai)** · [GitHub Releases](https://github.com/amosblomqvist/learnharness/releases)
+## Quick start
 
-- **macOS (Apple Silicon):** signed and notarized DMG. Drag the app to Applications.
-- **Windows (x64):** run the installer. It is currently unsigned; Windows may show an “unknown publisher” or SmartScreen warning.
-- **Linux (x64):** make the AppImage executable and open it, or install the Debian/Ubuntu `.deb`.
-
-Choose your models, then start a session with what you want to understand. You can use provider API keys, supported subscription connections in the desktop app, an installed [Claude Code CLI](docs/claude-code.md), or a [custom OpenAI-compatible endpoint](docs/custom-providers.md), including a local model server. Dictation supports cloud services, a custom transcription server, and on-device Parakeet with an explicitly downloaded speech model.
-
-For optional web search, add a key under Settings → Providers → Search for Tavily, Brave, Exa, Firecrawl, hosted Ollama, or DeepSeek Search. DeepSeek Search sends queries to DeepSeek and uses your account balance. Adding a DeepSeek model key alone does not activate search.
-
-See [Getting started](docs/getting-started.md) for model setup, dictation, files, and notes imports, and [context, caching, and costs](docs/compaction-accounting.md) for advanced cache preferences.
-
-All three platforms support in-app updates.
-
-## Your keys, your data
-
-- **Your keys and models.** No LearnHarness subscription or markup. Billing depends on your provider, CLI configuration, subscription, or local setup. The live cost meter estimates known API costs, not subscription, CLI, or custom-endpoint charges.
-- **Local storage.** Your chats, graph, settings, and API keys live on your machine. Learning records are plain files you can inspect.
-- **External services.** Models run through your configured providers. Model requests send the context needed for the task; web research and dictation also contact external services. Local storage does not mean offline processing.
-- **Inspectable behavior.** System prompts are visible and editable. The app is open source under the AGPL-3.0 license.
-
-## Development and support
+Requires **Node 26+** (and system Chromium/Chrome for headless demo verification).
 
 ```bash
-npm ci
-npm run plugins:setup
-npm run dev        # http://localhost:3000
-npm test           # fixtures and fake providers
+npm install
+npm run dev        # Vite (:3000) + Hono API (:3001)
 ```
 
-See the [documentation index](docs/README.md) for all guides, [development](docs/development.md) for setup and checks, [architecture](docs/architecture.md) for the runtime, [keyboard shortcuts](docs/keyboard.md), [themes](docs/themes.md) for the theme file format, and [desktop builds and releases](docs/desktop-release.md).
+For production (single-process Hono server serving `dist/client/` + `/api/*` on `http://localhost:3000`):
 
-For trusted local plugins, start with the [authoring guide and capability map](docs/plugin-authoring.md), or open **Settings → Community plugins → Download authoring skill** for the guide, examples and SDK in one ZIP. To publish a release ZIP for automatic Community catalog discovery, see [Get your plugin discovered](docs/plugin-authoring.md#get-your-plugin-discovered). Use [`examples/plugins/`](examples/plugins/) for small runnable templates, [`plugins/`](plugins/) for feature source projects, and the [host architecture](docs/plugin-architecture.md) for internals.
+```bash
+npm run build
+npm start
+```
 
-Questions, bug reports, and feature requests: [GitHub Issues](https://github.com/amosblomqvist/learnharness/issues).
+Open **Settings → Providers** to configure your API keys, Antigravity ACP, or a custom OpenAI-compatible endpoint, then assign your **Strong**, **Cheap**, and **Vision** model slots.
 
-Security vulnerabilities: report privately as described in [SECURITY.md](SECURITY.md), not in public issues.
+## Verification
+
+```bash
+npm run typecheck  # tsc --noEmit
+npm run lint       # ESLint import boundaries
+npm test           # node:test suite via tsx
+npm run build      # Vite production bundle
+```
+
+## Documentation
+
+- [Documentation index](docs/README.md)
+- [Getting started](docs/getting-started.md)
+- [Development](docs/development.md)
+- [Architecture](docs/architecture.md)
+- [Adding a feature](docs/adding-a-feature.md)
+- [Keyboard shortcuts](docs/keyboard.md)
+- [Themes](docs/themes.md)
 
 ## License
 
-[AGPL-3.0](LICENSE)
-
-The app is free and open forever. If we ever charge for anything, it will be for convenience — managed keys, hosting — never for features you can run locally.
+[AGPL-3.0](LICENSE) — personal fork of [LearnHarness](https://github.com/amosblomqvist/learnharness).
