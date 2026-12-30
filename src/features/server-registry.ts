@@ -4,6 +4,7 @@ import { sessionNotesServer } from "./session-notes/index.ts";
 import { mistakesServer } from "./mistakes/index.ts";
 import { readingsServer } from "./readings/index.ts";
 import { learningPathServer } from "./learning-path/index.ts";
+import { sentenceReaderServer } from "./sentence-reader/index.ts";
 import { sideChatsServer } from "./side-chats/index.ts";
 
 /**
@@ -17,4 +18,5 @@ export const SERVER_FEATURES: readonly ServerFeature[] = [
 	readingsServer,
 	learningPathServer,
 	sideChatsServer,
+	sentenceReaderServer,
 ];

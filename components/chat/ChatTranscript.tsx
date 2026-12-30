@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
-import { ArrowRightIcon } from "@/components/icons";
+import { ArrowRightIcon, BookOpenTextIcon } from "@/components/icons";
 import { useStickToBottomContext, type StickToBottomContext } from "use-stick-to-bottom";
 import { ConversationContent, ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
@@ -48,6 +48,7 @@ import type { CodingQuestionToolInput } from "@/src/features/coding-questions/co
 import type { CodingTestResult } from "@/src/features/coding-questions/test-result";
 import type { SurfaceTarget } from "@/components/surface-targets";
 import type { SelectionAction } from "@/components/selection-action-registry";
+import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/reader-events";
 import { useChatMessages, useChatStatus, useOptionalChatActions } from "./ChatSessionContext";
 import { COLUMN, useIsoLayoutEffect } from "./chat-helpers";
 
@@ -146,6 +147,40 @@ export const ChatTranscript = memo(function ChatTranscript({
 	const chatActions = useOptionalChatActions();
 	const localStream = chatStatus === "streaming";
 	const transcriptColumnRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+			if (e.key.toLowerCase() !== "r") return;
+			const target = e.target as HTMLElement | null;
+			if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return;
+			for (let mi = messages.length - 1; mi >= 0; mi--) {
+				const m = messages[mi]!;
+				if (m.role !== "assistant") continue;
+				for (let pi = m.parts.length - 1; pi >= 0; pi--) {
+					const part = m.parts[pi]!;
+					if (part.type !== "text" || !(part.text ?? "").trim()) continue;
+					const stillWriting =
+						chatStatus === "streaming" &&
+						mi === messages.length - 1 &&
+						pi === m.parts.length - 1;
+					if (stillWriting) return;
+					e.preventDefault();
+					const sourceId = textPartMessageId(part.id);
+					requestOpenSentenceReader({
+						sourceKind: "chat",
+						sourceId: part.id ?? sourceId ?? `${chatId}:${mi}:${pi}`,
+						markdown: part.text ?? "",
+						chatId,
+						...(sourceId ? { messageId: sourceId } : {}),
+					});
+					return;
+				}
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [messages, chatStatus, chatId]);
 
 	const settledSvgUpgrades = useMemo(() => detectSettledSvgUpgrades(messages as LhViewMessage[]), [messages]);
 	const handleSvgEscalate = useCallback((_kind: SvgEscalationKind, prompt: string) => {
@@ -264,10 +299,31 @@ export const ChatTranscript = memo(function ChatTranscript({
 					<div
 						id={jumpId ? messageAnchorId(jumpId) : undefined}
 						data-source-message-id={sourceId ?? undefined}
-						className="lh-source-passage"
+						className="lh-source-passage group/passage"
 						data-transcript-anchor={blank ? "" : undefined}
 						data-transcript-entry-text={blank ? undefined : ""}
 					>
+						{!blank && !streaming && (
+							<div className="mb-1 flex justify-end opacity-60 transition-opacity hover:opacity-100 sm:opacity-0 sm:group-hover/passage:opacity-100 sm:focus-within:opacity-100">
+								<button
+									type="button"
+									data-testid="sentence-reader-open"
+									onClick={() =>
+										requestOpenSentenceReader({
+											sourceKind: "chat",
+											sourceId: part.id ?? sourceId ?? chatId,
+											markdown: part.text ?? "",
+											chatId,
+											...(sourceId ? { messageId: sourceId } : {}),
+										})
+									}
+									className="inline-flex select-none items-center gap-1 rounded px-1.5 py-0.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+								>
+									<BookOpenTextIcon className="size-3" />
+									Read by sentence
+								</button>
+							</div>
+						)}
 						{!blank && <MessageResponse streaming={streaming}>{part.text}</MessageResponse>}
 					</div>,
 					blank ? "anchor" : "prose",

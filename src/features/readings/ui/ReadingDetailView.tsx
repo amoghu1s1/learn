@@ -9,6 +9,7 @@ import { ChipButton } from "@/components/ui/chip-button";
 import {
 	ArrowLeftIcon,
 	BookOpenIcon,
+	BookOpenTextIcon,
 	ExternalLinkIcon,
 	Loader2Icon,
 	MessageSquareIcon,
@@ -29,6 +30,7 @@ import {
 	readingStatusBadgeClass,
 	readingStatusLabel,
 } from "./reading-events.ts";
+import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/reader-events";
 
 export interface ReadingDetailViewProps {
 	readonly readingId: string;
@@ -92,6 +94,31 @@ export function ReadingDetailView({
 		}, 1500);
 		return () => window.clearInterval(timer);
 	}, [reading?.status, fetchReading]);
+
+	const openSentenceReader = useCallback(() => {
+		if (!reading?.contentMd?.trim()) return;
+		requestOpenSentenceReader({
+			sourceKind: "reading",
+			sourceId: reading.id,
+			title: reading.title,
+			markdown: reading.contentMd,
+			...(reading.chatId ? { chatId: reading.chatId } : {}),
+		});
+	}, [reading]);
+
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+			if (e.key.toLowerCase() !== "r") return;
+			const target = e.target as HTMLElement | null;
+			if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return;
+			if (!reading?.contentMd?.trim()) return;
+			e.preventDefault();
+			openSentenceReader();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [reading?.contentMd, openSentenceReader]);
 
 	const handleDelete = async () => {
 		if (!reading) return;
@@ -248,6 +275,18 @@ export function ReadingDetailView({
 				</div>
 
 				<div className="flex items-center gap-1.5">
+					{reading.contentMd?.trim() && (
+						<ChipButton
+							variant="outline"
+							size="sm"
+							data-testid="reading-sentence-reader-open"
+							title="Read by sentence (Mod+R)"
+							onClick={openSentenceReader}
+						>
+							<BookOpenTextIcon className="size-3" />
+							Read
+						</ChipButton>
+					)}
 					<ChipButton
 						variant="outline"
 						size="sm"

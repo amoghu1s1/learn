@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
 	AlertTriangleIcon,
 	BookOpenIcon,
+	BookOpenTextIcon,
 	CheckIcon,
 	DumbbellIcon,
 	FilePlus2Icon,
@@ -35,6 +36,7 @@ import {
 	nodeTypeBadgeClass,
 	summarizeRungs,
 } from "./path-ui-helpers.ts";
+import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/reader-events";
 
 export interface NodeCommandCenterProps {
 	readonly pathId: string;
@@ -702,9 +704,29 @@ export function NodeCommandCenter({
 									<span className="truncate font-ui text-xs font-medium text-foreground">
 										{a.title}
 									</span>
-									<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs text-muted-foreground">
-										{a.kind}
-									</span>
+									<div className="flex shrink-0 items-center gap-1.5">
+										{a.contentMd && (
+											<button
+												type="button"
+												data-testid="artifact-sentence-reader-open"
+												onClick={() =>
+													requestOpenSentenceReader({
+														sourceKind: "path_artifact",
+														sourceId: a.id,
+														title: a.title,
+														markdown: a.contentMd,
+													})
+												}
+												className="inline-flex items-center gap-1 rounded border border-border bg-card px-1.5 py-0.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+											>
+												<BookOpenTextIcon className="size-3" />
+												Read
+											</button>
+										)}
+										<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs text-muted-foreground">
+											{a.kind}
+										</span>
+									</div>
 								</div>
 								{a.contentMd && (
 									<p className="line-clamp-3 whitespace-pre-wrap font-ui text-xs text-muted-foreground">

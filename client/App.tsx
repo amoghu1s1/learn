@@ -10,6 +10,7 @@ import { NewSession } from "@/components/new-session";
 import { ChatFromSeed } from "@/components/chat";
 import { Link } from "@/components/navigation";
 import { CommandPalette } from "@/components/command-palette";
+import { SentenceReaderOverlay } from "@/src/features/sentence-reader/ui/SentenceReaderOverlay";
 import { FEATURE_ROUTES } from "@/src/features/client-registry";
 import type { AppearanceSettings, ChatKind, PracticeSessionMeta, Theme } from "@/src/core";
 
@@ -247,6 +248,7 @@ export function App() {
 								<Route>{() => <NotFound />}</Route>
 							</Switch>
 							<CommandPalette />
+							<SentenceReaderOverlay />
 						</AppShell>
 					</ActivityProvider>
 				</SidebarProvider>

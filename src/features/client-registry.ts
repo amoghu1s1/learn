@@ -13,7 +13,9 @@ import { codingQuestionsClient } from "./coding-questions/ui/index.ts";
 import { learningPathClient } from "./learning-path/ui/client.ts";
 import { mistakesClient } from "./mistakes/ui/client.ts";
 import { readingsClient } from "./readings/ui/client.ts";
+import { sentenceReaderClient } from "./sentence-reader/ui/client.ts";
 import { sessionNotesClient } from "./session-notes/ui/index.ts";
+import { sideChatsClient } from "./side-chats/ui/client.ts";
 
 /**
  * Static client-side feature registry.
@@ -24,7 +26,9 @@ export const CLIENT_FEATURES: readonly ClientFeature[] = [
 	learningPathClient,
 	mistakesClient,
 	readingsClient,
+	sentenceReaderClient,
 	sessionNotesClient,
+	sideChatsClient,
 ];
 
 export const FEATURE_RIGHT_PANEL_TABS: readonly RightPanelTabDefinition[] =

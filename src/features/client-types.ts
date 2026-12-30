@@ -28,7 +28,7 @@ export interface RightPanelTabDefinition {
 export interface SelectionActionDefinition {
 	readonly id: string;
 	readonly label: string;
-	readonly run: (ctx: { chatId: string; text: string; markdown?: string }) => void | Promise<void>;
+	readonly run: (ctx: { chatId: string; text: string; markdown?: string; messageId?: string }) => void | Promise<void>;
 }
 
 export interface FeatureShortcutDefinition {
