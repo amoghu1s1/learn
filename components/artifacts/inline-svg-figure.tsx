@@ -5,7 +5,7 @@
  * a hand-drawn ```svg figure in themed ink, at natural width, inert inside
  * SvgImage, with hover corner actions (copy source, full-screen, invert,
  * PNG download, and — when explicitly allowed in chat context — escalate
- * to the teacher).
+ * to the teacher via `visual` or `demo`).
  *
  * Display-only: `prepareSvgFigure` and the invert backing never mutate the
  * stored source; the fallback shows the source untouched when the figure
@@ -15,14 +15,27 @@
  * - `incomplete` (streaming fence): spinner, no source leak mid-stream.
  * - `renderFallback`: the caller's source view (md-blocks injects CodeFence;
  *   others default to a plain <pre>).
- * - `allowEscalation`: Fix/Demo buttons render only when the caller allows
- *   them AND ChatActionsContext is present.
+ * - `allowEscalation`: Fix (`visual`) / Make interactive (`demo`) buttons
+ *   render only when the caller allows them AND ChatActionsContext is present.
+ *   Zero automatic background LLM repair spend: both escalate cleanly via a
+ *   teacher steer.
+ * - Auto-collapse: when a subsequent `demo` or `visual` tool settles after an
+ *   escalation matching this figure's `figureHint`, the original inline SVG
+ *   collapses behind a quiet disclosure toggle.
  * - `inControl` is detected from the DOM: inside a <button>/<a> (quiz
  *   option) every corner action is suppressed and clicks pass to the control.
  */
 
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CheckIcon, DownloadIcon, MaximizeIcon, SlidersHorizontalIcon, WrenchIcon } from "@/components/icons";
+import {
+	CheckIcon,
+	ChevronDownIcon,
+	ChevronRightIcon,
+	DownloadIcon,
+	MaximizeIcon,
+	SlidersHorizontalIcon,
+	WrenchIcon,
+} from "@/components/icons";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { cn } from "@/lib/utils";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
@@ -42,13 +55,18 @@ import { CopyCorner, CORNER_BUTTON_TOUCH_CLASS } from "@/components/copy-corner"
 import { Hint } from "@/components/ui/hint";
 import { useAppearance } from "@/components/settings/appearance";
 import { ChatActionsContext } from "@/components/chat";
+import {
+	SvgEscalationContext,
+	buildSvgEscalationPrompt,
+	matchSettledEscalation,
+	type SvgEscalationKind,
+} from "@/components/svg-escalation";
 
 /** All corner controls share the touch-visible treatment from copy-corner:
  *  partly visible on touch viewports, hover-revealed from `sm` up. */
 const CORNER_BUTTON_TOUCH = CORNER_BUTTON_TOUCH_CLASS;
 
 const ESCALATION_COOLDOWN_MS = 1500;
-const REPAIR_SUCCESS_BADGE_MS = 2000;
 
 function decodeNumericCodePoint(match: string, raw: string, radix: number): string {
 	const cp = Number.parseInt(raw, radix);
@@ -103,7 +121,7 @@ export function InlineSvgFigure({
 	incomplete?: boolean;
 	/** Corner actions master switch (inControl still wins). */
 	showControls?: boolean;
-	/** Fix/Demo escalation buttons, gated again on ChatActionsContext. */
+	/** Fix (`visual`) / Make interactive (`demo`) escalation buttons, gated on ChatActionsContext. */
 	allowEscalation?: boolean;
 	/** Source view for the couldn't-draw fallback; defaults to plain <pre>. */
 	renderFallback?: (source: string) => ReactNode;
@@ -114,19 +132,7 @@ export function InlineSvgFigure({
 	const { resolvedMode } = useAppearance();
 	const overlay = useSessionMermaid();
 	const actions = useContext(ChatActionsContext);
-	// Silent in-place repair state: swaps the SVG locally the instant the
-	// backend finishes patching the persisted message, then clears once the
-	// synced prop catches up.
-	const [repairedSource, setRepairedSource] = useState<string | null>(null);
-	const [repairStatus, setRepairStatus] = useState<"idle" | "repairing" | "fixed" | "error">("idle");
-	const [repairError, setRepairError] = useState<string | null>(null);
-	const [repairNeedsSetup, setRepairNeedsSetup] = useState(false);
-	const repairAbortRef = useRef<AbortController | null>(null);
-	const repairTimerRef = useRef<number | undefined>(undefined);
-	useEffect(() => {
-		setRepairedSource(null);
-	}, [source]);
-	const activeSource = repairedSource ?? source;
+	const escalation = useContext(SvgEscalationContext);
 	// The svg the browser refused to draw (a new source gets a fresh try).
 	const [refused, setRefused] = useState<string | null>(null);
 	// Display-only invert (local state): rescues figures with hardcoded
@@ -135,301 +141,244 @@ export function InlineSvgFigure({
 	// light theme: bg-neutral-950 + light ink rescues #fff).
 	// Never written back to the stored source.
 	const [inverted, setInverted] = useState(false);
-	const [sentDemo, setSentDemo] = useState(false);
-	const demoTimerRef = useRef<number | undefined>(undefined);
+	const [sentKind, setSentKind] = useState<SvgEscalationKind | null>(null);
+	const [expandedAfterUpgrade, setExpandedAfterUpgrade] = useState(false);
+	const cooldownTimerRef = useRef<number | undefined>(undefined);
 	useEffect(() => () => {
-		repairAbortRef.current?.abort();
-		window.clearTimeout(repairTimerRef.current);
-		window.clearTimeout(demoTimerRef.current);
+		window.clearTimeout(cooldownTimerRef.current);
 	}, []);
 	// Inside a button or link (a quiz option), the figure is part of that
 	// control: no corner buttons nested in it, a click goes to the control.
 	const [inControl, setInControl] = useState(false);
 	const displayInk = ink === null ? null : inverted ? (resolvedMode === "light" ? FIGURE_LIGHT_INK : FIGURE_STAGE_INK) : ink;
-	const svg = useMemo(() => (incomplete || displayInk === null ? null : prepareSvgFigure(activeSource, displayInk)), [incomplete, displayInk, activeSource]);
+	const svg = useMemo(() => (incomplete || displayInk === null ? null : prepareSvgFigure(source, displayInk)), [incomplete, displayInk, source]);
 	const naturalSize = useMemo(() => (svg ? chartSize(svg) : null), [svg]);
 	useEffect(() => {
 		setInControl(!!holderRef.current?.closest("button, a, [role='button']"));
 	}, [svg !== null]);
-	const hint = useMemo(() => figureHint(activeSource), [activeSource]);
+	const hint = useMemo(() => figureHint(source), [source]);
+
+	const upgradedKind = useMemo(
+		() => matchSettledEscalation(hint, escalation?.settledUpgrades),
+		[hint, escalation?.settledUpgrades],
+	);
 
 	const showEscalation = allowEscalation && !!actions;
-	const fixDisabled = repairStatus === "repairing";
-	const fixLabel =
-		repairStatus === "repairing"
-			? "Fixing figure…"
-			: repairStatus === "fixed"
-				? "Figure fixed"
-				: "Fix figure in place";
-	const hintSuffix = hint ? ` ("${hint}")` : "";
-	const demoPrompt = `Can you build an interactive demo for the inline figure above${hintSuffix} so I can sweep its parameters?`;
+	const escalationBlocked = escalation !== null && !escalation.canSendText;
+	const blockedLabel = escalation?.blockedReason ?? "Unavailable right now";
+	const canFix = showEscalation && (escalation === null || escalation.hasVisualTool);
+	const canDemo = showEscalation && (escalation === null || escalation.hasDemoTool);
 
-	const triggerSilentFix = () => {
-		if (!actions?.chatId || fixDisabled) return;
-		repairAbortRef.current?.abort();
-		const controller = new AbortController();
-		repairAbortRef.current = controller;
-		window.clearTimeout(repairTimerRef.current);
-		setRepairStatus("repairing");
-		setRepairError(null);
-		setRepairNeedsSetup(false);
-		void fetch(`/api/chats/${encodeURIComponent(actions.chatId)}/repair-svg`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ input: { source: activeSource } }),
-			signal: controller.signal,
-		})
-			.then(async (res) => {
-				const data = (await res.json().catch(() => null)) as
-					| { ok?: boolean; svg?: string; error?: string; code?: string }
-					| null;
-				if (controller.signal.aborted) return;
-				if (!res.ok || !data?.ok || typeof data.svg !== "string" || !data.svg.trim()) {
-					const needsSetup = data?.code === "models_not_configured" || data?.code === "provider_key_missing";
-					setRepairNeedsSetup(needsSetup);
-					setRepairError(data?.error || `Could not fix figure (HTTP ${res.status}).`);
-					setRepairStatus("error");
-					return;
-				}
-				setRefused(null);
-				setRepairedSource(data.svg);
-				setRepairStatus("fixed");
-				repairTimerRef.current = window.setTimeout(() => {
-					setRepairStatus((curr) => (curr === "fixed" ? "idle" : curr));
-				}, REPAIR_SUCCESS_BADGE_MS);
-			})
-			.catch((err) => {
-				if (controller.signal.aborted) return;
-				setRepairError(err instanceof Error ? err.message : "Could not fix figure.");
-				setRepairStatus("error");
-			});
-	};
-
-	const triggerDemoEscalation = () => {
-		if (!actions || sentDemo) return;
-		actions.sendText(demoPrompt);
-		setSentDemo(true);
-		window.clearTimeout(demoTimerRef.current);
-		demoTimerRef.current = window.setTimeout(() => {
-			setSentDemo(false);
+	const triggerEscalation = (kind: SvgEscalationKind) => {
+		if (!actions || escalationBlocked || sentKind !== null) return;
+		const prompt = buildSvgEscalationPrompt(kind, hint, source);
+		if (escalation?.onEscalate) {
+			escalation.onEscalate(kind, prompt, hint);
+		} else if (actions.steer) {
+			void actions.steer(prompt);
+		} else {
+			actions.sendText(prompt);
+		}
+		setSentKind(kind);
+		window.clearTimeout(cooldownTimerRef.current);
+		cooldownTimerRef.current = window.setTimeout(() => {
+			setSentKind(null);
 		}, ESCALATION_COOLDOWN_MS);
 	};
 
-	if (!incomplete && ink !== null && (svg === null || refused === svg)) {
-		return (
-			<div data-testid="md-svg-source" className={className}>
-				<div className="mb-1 flex items-center justify-between gap-2">
-					<p className="text-xs text-muted-foreground">This figure couldn&apos;t be drawn. Its source:</p>
-					{showEscalation && (
-						<button
-							type="button"
-							data-testid="md-svg-fix"
-							aria-label={fixLabel}
-							disabled={fixDisabled}
-							onClick={(e) => {
-								blurAfterPointerClick(e);
-								triggerSilentFix();
-							}}
-							className="inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2 py-0.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-						>
-							{repairStatus === "repairing" ? (
-								<>
-									<BrailleSpinner label="Fixing figure" />
-									<span>Fixing…</span>
-								</>
-							) : (
-								<>
-									<WrenchIcon className="size-3" />
-									<span>Fix figure</span>
-								</>
-							)}
-						</button>
-					)}
-				</div>
-				{repairError && (
-					<div data-testid="md-svg-repair-error" role="alert" className="mb-2 flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 font-ui text-xs text-foreground">
-						<span className="min-w-0 flex-1">{repairError}</span>
-						{repairNeedsSetup && actions && (
-							<button type="button" onClick={actions.openSetup} className="shrink-0 font-medium underline underline-offset-2">
-								Configure models
+	const renderBody = () => {
+		if (!incomplete && ink !== null && (svg === null || refused === svg)) {
+			return (
+				<div data-testid="md-svg-source" className={className}>
+					<div className="mb-1 flex items-center justify-between gap-2">
+						<p className="text-xs text-muted-foreground">This figure couldn&apos;t be drawn. Its source:</p>
+						{canFix && (
+							<button
+								type="button"
+								data-testid="md-svg-fix"
+								aria-label="Fix with precise visual"
+								disabled={escalationBlocked || sentKind !== null}
+								onClick={(e) => {
+									blurAfterPointerClick(e);
+									triggerEscalation("visual");
+								}}
+								className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-0.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+							>
+								{sentKind === "visual" ? (
+									<>
+										<CheckIcon className="size-3" />
+										<span>Requested</span>
+									</>
+								) : (
+									<>
+										<WrenchIcon className="size-3" />
+										<span>Fix</span>
+									</>
+								)}
 							</button>
 						)}
 					</div>
-				)}
-				{renderFallback ? (
-					renderFallback(activeSource)
-				) : (
-					<pre className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs">{activeSource}</pre>
-				)}
-			</div>
-		);
-	}
-	const invertBacking = resolvedMode === "light" ? "rounded-lg bg-neutral-950 p-2" : "rounded-lg bg-white p-2";
-	return (
-		<div data-testid="md-svg" className={cn("group/md relative my-4", className)}>
-			<div
-				className={cn("relative mx-auto w-full", inverted && invertBacking)}
-				style={naturalSize ? { maxWidth: `${figureDisplayWidth(naturalSize.w)}px` } : undefined}
-			>
-				<div
-					ref={holderRef}
-					className={cn(
-						"flex w-full justify-center transition-opacity duration-200",
-						repairStatus === "repairing" && "opacity-45",
-					)}
-				>
-					{svg ? (
-						<SvgImage svg={svg} className="block h-auto w-full" onError={() => setRefused(svg)} />
+					{renderFallback ? (
+						renderFallback(source)
 					) : (
-						<div className="my-4 flex justify-center" aria-busy="true">
-							<BrailleSpinner label="Rendering figure" className="text-muted-foreground" />
-						</div>
+						<pre className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs">{source}</pre>
 					)}
 				</div>
-				{repairStatus === "repairing" && (
+			);
+		}
+		const invertBacking = resolvedMode === "light" ? "rounded-lg bg-neutral-950 p-2" : "rounded-lg bg-white p-2";
+		return (
+			<div data-testid="md-svg" className={cn("group/md relative my-4", className)}>
+				<div
+					className={cn("relative mx-auto w-full", inverted && invertBacking)}
+					style={naturalSize ? { maxWidth: `${figureDisplayWidth(naturalSize.w)}px` } : undefined}
+				>
 					<div
-						data-testid="md-svg-repairing"
-						role="status"
-						aria-live="polite"
-						className="pointer-events-none absolute inset-0 flex items-center justify-center"
+						ref={holderRef}
+						className="flex w-full justify-center transition-opacity duration-200"
 					>
-						<span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/90 px-3 py-1 font-ui text-xs font-medium text-foreground shadow-sm backdrop-blur-sm">
-							<BrailleSpinner label="Fixing figure" />
-							<span>Fixing figure…</span>
-						</span>
+						{svg ? (
+							<SvgImage svg={svg} className="block h-auto w-full" onError={() => setRefused(svg)} />
+						) : (
+							<div className="my-4 flex justify-center" aria-busy="true">
+								<BrailleSpinner label="Rendering figure" className="text-muted-foreground" />
+							</div>
+						)}
 					</div>
-				)}
-			</div>
-			{svg && showControls && !inControl && (
-				<div data-testid="md-svg-actions" className="mt-1.5 flex items-center justify-end gap-0.5">
-					<CopyCorner getText={() => activeSource} label="Copy figure source" touchVisible />
-					{overlay && (
-						<Hint label="Open full-screen" side="bottom">
+				</div>
+				{svg && showControls && !inControl && (
+					<div data-testid="md-svg-actions" className="mt-1.5 flex items-center justify-end gap-0.5">
+						<CopyCorner getText={() => source} label="Copy figure source" touchVisible />
+						{overlay && (
+							<Hint label="Open full-screen" side="bottom">
+								<button
+									type="button"
+									aria-label="Expand figure"
+									data-testid="md-svg-expand"
+									className={CORNER_BUTTON_TOUCH}
+									onClick={(e) => {
+										blurAfterPointerClick(e);
+										// The full-screen stage is white: dark ink there; the
+										// invert state rides along like the visual card's.
+										const staged = prepareSvgFigure(source, FIGURE_STAGE_INK);
+										if (staged) overlay.openFigure(staged, inverted);
+									}}
+								>
+									<MaximizeIcon className="size-3.5" />
+								</button>
+							</Hint>
+						)}
+						<Hint label="Invert figure colors" side="bottom">
 							<button
 								type="button"
-								aria-label="Expand figure"
-								data-testid="md-svg-expand"
+								aria-label="Invert figure brightness"
+								aria-pressed={inverted}
+								data-testid="md-svg-invert"
 								className={CORNER_BUTTON_TOUCH}
 								onClick={(e) => {
 									blurAfterPointerClick(e);
-									// The full-screen stage is white: dark ink there; the
-									// invert state rides along like the visual card's.
-									const staged = prepareSvgFigure(activeSource, FIGURE_STAGE_INK);
-									if (staged) overlay.openFigure(staged, inverted);
+									setInverted((v) => !v);
 								}}
 							>
-								<MaximizeIcon className="size-3.5" />
+								<InvertDiscIcon className="size-3.5" />
 							</button>
 						</Hint>
-					)}
-					<Hint label="Invert figure colors" side="bottom">
-						<button
-							type="button"
-							aria-label="Invert figure brightness"
-							aria-pressed={inverted}
-							data-testid="md-svg-invert"
-							className={CORNER_BUTTON_TOUCH}
-							onClick={(e) => {
-								blurAfterPointerClick(e);
-								setInverted((v) => !v);
-							}}
-						>
-							<InvertDiscIcon className="size-3.5" />
-						</button>
-					</Hint>
-					<Hint label="Download as PNG" side="bottom">
-						<button
-							type="button"
-							aria-label="Download figure as PNG"
-							data-testid="md-svg-download"
-							className={CORNER_BUTTON_TOUCH}
-							onClick={(e) => {
-								blurAfterPointerClick(e);
-								// Export on the white stage ink so the PNG reads the same
-								// in every theme; svgImageSource applies the same
-								// display-only repairs SvgImage uses (xmlns/bare &).
-								const staged = prepareSvgFigure(activeSource, FIGURE_STAGE_INK);
-								if (!staged) return;
-								void svgToPng(svgImageSource(staged), 2, figureExportSize(naturalSize))
-									.then((blob) => downloadFile("figure.png", blob, "image/png"))
-									.catch(() => {
-										/* rasterizing failed; the figure still readable inline */
-									});
-							}}
-						>
-							<DownloadIcon className="size-3.5" />
-						</button>
-					</Hint>
-					{showEscalation && (
-						<>
-							<Hint label={fixLabel} side="bottom">
+						<Hint label="Download as PNG" side="bottom">
+							<button
+								type="button"
+								aria-label="Download figure as PNG"
+								data-testid="md-svg-download"
+								className={CORNER_BUTTON_TOUCH}
+								onClick={(e) => {
+									blurAfterPointerClick(e);
+									// Export on the white stage ink so the PNG reads the same
+									// in every theme; svgImageSource applies the same
+									// display-only repairs SvgImage uses (xmlns/bare &).
+									const staged = prepareSvgFigure(source, FIGURE_STAGE_INK);
+									if (!staged) return;
+									void svgToPng(svgImageSource(staged), 2, figureExportSize(naturalSize))
+										.then((blob) => downloadFile("figure.png", blob, "image/png"))
+										.catch(() => {
+											/* rasterizing failed; the figure still readable inline */
+										});
+								}}
+							>
+								<DownloadIcon className="size-3.5" />
+							</button>
+						</Hint>
+						{canFix && (
+							<Hint label={escalationBlocked ? blockedLabel : sentKind === "visual" ? "Requested visual" : "Fix with precise visual"} side="bottom">
 								<button
 									type="button"
-									aria-label={fixLabel}
+									aria-label="Fix with precise visual"
 									data-testid="md-svg-fix"
-									disabled={fixDisabled}
+									disabled={escalationBlocked || sentKind !== null}
 									className={cn(CORNER_BUTTON_TOUCH, "disabled:cursor-not-allowed disabled:opacity-40")}
 									onClick={(e) => {
 										blurAfterPointerClick(e);
-										triggerSilentFix();
+										triggerEscalation("visual");
 									}}
 								>
-									{repairStatus === "repairing" ? (
-										<BrailleSpinner label="Fixing figure" className="text-foreground" />
-									) : repairStatus === "fixed" ? (
+									{sentKind === "visual" ? (
 										<CheckIcon className="size-3.5" />
 									) : (
 										<WrenchIcon className="size-3.5" />
 									)}
 								</button>
 							</Hint>
-							<Hint label={sentDemo ? "Sent to teacher" : "Explore as interactive demo"} side="bottom">
+						)}
+						{canDemo && (
+							<Hint label={escalationBlocked ? blockedLabel : sentKind === "demo" ? "Requested demo" : "Make interactive"} side="bottom">
 								<button
 									type="button"
-									aria-label="Explore as interactive demo"
+									aria-label="Make interactive"
 									data-testid="md-svg-demo"
-									disabled={sentDemo}
+									disabled={escalationBlocked || sentKind !== null}
 									className={cn(CORNER_BUTTON_TOUCH, "disabled:cursor-not-allowed disabled:opacity-40")}
 									onClick={(e) => {
 										blurAfterPointerClick(e);
-										triggerDemoEscalation();
+										triggerEscalation("demo");
 									}}
 								>
-									{sentDemo ? <CheckIcon className="size-3.5" /> : <SlidersHorizontalIcon className="size-3.5" />}
+									{sentKind === "demo" ? (
+										<CheckIcon className="size-3.5" />
+									) : (
+										<SlidersHorizontalIcon className="size-3.5" />
+									)}
 								</button>
 							</Hint>
-						</>
-					)}
-				</div>
-			)}
-			{repairError && (
-				<div
-					data-testid="md-svg-repair-error"
-					role="alert"
-					className="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 font-ui text-xs text-foreground"
-				>
-					<span className="min-w-0 flex-1">{repairError}</span>
-					<div className="flex shrink-0 items-center gap-2">
-						{repairNeedsSetup && actions && (
-							<button type="button" onClick={actions.openSetup} className="font-medium underline underline-offset-2">
-								Configure models
-							</button>
 						)}
-						<button
-							type="button"
-							aria-label="Dismiss figure repair error"
-							onClick={() => {
-								setRepairError(null);
-								setRepairNeedsSetup(false);
-								setRepairStatus("idle");
-							}}
-							className="text-muted-foreground hover:text-foreground"
-						>
-							Dismiss
-						</button>
 					</div>
-				</div>
-			)}
-		</div>
-	);
+				)}
+			</div>
+		);
+	};
+
+	if (upgradedKind) {
+		const replacedLabel = upgradedKind === "demo" ? "Replaced by interactive demo" : "Replaced by visual";
+		return (
+			<div data-testid="md-svg-replaced" data-upgraded-kind={upgradedKind} className={cn("my-3", className)}>
+				<button
+					type="button"
+					aria-expanded={expandedAfterUpgrade}
+					onClick={(e) => {
+						blurAfterPointerClick(e);
+						setExpandedAfterUpgrade((v) => !v);
+					}}
+					className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+				>
+					{expandedAfterUpgrade ? (
+						<ChevronDownIcon className="size-3.5 shrink-0" />
+					) : (
+						<ChevronRightIcon className="size-3.5 shrink-0" />
+					)}
+					<span>{replacedLabel}</span>
+					{hint && <span className="truncate opacity-75">· {hint}</span>}
+				</button>
+				{expandedAfterUpgrade && renderBody()}
+			</div>
+		);
+	}
+
+	return renderBody();
 }

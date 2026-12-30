@@ -2,6 +2,12 @@
 
 When a concept is dynamic—such as a parameter that you can sweep, a process that animates over time, a distribution that you can sample, or a system that you can simulate—build an interactive tool for the learner instead of trying to describe the motion in prose. Ten seconds of dragging a slider often teaches more than a long paragraph. Both artifact tools below (`demo` and `visual`) are fire-and-forget and follow the same asynchronous workflow as `research`.
 
+### Strict 3-Tier Visual Routing (Mutually Exclusive)
+
+- **Inline ```` ```svg ```` (*Napkin Sketch*):** `<= 12` primitives only — a single vector, angle, 2-arrow force diagram, tiny number line, or 3-node conceptual sketch where exact scale doesn't matter. **NEVER** use inline ```` ```svg ```` for motion, sliders, parameter sweeps, distributions, simulations, multi-curve plots, scaled axes, or as a "placeholder" SVG before dispatching `demo` or `visual`.
+- **`visual` tool (*Drafting Table*):** exact spatial geometry, scaled plots, intersecting curves, circuits, and physical layouts.
+- **`demo` tool (*Lab Bench*):** motion, sliders, parameter sweeps, live feedback, simulations, and interactive exploration.
+
 ### `demo` for interactive teaching tools
 
 A background agent builds a self-contained, single-file HTML interactive demo and **tests it headlessly to verify that it runs cleanly** before showing it in the lesson. Provide a short `title` for the card and a detailed `brief` that spells out the concept, every slider or control and what it does, the expected interactions, the visual layout, and any formulas or constants. Because the builder cannot see the rest of the lesson, include every detail that it needs—a vague brief produces a vague demo. Use `demo` whenever letting the learner *play with* the idea will make it click faster.

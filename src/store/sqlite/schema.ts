@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export interface SqliteMigration {
 	readonly version: number;
@@ -466,12 +466,50 @@ CREATE TRIGGER IF NOT EXISTS trg_lp_nodes_fts_ad AFTER DELETE ON learning_path_n
 END;
 `;
 
+const SCHEMA_V6_SQL = `
+-- 1. Side Chats (contention-free per-block threads + delivery watermark)
+CREATE TABLE IF NOT EXISTS side_chats (
+  id                  TEXT PRIMARY KEY,
+  chat_id             TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  message_id          TEXT NOT NULL,
+  part_id             TEXT NOT NULL DEFAULT '',
+  block_index         INTEGER NOT NULL DEFAULT 0,
+  block_text          TEXT NOT NULL DEFAULT '',
+  delivered_msg_count INTEGER NOT NULL DEFAULT 0,
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_side_chats_chat ON side_chats(chat_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS side_chat_messages (
+  id                  TEXT PRIMARY KEY,
+  thread_id           TEXT NOT NULL REFERENCES side_chats(id) ON DELETE CASCADE,
+  role                TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+  content             TEXT NOT NULL,
+  quotes_json         TEXT NOT NULL DEFAULT '[]',
+  model_id            TEXT,
+  tier                TEXT NOT NULL DEFAULT 'cheap' CHECK (tier IN ('cheap', 'strong')),
+  created_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_side_chat_messages_thread ON side_chat_messages(thread_id, created_at ASC);
+
+-- 2. Universal Sentence Reader Resume Position
+CREATE TABLE IF NOT EXISTS reader_progress (
+  source_kind         TEXT NOT NULL CHECK (source_kind IN ('chat', 'reading', 'path_artifact')),
+  source_id           TEXT NOT NULL,
+  last_unit_index     INTEGER NOT NULL DEFAULT 0,
+  updated_at          TEXT NOT NULL,
+  PRIMARY KEY (source_kind, source_id)
+);
+`;
+
 export const MIGRATIONS: readonly SqliteMigration[] = [
 	{ version: 1, name: "initial_schema_and_fts5", sql: SCHEMA_V1_SQL },
 	{ version: 2, name: "practice_meta_and_architect_kind", sql: SCHEMA_V2_SQL, disableForeignKeys: true },
 	{ version: 3, name: "mistakes_and_fts5", sql: SCHEMA_V3_SQL },
 	{ version: 4, name: "readings_discussions_and_fts5", sql: SCHEMA_V4_SQL },
 	{ version: 5, name: "learning_paths_and_fts5", sql: SCHEMA_V5_SQL },
+	{ version: 6, name: "side_chats_and_reader_progress", sql: SCHEMA_V6_SQL },
 ];
 
 /** Apply pending schema migrations in order, tracked by `PRAGMA user_version`. */

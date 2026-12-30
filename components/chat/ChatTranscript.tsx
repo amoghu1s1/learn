@@ -19,6 +19,7 @@ import { GraphContextCard, type GraphContextData } from "@/components/graph-cont
 import { Button } from "@/components/ui/button";
 import { SessionMessageNavigation } from "@/components/session-navigation";
 import { SelectionToolbar } from "@/components/selection-toolbar";
+import { SvgEscalationContext, detectSettledSvgUpgrades, type SvgEscalationKind, type SvgEscalationState } from "@/components/svg-escalation";
 import { getQuestionRenderer } from "@/components/registries/question-renderers";
 import { getToolRenderer, artifactTranscriptKind, showsSettledArtifact } from "@/components/registries/tool-renderers";
 import { artifactRenderers } from "@/components/artifacts";
@@ -47,7 +48,7 @@ import type { CodingQuestionToolInput } from "@/src/features/coding-questions/co
 import type { CodingTestResult } from "@/src/features/coding-questions/test-result";
 import type { SurfaceTarget } from "@/components/surface-targets";
 import type { SelectionAction } from "@/components/selection-action-registry";
-import { useChatMessages, useChatStatus } from "./ChatSessionContext";
+import { useChatMessages, useChatStatus, useOptionalChatActions } from "./ChatSessionContext";
 import { COLUMN, useIsoLayoutEffect } from "./chat-helpers";
 
 /** One immediate optimistic placeholder; only its wording changes during evaluation. */
@@ -142,8 +143,29 @@ export const ChatTranscript = memo(function ChatTranscript({
 }: ChatTranscriptProps) {
 	const messages = useChatMessages();
 	const chatStatus = useChatStatus();
+	const chatActions = useOptionalChatActions();
 	const localStream = chatStatus === "streaming";
 	const transcriptColumnRef = useRef<HTMLDivElement>(null);
+
+	const settledSvgUpgrades = useMemo(() => detectSettledSvgUpgrades(messages as LhViewMessage[]), [messages]);
+	const handleSvgEscalate = useCallback((_kind: SvgEscalationKind, prompt: string) => {
+		if (!chatActions) return;
+		if (chatActions.steer) {
+			void chatActions.steer(prompt);
+		} else if (chatActions.sendMessage) {
+			void chatActions.sendMessage(prompt);
+		} else {
+			chatActions.sendText(prompt);
+		}
+	}, [chatActions]);
+	const svgEscalationValue = useMemo<SvgEscalationState>(() => ({
+		canSendText: !pending && !compacting && !!chatActions,
+		hasVisualTool: true,
+		hasDemoTool: true,
+		blockedReason: pending ? "Answer or discard the open question first" : compacting ? "Wait for compaction to finish" : undefined,
+		settledUpgrades: settledSvgUpgrades,
+		onEscalate: handleSvgEscalate,
+	}), [pending, compacting, chatActions, settledSvgUpgrades, handleSvgEscalate]);
 
 	const { rows: transcriptRows, reportDemoOpen } = useDemoTranscriptRows(messages as LhViewMessage[], replayDemoIds, surfaceTarget);
 	const restoredDemos = useRestoredDemoPanels(
@@ -534,16 +556,18 @@ export const ChatTranscript = memo(function ChatTranscript({
 				className="min-h-full gap-0 p-0"
 				style={dockExitFloor ? { minHeight: `max(100%, ${dockExitFloor}px)` } : undefined}
 			>
-				<div
-					ref={transcriptColumnRef}
-					data-session-find-root=""
-					className={`${COLUMN} lh-transcript-flow flex ${dockExitFloor ? "flex-none" : "flex-1"} flex-col pt-4`}
-				>
-					{renderTranscriptFlow([
-						...transcriptRows.map(({ message, index }) => renderTranscriptMessage(message, index)),
-						{ key: "session-tail:", entries: transcriptTail },
-					])}
-				</div>
+				<SvgEscalationContext.Provider value={svgEscalationValue}>
+					<div
+						ref={transcriptColumnRef}
+						data-session-find-root=""
+						className={`${COLUMN} lh-transcript-flow flex ${dockExitFloor ? "flex-none" : "flex-1"} flex-col pt-4`}
+					>
+						{renderTranscriptFlow([
+							...transcriptRows.map(({ message, index }) => renderTranscriptMessage(message, index)),
+							{ key: "session-tail:", entries: transcriptTail },
+						])}
+					</div>
+				</SvgEscalationContext.Provider>
 				<div aria-hidden data-testid="dock-spacer" style={{ height: dockReserve }} />
 			</ConversationContent>
 			<SelectionToolbar viewport={transcriptElement} pageTarget={surfaceTarget} actions={selectionActions} />

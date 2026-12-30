@@ -4,6 +4,7 @@ import { sessionNotesServer } from "./session-notes/index.ts";
 import { mistakesServer } from "./mistakes/index.ts";
 import { readingsServer } from "./readings/index.ts";
 import { learningPathServer } from "./learning-path/index.ts";
+import { sideChatsServer } from "./side-chats/index.ts";
 
 /**
  * Static server-side feature registry.
@@ -15,4 +16,5 @@ export const SERVER_FEATURES: readonly ServerFeature[] = [
 	mistakesServer,
 	readingsServer,
 	learningPathServer,
+	sideChatsServer,
 ];

@@ -79,6 +79,7 @@ import {
 import { steerDelivered } from "../core/contracts.ts";
 import type { CallUsage, ChatRecord } from "../core/contracts.ts";
 import { SERVER_FEATURES } from "../features/server-registry.ts";
+import { getSideChatStore } from "../features/side-chats/index.ts";
 
 /**
  * One chat turn over the server-owned native record. Framework-free (plain
@@ -668,6 +669,11 @@ export async function handleChatInput(
 			}) ?? {},
 		),
 	);
+	const sideChatStore = featureChatKind === "teach" || featureChatKind === "practice" ? getSideChatStore() : undefined;
+	const pendingSideExchanges = sideChatStore ? sideChatStore.readUndeliveredSideExchanges(chatId) : [];
+	const pendingSideCounts = pendingSideExchanges.length > 0
+		? Object.fromEntries(pendingSideExchanges.map((ex) => [ex.threadId, ex.totalMsgCount]))
+		: undefined;
 	const featureChatPrompts = SERVER_FEATURES
 		.map((feature) => feature.chatPrompt?.({ chatId, kind: featureChatKind }))
 		.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
@@ -815,6 +821,9 @@ export async function handleChatInput(
 		registerLiveAgent(chatId, constructed, !automaticTurn,
 			input.type === "steers" ? new Set(appends.map((message) => message.id)) : undefined,
 			canUseSession);
+		if (sideChatStore && pendingSideCounts) {
+			sideChatStore.markSideExchangesDelivered(chatId, pendingSideCounts);
+		}
 		// Debug recorder run marker (owner, 2026-10-04): correlates the
 		// JSONL event stream with the record's turns; no-op unless
 		// LH_PROVIDER_EVENTS=1.

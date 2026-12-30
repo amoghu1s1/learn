@@ -42,6 +42,7 @@ import { chartSize, useChartFont, useSessionMermaid } from "@/components/session
 import { Hint } from "@/components/ui/hint";
 import { CopyCorner } from "@/components/copy-corner";
 import { InlineSvgFigure } from "@/components/artifacts/inline-svg-figure";
+import { SvgEscalationContext } from "@/components/svg-escalation";
 
 export { CopyCorner };
 
@@ -162,13 +163,14 @@ function MermaidInline({ chart, getSource }: { chart: string; getSource: () => s
  *  (copy/full-screen/invert/PNG), and the streaming spinner. */
 function SvgFigure({ source }: { source: string }) {
 	const displayOnly = useContext(MarkdownDisplayOnlyContext);
+	const escalation = useContext(SvgEscalationContext);
 	const incomplete = useIsCodeFenceIncomplete();
 	return (
 		<InlineSvgFigure
 			source={source}
 			incomplete={incomplete}
 			showControls={!displayOnly}
-			allowEscalation={false}
+			allowEscalation={!displayOnly && escalation !== null}
 			renderFallback={(s) => <CodeFence source={s} language="xml" incomplete={false} />}
 		/>
 	);
