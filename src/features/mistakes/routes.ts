@@ -80,6 +80,67 @@ export const mistakesRoutes = new Hono()
 		const store = await getMistakesStore();
 		return c.json({ subjects: store.listSubjects() }, 200);
 	})
+	.get("/export", async (c) => {
+		const store = await getMistakesStore();
+		const rawSubject = c.req.query("subject")?.trim();
+		const subjectFilter = rawSubject && rawSubject.length > 0 ? rawSubject : undefined;
+		const items = store.list({
+			status: "saved",
+			...(subjectFilter ? { subject: subjectFilter } : {}),
+		});
+
+		const title = subjectFilter ? `Mistake Study Sheet — ${subjectFilter}` : "Mistake Study Sheet";
+		const lines: string[] = [`# ${title}`, ""];
+
+		if (items.length === 0) {
+			lines.push("No saved mistakes found.", "");
+		} else {
+			const bySubject = new Map<string, Map<string, typeof items>>();
+			for (const item of items) {
+				let causeMap = bySubject.get(item.subject);
+				if (!causeMap) {
+					causeMap = new Map();
+					bySubject.set(item.subject, causeMap);
+				}
+				const bucket = causeMap.get(item.cause);
+				if (bucket) bucket.push(item);
+				else causeMap.set(item.cause, [item]);
+			}
+
+			for (const [subject, causeMap] of bySubject) {
+				lines.push(`## ${subject}`, "");
+				for (const [cause, mistakes] of causeMap) {
+					lines.push(`### ${cause}`, "");
+					for (const m of mistakes) {
+						lines.push(`- **${m.concept}**`);
+						if (m.problemStatement && m.problemStatement.trim().length > 0) {
+							lines.push(`  - *Problem:* ${m.problemStatement.trim()}`);
+						}
+						lines.push(`  - *Why it happened:* ${m.whyHappened}`);
+						lines.push(`  - *How to avoid:* ${m.howToAvoid}`);
+					}
+					lines.push("");
+				}
+			}
+		}
+
+		const slug = subjectFilter
+			? subjectFilter
+					.toLowerCase()
+					.replace(/[^a-z0-9]+/g, "-")
+					.replace(/^-+|-+$/g, "")
+					.slice(0, 48) || "subject"
+			: "all";
+		const filename = `mistakes-${slug}.md`;
+
+		return new Response(lines.join("\n").trimEnd() + "\n", {
+			status: 200,
+			headers: {
+				"Content-Type": "text/markdown; charset=utf-8",
+				"Content-Disposition": `attachment; filename="${filename}"`,
+			},
+		});
+	})
 	.patch("/subjects/:name", async (c) => {
 		const name = decodeURIComponent(c.req.param("name"));
 		let body: unknown;

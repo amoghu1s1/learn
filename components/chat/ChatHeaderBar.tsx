@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import type { ChatKind } from "@/src/core";
 import type { SurfaceTarget } from "@/components/surface-targets";
 import type { useOptionalInteractionLayers } from "@/components/interaction-layers";
+import { NodeContextBanner } from "@/src/features/learning-path/ui/NodeContextBanner.tsx";
 
 export function ChatHeaderBar({
 	chatId,
@@ -111,6 +112,7 @@ export function ChatHeaderBar({
 					<div className="min-w-4 flex-1" aria-hidden="true" />
 				</>
 			)}
+			<NodeContextBanner chatId={chatId} />
 			{hasPlan && (
 				<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">
 					<button

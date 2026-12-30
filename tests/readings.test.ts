@@ -75,7 +75,7 @@ describe("readings vertical slice (Phase 7C-1)", () => {
 	it("creates Migration v4 schema objects, CHECK constraints, and indexes", () => {
 		const db = makeMemoryDb();
 		try {
-			assert.equal(SCHEMA_VERSION, 4);
+			assert.ok(SCHEMA_VERSION >= 4);
 			const tables = (
 				db
 					.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('readings', 'reading_discussions', 'readings_fts')")

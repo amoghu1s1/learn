@@ -33,6 +33,15 @@ export interface CreateLearningPathRoutesOptions {
 	}) => { id: string; title: string };
 }
 
+function slugifyFilename(raw: string, fallback: string): string {
+	const cleaned = raw
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 64);
+	return cleaned || fallback;
+}
+
 export function createLearningPathRoutes(options: CreateLearningPathRoutesOptions = {}) {
 	const resolveStore = options.getStore ?? getStore;
 
@@ -66,6 +75,134 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			const path = store.getPath(c.req.param("id"));
 			if (!path) return c.json({ error: "Learning path not found" }, 404);
 			return c.json({ path }, 200);
+		})
+		.get("/:id/export", async (c) => {
+			const store = await resolveStore();
+			const path = store.getPath(c.req.param("id"));
+			if (!path) return c.json({ error: "Learning path not found" }, 404);
+
+			const rawModule = c.req.query("module");
+			let moduleFilter: number | undefined;
+			if (rawModule !== undefined && rawModule.trim() !== "") {
+				const parsed = Number(rawModule);
+				if (!Number.isInteger(parsed) || parsed < 0) {
+					return c.json({ error: "Invalid module index" }, 400);
+				}
+				moduleFilter = parsed;
+			}
+
+			const nodes = (
+				moduleFilter !== undefined
+					? path.nodes.filter((n) => n.moduleIdx === moduleFilter)
+					: path.nodes
+			)
+				.slice()
+				.sort((a, b) => a.moduleIdx - b.moduleIdx || a.nodeIdx - b.nodeIdx);
+
+			const readingContentById = new Map<string, string>();
+			if (!options.getStore) {
+				try {
+					const { getDb } = await import("../../store/sqlite/index.ts");
+					const db = getDb();
+					const hasReadings = db
+						.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'readings' LIMIT 1")
+						.get();
+					if (hasReadings && nodes.length > 0) {
+						const stmt = db.prepare(
+							"SELECT id, content_md FROM readings WHERE path_node_id = ? AND status = 'ready' ORDER BY created_at DESC",
+						);
+						for (const node of nodes) {
+							const rows = stmt.all(node.id) as unknown as Array<{ id: string; content_md: string }>;
+							for (const row of rows) {
+								if (row.content_md && row.content_md.trim().length > 0) {
+									readingContentById.set(row.id, row.content_md.trim());
+								}
+							}
+						}
+					}
+				} catch {
+					/* fall back to command center metadata only */
+				}
+			}
+
+			const lines: string[] = [`# ${path.title}`, ""];
+			if (path.goal.trim().length > 0) {
+				lines.push("## Goal", "", path.goal.trim(), "");
+			}
+
+			if (path.sourceSpine.length > 0) {
+				lines.push("## Canonical Source Spine", "");
+				for (const entry of path.sourceSpine) {
+					const ref =
+						typeof entry === "string"
+							? entry
+							: [entry.title, entry.author, entry.edition].filter(Boolean).join(" — ");
+					if (ref.trim().length > 0) lines.push(`- ${ref.trim()}`);
+				}
+				lines.push("");
+			}
+
+			const modules = new Map<number, typeof nodes>();
+			for (const node of nodes) {
+				const bucket = modules.get(node.moduleIdx);
+				if (bucket) bucket.push(node);
+				else modules.set(node.moduleIdx, [node]);
+			}
+
+			for (const [moduleIdx, modNodes] of modules) {
+				lines.push(`## Module ${moduleIdx + 1}`, "");
+				for (const node of modNodes) {
+					lines.push(`### ${node.title} (${node.type}, ${node.status})`, "");
+					if (node.goal.trim().length > 0) {
+						lines.push(`**Goal:** ${node.goal.trim()}`, "");
+					}
+					if (node.anchor.trim().length > 0) {
+						lines.push(`**Anchor:** ${node.anchor.trim()}`, "");
+					}
+					if (node.preRead.trim().length > 0) {
+						lines.push(`**Pre-read:** ${node.preRead.trim()}`, "");
+					}
+
+					const cc = store.getNodeCommandCenter(node.id);
+					if (cc && cc.readings.length > 0) {
+						lines.push("#### Attached Readings", "");
+						for (const reading of cc.readings) {
+							lines.push(`- **${reading.title}** (${reading.kind})`);
+							const contentMd = readingContentById.get(reading.id);
+							if (contentMd) {
+								lines.push("", contentMd, "");
+							}
+						}
+						if (lines[lines.length - 1] !== "") lines.push("");
+					}
+
+					if (cc && cc.unresolvedMistakes.length > 0) {
+						lines.push("#### Mistake Cues", "");
+						for (const m of cc.unresolvedMistakes) {
+							lines.push(
+								`- **${m.concept}** (${m.cause}, ${m.subject})`,
+								`  - *Why it happened:* ${m.whyHappened}`,
+								`  - *How to avoid:* ${m.howToAvoid}`,
+							);
+						}
+						lines.push("");
+					}
+				}
+			}
+
+			const baseSlug = slugifyFilename(path.title, "learning-path");
+			const filename =
+				moduleFilter !== undefined
+					? `${baseSlug}-module-${moduleFilter + 1}.md`
+					: `${baseSlug}-study-sheet.md`;
+
+			return new Response(lines.join("\n").trimEnd() + "\n", {
+				status: 200,
+				headers: {
+					"Content-Type": "text/markdown; charset=utf-8",
+					"Content-Disposition": `attachment; filename="${filename}"`,
+				},
+			});
 		})
 		.patch("/:id", async (c) => {
 			const body = await c.req.json().catch(() => null);

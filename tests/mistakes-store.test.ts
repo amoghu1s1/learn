@@ -65,7 +65,7 @@ describe("mistakes vertical slice (v3 migration, store, tools)", () => {
 	it("creates v3 schema and supports CRUD + all 7 causes", () => {
 		const db = setupDb();
 		try {
-			assert.equal(SCHEMA_VERSION, 3);
+			assert.ok(SCHEMA_VERSION >= 3);
 			const store = createSqliteMistakesStore(db);
 
 			const created = store.create({

@@ -1,10 +1,13 @@
 /**
  * Unified SQLite FTS5 search (`node:sqlite` DatabaseSync).
  *
- * Queries the four §3.2 virtual tables:
- *   fts_chats (chat_id, title)
- *   fts_messages (message_id, chat_id, role, text_content)
+ * Queries all five personal-learning-OS search indexes:
+ *   fts_chats (chat_id, title) + fts_messages (message_id, chat_id, role, text_content)
+ *   mistakes_fts (mistake_id, subject, concept, cause, why_happened, how_to_avoid, problem_statement, topic)
+ *   readings_fts (reading_id, title, content_md)
  *   fts_session_notes (chat_id, content)
+ *   learning_path_nodes_fts (node_id, path_id, title, goal, anchor, pre_read)
+ * plus the legacy knowledge graph table:
  *   fts_graph_nodes (node_id, label, summary)
  *
  * All queries are escaped into safe quoted FTS5 phrase/token expressions so
@@ -14,27 +17,56 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-export type FtsSource = "chat" | "message" | "session_note" | "graph_node";
+export type FtsSource =
+	| "chat"
+	| "message"
+	| "session_note"
+	| "graph_node"
+	| "mistake"
+	| "reading"
+	| "path_node";
 
 export interface FtsSearchOptions {
 	limit?: number;
 	sources?: readonly FtsSource[];
-	/** Optional chat_id scope applied to `message` and `session_note` matches. */
+	/** Optional chat_id scope applied to `chat`, `message`, and `session_note` matches. */
 	chatId?: string;
 }
 
 export interface FtsSearchResult {
 	source: FtsSource;
-	/** chat_id for chat/session_note, message_id for message, node_id for graph_node. */
+	/**
+	 * Entity ID: chat_id for chat/session_note, message_id for message,
+	 * node_id for graph_node/path_node, mistake_id for mistake, reading_id for reading.
+	 */
 	id: string;
 	chatId?: string;
+	pathId?: string;
+	title?: string;
+	subtitle?: string;
 	role?: string;
+	href?: string;
 	snippet: string;
 	/** Lower BM25 score = better match in SQLite FTS5. */
 	score: number;
 }
 
-const ALL_SOURCES: readonly FtsSource[] = ["chat", "message", "session_note", "graph_node"];
+const ALL_SOURCES: readonly FtsSource[] = [
+	"chat",
+	"message",
+	"session_note",
+	"graph_node",
+	"mistake",
+	"reading",
+	"path_node",
+];
+
+function hasTable(db: DatabaseSync, name: string): boolean {
+	const row = db
+		.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1")
+		.get(name);
+	return Boolean(row);
+}
 
 /**
  * Convert an arbitrary user search string into a safe FTS5 MATCH expression.
@@ -69,25 +101,27 @@ export function searchSqliteFts(
 	const activeSources = new Set<FtsSource>(options.sources ?? ALL_SOURCES);
 	const results: FtsSearchResult[] = [];
 
-	if (activeSources.has("chat")) {
+	if (activeSources.has("chat") && hasTable(db, "fts_chats")) {
 		const rows = options.chatId
 			? (db
 					.prepare(
-						"SELECT chat_id, snippet(fts_chats, 1, '<mark>', '</mark>', '…', 20) AS snippet, bm25(fts_chats) AS score " +
-							"FROM fts_chats WHERE fts_chats MATCH ? AND chat_id = ? ORDER BY score ASC LIMIT ?",
+						"SELECT f.chat_id, f.title, snippet(fts_chats, 1, '<mark>', '</mark>', '…', 20) AS snippet, bm25(fts_chats) AS score " +
+							"FROM fts_chats f WHERE fts_chats MATCH ? AND f.chat_id = ? ORDER BY score ASC LIMIT ?",
 					)
 					.all(matchExpr, options.chatId, limit) as {
 					chat_id: string;
+					title: string;
 					snippet: string;
 					score: number;
 				}[])
 			: (db
 					.prepare(
-						"SELECT chat_id, snippet(fts_chats, 1, '<mark>', '</mark>', '…', 20) AS snippet, bm25(fts_chats) AS score " +
-							"FROM fts_chats WHERE fts_chats MATCH ? ORDER BY score ASC LIMIT ?",
+						"SELECT f.chat_id, f.title, snippet(fts_chats, 1, '<mark>', '</mark>', '…', 20) AS snippet, bm25(fts_chats) AS score " +
+							"FROM fts_chats f WHERE fts_chats MATCH ? ORDER BY score ASC LIMIT ?",
 					)
 					.all(matchExpr, limit) as {
 					chat_id: string;
+					title: string;
 					snippet: string;
 					score: number;
 				}[]);
@@ -96,35 +130,39 @@ export function searchSqliteFts(
 				source: "chat",
 				id: row.chat_id,
 				chatId: row.chat_id,
+				title: row.title,
+				href: `/chat/${row.chat_id}`,
 				snippet: row.snippet,
 				score: row.score,
 			});
 		}
 	}
 
-	if (activeSources.has("message")) {
+	if (activeSources.has("message") && hasTable(db, "fts_messages")) {
 		const rows = options.chatId
 			? (db
 					.prepare(
-						"SELECT message_id, chat_id, role, snippet(fts_messages, 3, '<mark>', '</mark>', '…', 24) AS snippet, bm25(fts_messages) AS score " +
-							"FROM fts_messages WHERE fts_messages MATCH ? AND chat_id = ? ORDER BY score ASC LIMIT ?",
+						"SELECT f.message_id, f.chat_id, f.role, c.title AS chat_title, snippet(fts_messages, 3, '<mark>', '</mark>', '…', 24) AS snippet, bm25(fts_messages) AS score " +
+							"FROM fts_messages f LEFT JOIN chats c ON c.id = f.chat_id WHERE fts_messages MATCH ? AND f.chat_id = ? ORDER BY score ASC LIMIT ?",
 					)
 					.all(matchExpr, options.chatId, limit) as {
 					message_id: string;
 					chat_id: string;
 					role: string;
+					chat_title: string | null;
 					snippet: string;
 					score: number;
 				}[])
 			: (db
 					.prepare(
-						"SELECT message_id, chat_id, role, snippet(fts_messages, 3, '<mark>', '</mark>', '…', 24) AS snippet, bm25(fts_messages) AS score " +
-							"FROM fts_messages WHERE fts_messages MATCH ? ORDER BY score ASC LIMIT ?",
+						"SELECT f.message_id, f.chat_id, f.role, c.title AS chat_title, snippet(fts_messages, 3, '<mark>', '</mark>', '…', 24) AS snippet, bm25(fts_messages) AS score " +
+							"FROM fts_messages f LEFT JOIN chats c ON c.id = f.chat_id WHERE fts_messages MATCH ? ORDER BY score ASC LIMIT ?",
 					)
 					.all(matchExpr, limit) as {
 					message_id: string;
 					chat_id: string;
 					role: string;
+					chat_title: string | null;
 					snippet: string;
 					score: number;
 				}[]);
@@ -134,31 +172,35 @@ export function searchSqliteFts(
 				id: row.message_id,
 				chatId: row.chat_id,
 				role: row.role,
+				...(row.chat_title ? { title: row.chat_title } : {}),
+				href: `/chat/${row.chat_id}`,
 				snippet: row.snippet,
 				score: row.score,
 			});
 		}
 	}
 
-	if (activeSources.has("session_note")) {
+	if (activeSources.has("session_note") && hasTable(db, "fts_session_notes")) {
 		const rows = options.chatId
 			? (db
 					.prepare(
-						"SELECT chat_id, snippet(fts_session_notes, 1, '<mark>', '</mark>', '…', 24) AS snippet, bm25(fts_session_notes) AS score " +
-							"FROM fts_session_notes WHERE fts_session_notes MATCH ? AND chat_id = ? ORDER BY score ASC LIMIT ?",
+						"SELECT f.chat_id, c.title AS chat_title, snippet(fts_session_notes, 1, '<mark>', '</mark>', '…', 24) AS snippet, bm25(fts_session_notes) AS score " +
+							"FROM fts_session_notes f LEFT JOIN chats c ON c.id = f.chat_id WHERE fts_session_notes MATCH ? AND f.chat_id = ? ORDER BY score ASC LIMIT ?",
 					)
 					.all(matchExpr, options.chatId, limit) as {
 					chat_id: string;
+					chat_title: string | null;
 					snippet: string;
 					score: number;
 				}[])
 			: (db
 					.prepare(
-						"SELECT chat_id, snippet(fts_session_notes, 1, '<mark>', '</mark>', '…', 24) AS snippet, bm25(fts_session_notes) AS score " +
-							"FROM fts_session_notes WHERE fts_session_notes MATCH ? ORDER BY score ASC LIMIT ?",
+						"SELECT f.chat_id, c.title AS chat_title, snippet(fts_session_notes, 1, '<mark>', '</mark>', '…', 24) AS snippet, bm25(fts_session_notes) AS score " +
+							"FROM fts_session_notes f LEFT JOIN chats c ON c.id = f.chat_id WHERE fts_session_notes MATCH ? ORDER BY score ASC LIMIT ?",
 					)
 					.all(matchExpr, limit) as {
 					chat_id: string;
+					chat_title: string | null;
 					snippet: string;
 					score: number;
 				}[]);
@@ -167,20 +209,23 @@ export function searchSqliteFts(
 				source: "session_note",
 				id: row.chat_id,
 				chatId: row.chat_id,
+				...(row.chat_title ? { title: row.chat_title } : {}),
+				href: `/chat/${row.chat_id}`,
 				snippet: row.snippet,
 				score: row.score,
 			});
 		}
 	}
 
-	if (activeSources.has("graph_node")) {
+	if (activeSources.has("graph_node") && hasTable(db, "fts_graph_nodes")) {
 		const rows = db
 			.prepare(
-				"SELECT node_id, snippet(fts_graph_nodes, -1, '<mark>', '</mark>', '…', 24) AS snippet, bm25(fts_graph_nodes) AS score " +
+				"SELECT node_id, label, snippet(fts_graph_nodes, -1, '<mark>', '</mark>', '…', 24) AS snippet, bm25(fts_graph_nodes) AS score " +
 					"FROM fts_graph_nodes WHERE fts_graph_nodes MATCH ? ORDER BY score ASC LIMIT ?",
 			)
 			.all(matchExpr, limit) as {
 			node_id: string;
+			label: string;
 			snippet: string;
 			score: number;
 		}[];
@@ -188,6 +233,106 @@ export function searchSqliteFts(
 			results.push({
 				source: "graph_node",
 				id: row.node_id,
+				title: row.label,
+				href: `/?node=${encodeURIComponent(row.node_id)}`,
+				snippet: row.snippet,
+				score: row.score,
+			});
+		}
+	}
+
+	if (activeSources.has("mistake") && hasTable(db, "mistakes_fts") && hasTable(db, "mistakes")) {
+		const rows = db
+			.prepare(
+				"SELECT m.id AS mistake_id, m.concept, m.subject, m.cause, m.status, " +
+					"snippet(mistakes_fts, -1, '<mark>', '</mark>', '…', 24) AS snippet, bm25(mistakes_fts) AS score " +
+					"FROM mistakes_fts JOIN mistakes m ON m.id = mistakes_fts.mistake_id " +
+					"WHERE mistakes_fts MATCH ? AND m.deleted_at IS NULL AND m.status IN ('pending', 'saved') " +
+					"ORDER BY score ASC LIMIT ?",
+			)
+			.all(matchExpr, limit) as {
+			mistake_id: string;
+			concept: string;
+			subject: string;
+			cause: string;
+			status: string;
+			snippet: string;
+			score: number;
+		}[];
+		for (const row of rows) {
+			results.push({
+				source: "mistake",
+				id: row.mistake_id,
+				title: row.concept,
+				subtitle: `${row.subject} · ${row.cause}`,
+				href: "/mistakes",
+				snippet: row.snippet,
+				score: row.score,
+			});
+		}
+	}
+
+	if (activeSources.has("reading") && hasTable(db, "readings_fts") && hasTable(db, "readings")) {
+		const rows = db
+			.prepare(
+				"SELECT r.id AS reading_id, r.title, r.kind, " +
+					"snippet(readings_fts, -1, '<mark>', '</mark>', '…', 24) AS snippet, bm25(readings_fts) AS score " +
+					"FROM readings_fts JOIN readings r ON r.id = readings_fts.reading_id " +
+					"WHERE readings_fts MATCH ? " +
+					"ORDER BY score ASC LIMIT ?",
+			)
+			.all(matchExpr, limit) as {
+			reading_id: string;
+			title: string;
+			kind: string;
+			snippet: string;
+			score: number;
+		}[];
+		for (const row of rows) {
+			results.push({
+				source: "reading",
+				id: row.reading_id,
+				title: row.title,
+				subtitle: row.kind,
+				href: `/readings/${row.reading_id}`,
+				snippet: row.snippet,
+				score: row.score,
+			});
+		}
+	}
+
+	if (
+		activeSources.has("path_node") &&
+		hasTable(db, "learning_path_nodes_fts") &&
+		hasTable(db, "learning_path_nodes")
+	) {
+		const rows = db
+			.prepare(
+				"SELECT n.id AS node_id, n.path_id, n.title, n.goal, p.title AS path_title, " +
+					"snippet(learning_path_nodes_fts, -1, '<mark>', '</mark>', '…', 24) AS snippet, bm25(learning_path_nodes_fts) AS score " +
+					"FROM learning_path_nodes_fts " +
+					"JOIN learning_path_nodes n ON n.id = learning_path_nodes_fts.node_id " +
+					"LEFT JOIN learning_paths p ON p.id = n.path_id " +
+					"WHERE learning_path_nodes_fts MATCH ? " +
+					"ORDER BY score ASC LIMIT ?",
+			)
+			.all(matchExpr, limit) as {
+			node_id: string;
+			path_id: string;
+			title: string;
+			goal: string;
+			path_title: string | null;
+			snippet: string;
+			score: number;
+		}[];
+		for (const row of rows) {
+			results.push({
+				source: "path_node",
+				id: row.node_id,
+				pathId: row.path_id,
+				title: row.title,
+				...(row.path_title ? { subtitle: row.path_title } : row.goal ? { subtitle: row.goal } : {}),
+				href: `/paths/${row.path_id}`,
 				snippet: row.snippet,
 				score: row.score,
 			});

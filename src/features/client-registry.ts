@@ -10,6 +10,7 @@ import type {
 	ToolPartRenderProps,
 } from "./client-types.ts";
 import { codingQuestionsClient } from "./coding-questions/ui/index.ts";
+import { learningPathClient } from "./learning-path/ui/client.ts";
 import { mistakesClient } from "./mistakes/ui/client.ts";
 import { readingsClient } from "./readings/ui/client.ts";
 import { sessionNotesClient } from "./session-notes/ui/index.ts";
@@ -20,6 +21,7 @@ import { sessionNotesClient } from "./session-notes/ui/index.ts";
  */
 export const CLIENT_FEATURES: readonly ClientFeature[] = [
 	codingQuestionsClient,
+	learningPathClient,
 	mistakesClient,
 	readingsClient,
 	sessionNotesClient,

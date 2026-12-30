@@ -1,0 +1,612 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+	BookOpenIcon,
+	CircleXIcon,
+	CompassIcon,
+	DumbbellIcon,
+	KeyboardIcon,
+	MessageSquareIcon,
+	NotebookPenIcon,
+	PaletteIcon,
+	PlusIcon,
+	SearchIcon,
+	SettingsIcon,
+	SparklesIcon,
+	WaypointsIcon,
+} from "@/components/icons";
+import { HostDialog } from "@/components/host-dialog";
+import { useRouter } from "@/components/navigation";
+import { useAppearance } from "@/components/settings/appearance";
+import { useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
+import { fuzzyScore, type AppearanceSettings, type Theme } from "@/src/core";
+
+export const COMMAND_PALETTE_EVENT = "lh:kbd-command-palette";
+
+export type FtsSearchResultSource =
+	| "chat"
+	| "message"
+	| "session_note"
+	| "graph_node"
+	| "mistake"
+	| "reading"
+	| "path_node";
+
+interface FtsResultPayload {
+	source: FtsSearchResultSource;
+	id: string;
+	chatId?: string;
+	pathId?: string;
+	title?: string;
+	subtitle?: string;
+	role?: string;
+	href?: string;
+	snippet: string;
+	score: number;
+}
+
+export type PaletteCategory =
+	| "action"
+	| "theme"
+	| "chat"
+	| "mistake"
+	| "reading"
+	| "note"
+	| "path_node"
+	| "graph_node";
+
+export type PaletteExecution =
+	| { kind: "route"; href: string }
+	| { kind: "settings" }
+	| { kind: "theme"; themeId: string; mode: Theme["mode"] };
+
+export interface PaletteItem {
+	id: string;
+	category: PaletteCategory;
+	title: string;
+	subtitle?: string;
+	snippet?: string;
+	badge?: string;
+	shortcut?: string | null;
+	iconKey?: string;
+	searchFields: string[];
+	execution: PaletteExecution;
+}
+
+export interface PaletteSection {
+	category: PaletteCategory;
+	label: string;
+	items: PaletteItem[];
+}
+
+const SECTION_ORDER: readonly PaletteCategory[] = [
+	"action",
+	"chat",
+	"mistake",
+	"reading",
+	"note",
+	"path_node",
+	"graph_node",
+	"theme",
+];
+
+const SECTION_LABELS: Record<PaletteCategory, string> = {
+	action: "Actions",
+	theme: "Themes",
+	chat: "Chats",
+	mistake: "Mistakes",
+	reading: "Readings",
+	note: "Notes",
+	path_node: "Learning Paths",
+	graph_node: "Graph nodes",
+};
+
+const FTS_DEBOUNCE_MS = 120;
+
+export function builtInPaletteActions(): PaletteItem[] {
+	return [
+		{
+			id: "action:new-teach",
+			category: "action",
+			title: "New Teach session",
+			badge: "Action",
+			shortcut: "⌘N",
+			iconKey: "new-teach",
+			searchFields: ["New Teach session", "create teach chat lesson"],
+			execution: { kind: "route", href: "/chat/new" },
+		},
+		{
+			id: "action:new-practice",
+			category: "action",
+			title: "New Practice session",
+			badge: "Action",
+			iconKey: "new-practice",
+			searchFields: ["New Practice session", "quiz drill exercises"],
+			execution: { kind: "route", href: "/chat/new?mode=practice" },
+		},
+		{
+			id: "action:mistakes",
+			category: "action",
+			title: "Mistakes",
+			badge: "Page",
+			iconKey: "mistakes",
+			searchFields: ["Mistakes", "errors wrong misses review"],
+			execution: { kind: "route", href: "/mistakes" },
+		},
+		{
+			id: "action:readings",
+			category: "action",
+			title: "Readings",
+			badge: "Page",
+			iconKey: "readings",
+			searchFields: ["Readings", "library companion primer overview recap"],
+			execution: { kind: "route", href: "/readings" },
+		},
+		{
+			id: "action:learning-paths",
+			category: "action",
+			title: "Learning Paths",
+			badge: "Page",
+			iconKey: "paths",
+			searchFields: ["Learning Paths", "curriculum roadmap syllabus modules"],
+			execution: { kind: "route", href: "/paths" },
+		},
+		{
+			id: "action:open-settings",
+			category: "action",
+			title: "Open Settings",
+			badge: "Action",
+			shortcut: "⌘,",
+			iconKey: "settings",
+			searchFields: ["Open Settings", "preferences config appearance models keyboard"],
+			execution: { kind: "settings" },
+		},
+	];
+}
+
+function ftsSourceToCategory(source: FtsSearchResultSource): PaletteCategory {
+	switch (source) {
+		case "chat":
+		case "message":
+			return "chat";
+		case "mistake":
+			return "mistake";
+		case "reading":
+			return "reading";
+		case "session_note":
+			return "note";
+		case "path_node":
+			return "path_node";
+		case "graph_node":
+			return "graph_node";
+	}
+}
+
+function ftsResultToPaletteItem(r: FtsResultPayload): PaletteItem {
+	const category = ftsSourceToCategory(r.source);
+	const href =
+		r.href ??
+		(r.source === "mistake"
+			? "/mistakes"
+			: r.source === "reading"
+				? `/readings/${r.id}`
+				: r.source === "path_node" && r.pathId
+					? `/paths/${r.pathId}`
+					: r.chatId
+						? `/chat/${r.chatId}`
+						: "/");
+
+	const badge =
+		r.source === "chat"
+			? "Chat"
+			: r.source === "message"
+				? r.role === "user"
+					? "You"
+					: "Message"
+				: r.source === "session_note"
+					? "Note"
+					: r.source === "mistake"
+						? "Mistake"
+						: r.source === "reading"
+							? "Reading"
+							: r.source === "path_node"
+								? "Path node"
+								: "Graph";
+
+	return {
+		id: `fts:${r.source}:${r.id}`,
+		category,
+		title: r.title?.trim() || r.snippet.replace(/<\/?mark>/g, "").slice(0, 80) || r.id,
+		subtitle: r.subtitle,
+		snippet: r.snippet,
+		badge,
+		searchFields: [r.title ?? "", r.subtitle ?? "", r.snippet],
+		execution: { kind: "route", href },
+	};
+}
+
+function groupPaletteItems(items: readonly PaletteItem[]): PaletteSection[] {
+	const buckets = new Map<PaletteCategory, PaletteItem[]>();
+	for (const item of items) {
+		const existing = buckets.get(item.category);
+		if (existing) existing.push(item);
+		else buckets.set(item.category, [item]);
+	}
+	return SECTION_ORDER.filter((category) => (buckets.get(category)?.length ?? 0) > 0).map((category) => ({
+		category,
+		label: SECTION_LABELS[category],
+		items: buckets.get(category) ?? [],
+	}));
+}
+
+function renderHighlightedSnippet(raw: string): ReactNode {
+	const parts = raw.split(/(<mark>.*?<\/mark>)/g);
+	return parts.map((part, index) => {
+		if (part.startsWith("<mark>") && part.endsWith("</mark>")) {
+			return (
+				<mark
+					key={index}
+					className="rounded-sm bg-accent px-0.5 font-medium text-foreground"
+				>
+					{part.slice(6, -7)}
+				</mark>
+			);
+		}
+		return <span key={index}>{part}</span>;
+	});
+}
+
+function PaletteRowIcon({ item }: { item: PaletteItem }) {
+	const cls = "size-3.5 shrink-0 text-muted-foreground";
+	if (item.category === "chat") return <MessageSquareIcon className={cls} />;
+	if (item.category === "mistake") return <CircleXIcon className={cls} />;
+	if (item.category === "reading") return <BookOpenIcon className={cls} />;
+	if (item.category === "note") return <NotebookPenIcon className={cls} />;
+	if (item.category === "path_node") return <CompassIcon className={cls} />;
+	if (item.category === "graph_node") return <WaypointsIcon className={cls} />;
+	if (item.category === "theme") return <PaletteIcon className={cls} />;
+	switch (item.iconKey) {
+		case "new-teach":
+			return <PlusIcon className={cls} />;
+		case "new-practice":
+			return <DumbbellIcon className={cls} />;
+		case "mistakes":
+			return <CircleXIcon className={cls} />;
+		case "readings":
+			return <BookOpenIcon className={cls} />;
+		case "paths":
+			return <CompassIcon className={cls} />;
+		case "settings":
+			return <SettingsIcon className={cls} />;
+		default:
+			return <SparklesIcon className={cls} />;
+	}
+}
+
+export interface CommandPaletteProps {
+	initialOpen?: boolean;
+	onOpenSettings?: () => void;
+}
+
+export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandPaletteProps = {}) {
+	const router = useRouter();
+	const { open: openSettingsDialog } = useSettingsDialog();
+	const { themes, activeTheme, delta, onAppearanceChange } = useAppearance();
+	const openSettings = onOpenSettings ?? openSettingsDialog;
+
+	const [open, setOpen] = useState(initialOpen);
+	const [query, setQuery] = useState("");
+	const [activeIndex, setActiveIndex] = useState(0);
+	const [ftsResults, setFtsResults] = useState<FtsResultPayload[]>([]);
+	const [searching, setSearching] = useState(false);
+
+	const inputRef = useRef<HTMLInputElement>(null);
+	const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+	const pendingAfterCloseRef = useRef<PaletteExecution | null>(null);
+
+	// Toggle on Cmd+K / Ctrl+K (capture phase so it opens reliably across views)
+	// and on the custom lh:kbd-command-palette window event.
+	useEffect(() => {
+		const toggle = () => {
+			setOpen((prev) => {
+				const next = !prev;
+				if (next) {
+					setQuery("");
+					setFtsResults([]);
+					setActiveIndex(0);
+				}
+				return next;
+			});
+		};
+		const onKeyDown = (e: KeyboardEvent) => {
+			if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+				e.preventDefault();
+				e.stopPropagation();
+				toggle();
+			}
+		};
+		window.addEventListener("keydown", onKeyDown, true);
+		window.addEventListener(COMMAND_PALETTE_EVENT, toggle);
+		return () => {
+			window.removeEventListener("keydown", onKeyDown, true);
+			window.removeEventListener(COMMAND_PALETTE_EVENT, toggle);
+		};
+	}, []);
+
+	// Debounced unified FTS5 search across chats, mistakes, readings, notes, and learning paths.
+	useEffect(() => {
+		const trimmed = query.trim();
+		if (!open || !trimmed) {
+			setFtsResults([]);
+			setSearching(false);
+			return;
+		}
+		const ac = new AbortController();
+		setSearching(true);
+		const timer = window.setTimeout(() => {
+			fetch(`/api/fts-search?q=${encodeURIComponent(trimmed)}&limit=40`, {
+				cache: "no-store",
+				signal: ac.signal,
+			})
+				.then((res) => (res.ok ? (res.json() as Promise<{ results?: FtsResultPayload[] }>) : null))
+				.then((data) => {
+					if (!ac.signal.aborted) {
+						setFtsResults(Array.isArray(data?.results) ? data.results : []);
+					}
+				})
+				.catch(() => {
+					if (!ac.signal.aborted) setFtsResults([]);
+				})
+				.finally(() => {
+					if (!ac.signal.aborted) setSearching(false);
+				});
+		}, FTS_DEBOUNCE_MS);
+
+		return () => {
+			window.clearTimeout(timer);
+			ac.abort();
+		};
+	}, [open, query]);
+
+	const actionItems = useMemo(() => builtInPaletteActions(), []);
+
+	const themeItems = useMemo<PaletteItem[]>(() => {
+		return themes.map((theme) => ({
+			id: `theme:${theme.id}`,
+			category: "theme",
+			title: `Switch theme: ${theme.name}`,
+			badge: activeTheme.id === theme.id ? "Active" : theme.mode,
+			searchFields: ["theme", "switch theme", "appearance", "color", theme.name, theme.mode],
+			execution: { kind: "theme", themeId: theme.id, mode: theme.mode },
+		}));
+	}, [themes, activeTheme.id]);
+
+	const visibleItems = useMemo<PaletteItem[]>(() => {
+		const trimmed = query.trim();
+		if (!trimmed) {
+			return [...actionItems, ...themeItems];
+		}
+
+		const scoredLocal: Array<{ item: PaletteItem; score: number }> = [];
+		for (const item of [...actionItems, ...themeItems]) {
+			const score = fuzzyScore(trimmed, ...item.searchFields);
+			if (score !== null) scoredLocal.push({ item, score });
+		}
+		scoredLocal.sort((a, b) => b.score - a.score);
+
+		const remoteItems = ftsResults.map(ftsResultToPaletteItem);
+		return [...scoredLocal.map((entry) => entry.item), ...remoteItems];
+	}, [actionItems, themeItems, query, ftsResults]);
+
+	const sections = useMemo(() => groupPaletteItems(visibleItems), [visibleItems]);
+
+	useEffect(() => {
+		setActiveIndex((idx) => {
+			if (visibleItems.length === 0) return 0;
+			return Math.min(idx, visibleItems.length - 1);
+		});
+	}, [visibleItems.length]);
+
+	useEffect(() => {
+		if (!open || visibleItems.length === 0) return;
+		itemRefs.current[activeIndex]?.scrollIntoView?.({ block: "nearest" });
+	}, [open, activeIndex, visibleItems.length]);
+
+	const applyThemePreset = useCallback(
+		(themeId: string, mode: Theme["mode"]) => {
+			const nextAppearance: AppearanceSettings = {
+				...(delta ?? {}),
+				theme: themeId,
+				mode,
+			};
+			onAppearanceChange(nextAppearance);
+			void fetch("/api/settings/appearance", {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(nextAppearance),
+			}).catch(() => {});
+		},
+		[delta, onAppearanceChange],
+	);
+
+	useEffect(() => {
+		if (open) return;
+		const pending = pendingAfterCloseRef.current;
+		if (!pending) return;
+		pendingAfterCloseRef.current = null;
+		if (pending.kind === "settings") {
+			openSettings();
+		} else if (pending.kind === "theme") {
+			applyThemePreset(pending.themeId, pending.mode);
+		}
+	}, [open, openSettings, applyThemePreset]);
+
+	const executeItem = useCallback(
+		(item: PaletteItem) => {
+			const exec = item.execution;
+			if (exec.kind === "route") {
+				setOpen(false);
+				router.push(exec.href);
+				return;
+			}
+			pendingAfterCloseRef.current = exec;
+			setOpen(false);
+		},
+		[router],
+	);
+
+	const onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+		if (e.key === "ArrowDown") {
+			if (visibleItems.length === 0) return;
+			e.preventDefault();
+			setActiveIndex((i) => (i + 1) % visibleItems.length);
+			return;
+		}
+		if (e.key === "ArrowUp") {
+			if (visibleItems.length === 0) return;
+			e.preventDefault();
+			setActiveIndex((i) => (i - 1 + visibleItems.length) % visibleItems.length);
+			return;
+		}
+		if (e.key === "Enter") {
+			const item = visibleItems[activeIndex];
+			if (!item) return;
+			e.preventDefault();
+			executeItem(item);
+		}
+	};
+
+	let flatOffset = 0;
+
+	return (
+		<HostDialog
+			open={open}
+			onClose={() => {
+				setOpen(false);
+				return "closed";
+			}}
+			initialFocusRef={inputRef}
+			aria-label="Command palette"
+			backdropProps={{
+				"data-testid": "command-palette-backdrop",
+				className: "fixed inset-0 z-50 flex items-start justify-center bg-background/80 px-4 pt-[14vh]",
+			}}
+			frame={
+				<div
+					data-testid="command-palette"
+					className="lh-surface-dialog w-full max-w-xl overflow-hidden rounded-xl border border-border bg-card"
+					onClick={(e) => e.stopPropagation()}
+				/>
+			}
+		>
+			<div className="flex items-center gap-2 border-b border-border px-3 py-2.5 transition-colors focus-within:border-ring">
+				<SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+				<input
+					ref={inputRef}
+					type="text"
+					data-testid="command-palette-input"
+					value={query}
+					onChange={(e) => {
+						setQuery(e.target.value);
+						setActiveIndex(0);
+					}}
+					onKeyDown={onInputKeyDown}
+					placeholder="Search chats, mistakes, readings, notes, learning paths, or actions…"
+					aria-label="Command palette search"
+					spellCheck={false}
+					className="w-full min-w-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+				/>
+				<kbd className="shrink-0 rounded-sm border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+					Esc
+				</kbd>
+			</div>
+
+			<div
+				data-testid="command-palette-list"
+				role="listbox"
+				aria-label="Command palette results"
+				className="max-h-[60vh] overflow-y-auto p-1.5"
+			>
+				{visibleItems.length === 0 ? (
+					<div data-testid="command-palette-empty" className="px-3 py-8 text-center text-xs text-muted-foreground">
+						{searching ? "Searching…" : "No matching chats, mistakes, readings, notes, paths, or actions."}
+					</div>
+				) : (
+					sections.map((section) => {
+						const startIdx = flatOffset;
+						flatOffset += section.items.length;
+						return (
+							<div key={section.category} className="mb-1.5 last:mb-0">
+								<div className="px-2.5 pb-1 pt-1.5 font-ui text-xs font-medium text-muted-foreground">
+									{section.label}
+								</div>
+								<div className="flex flex-col gap-0.5">
+									{section.items.map((item, localIdx) => {
+										const idx = startIdx + localIdx;
+										const active = idx === activeIndex;
+										return (
+											<button
+												key={item.id}
+												ref={(el) => {
+													itemRefs.current[idx] = el;
+												}}
+												type="button"
+												role="option"
+												aria-selected={active}
+												data-testid="command-palette-item"
+												data-active={active ? "true" : undefined}
+												data-category={item.category}
+												onMouseEnter={() => setActiveIndex(idx)}
+												onClick={() => executeItem(item)}
+												className={`flex w-full items-center gap-2.5 rounded-lg border-l-2 px-2.5 py-2 text-left text-xs transition-colors ${
+													active
+														? "border-l-(--lh-accent) bg-accent text-foreground"
+														: "border-l-transparent text-foreground/90 hover:bg-accent/60"
+												}`}
+											>
+												<PaletteRowIcon item={item} />
+												<span className="min-w-0 flex-1">
+													<span className="block truncate font-prose text-sm leading-snug">
+														{item.title}
+													</span>
+													{item.snippet ? (
+														<span className="block truncate text-xs text-muted-foreground">
+															{renderHighlightedSnippet(item.snippet)}
+														</span>
+													) : item.subtitle ? (
+														<span className="block truncate text-xs text-muted-foreground">
+															{item.subtitle}
+														</span>
+													) : null}
+												</span>
+												{item.badge && (
+													<span className="lh-surface-sunken shrink-0 rounded-sm px-1.5 py-0.5 font-ui text-xs text-muted-foreground">
+														{item.badge}
+													</span>
+												)}
+												{item.shortcut && (
+													<kbd className="shrink-0 rounded-sm border border-border bg-background px-1.5 py-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+														{item.shortcut}
+													</kbd>
+												)}
+											</button>
+										);
+									})}
+								</div>
+							</div>
+						);
+					})
+				)}
+			</div>
+
+			<div className="flex items-center justify-between border-t border-border/70 px-3 py-1.5 font-ui text-xs text-muted-foreground">
+				<span className="flex items-center gap-2">
+					<KeyboardIcon className="size-3" />
+					<span>↑↓ navigate · ↵ select · Esc close</span>
+				</span>
+				{searching && <span className="tabular-nums">Searching…</span>}
+			</div>
+		</HostDialog>
+	);
+}
