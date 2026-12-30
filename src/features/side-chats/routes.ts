@@ -10,7 +10,10 @@
  */
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
+import type { RunAcpBinary } from "../../agent/antigravity/acp-agent.ts";
+import { ANTIGRAVITY_PROVIDER } from "../../agent/antigravity/constants.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
+import { resolveRoleSpec } from "../../core/settings-resolution.ts";
 import { modelsNotConfigured, ROLE_SLOT } from "../../core/settings.ts";
 import {
 	anchorPointsAtProse,
@@ -37,6 +40,14 @@ export interface SideChatsRouteContext {
 	getChat: (chatId: string) => { id: string; messages: readonly LhMessage[] } | null;
 	resolveEngine: (tier: SideChatTier) => ResolvedSideChatEngine | undefined;
 	systemPrompt: () => string;
+	/**
+	 * Awaited before `resolveEngine`. Production wiring refreshes the
+	 * Antigravity catalog when a slot names it (mirroring chat-handler),
+	 * so a cold catalog cannot make `piEngineForSpec` throw up front.
+	 */
+	prepareEngine?: (tier: SideChatTier) => Promise<void>;
+	/** Offline native ACP fixture (tests); production uses the managed ACP runner. */
+	runAcp?: RunAcpBinary;
 }
 
 async function getDefaultContext(): Promise<SideChatsRouteContext> {
@@ -54,6 +65,16 @@ async function getDefaultContext(): Promise<SideChatsRouteContext> {
 		},
 		resolveEngine: (tier) => resolveSideChatEngine(tier, { readSettings: () => settingsStore.readSettings() }),
 		systemPrompt: () => SIDE_CHAT_PROMPT,
+		prepareEngine: async () => {
+			const settings = settingsStore.readSettings();
+			const providers = [
+				resolveRoleSpec("researcher", settings)?.provider,
+				resolveRoleSpec("teacher", settings)?.provider,
+			];
+			if (!providers.includes(ANTIGRAVITY_PROVIDER)) return;
+			const { refreshConnectionCatalog } = await import("../../server/model-catalog.ts");
+			await refreshConnectionCatalog(ANTIGRAVITY_PROVIDER).catch(() => undefined);
+		},
 	};
 }
 
@@ -162,12 +183,13 @@ export function createSideChatsRoutes(options: CreateSideChatsRoutesOptions = {}
 				throw error;
 			}
 
-			const { store, getChat, resolveEngine, systemPrompt } = await getContext();
+			const { store, getChat, resolveEngine, systemPrompt, prepareEngine, runAcp } = await getContext();
 			const chat = getChat(chatId);
 			if (!chat) return c.json({ error: "Unknown chat" }, 404);
 			const thread = store.getThread(threadId, chatId);
 			if (!thread) return c.json({ error: "Unknown side thread" }, 404);
 
+			await prepareEngine?.(input.tier).catch(() => undefined);
 			const resolved = resolveEngine(input.tier);
 			if (!resolved) {
 				const missingSlot = input.tier === "strong" ? ROLE_SLOT.teacher : ROLE_SLOT.researcher;
@@ -195,6 +217,7 @@ export function createSideChatsRoutes(options: CreateSideChatsRoutesOptions = {}
 					systemPrompt: systemPrompt(),
 					turns,
 					signal,
+					runAcp,
 					onDelta: (delta, fullText) => {
 						send("delta", { delta, text: fullText });
 					},
@@ -226,7 +249,7 @@ export function createSideChatsRoutes(options: CreateSideChatsRoutesOptions = {}
 				return c.json({ error: "Missing chatId, threadId, or msgId" }, 400);
 			}
 
-			const { store, getChat, resolveEngine, systemPrompt } = await getContext();
+			const { store, getChat, resolveEngine, systemPrompt, prepareEngine, runAcp } = await getContext();
 			const chat = getChat(chatId);
 			if (!chat) return c.json({ error: "Unknown chat" }, 404);
 			const thread = store.getThread(threadId, chatId);
@@ -239,6 +262,7 @@ export function createSideChatsRoutes(options: CreateSideChatsRoutesOptions = {}
 				return c.json({ error: "retry-strong targets an assistant message" }, 400);
 			}
 
+			await prepareEngine?.("strong").catch(() => undefined);
 			const resolved = resolveEngine("strong");
 			if (!resolved) {
 				return c.json(modelsNotConfigured([ROLE_SLOT.teacher]), 503);
@@ -263,6 +287,7 @@ export function createSideChatsRoutes(options: CreateSideChatsRoutesOptions = {}
 					systemPrompt: systemPrompt(),
 					turns,
 					signal,
+					runAcp,
 					onDelta: (delta, fullText) => {
 						send("delta", { delta, text: fullText });
 					},

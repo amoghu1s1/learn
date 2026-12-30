@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { describe, it } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -10,11 +11,15 @@ import {
 import { Hono } from "hono";
 
 import { applySchema, SCHEMA_VERSION } from "../src/store/sqlite/schema.ts";
+import type { RunAcpBinary } from "../src/agent/antigravity/acp-agent.ts";
+import { modelFromAntigravityOffer, setAntigravityModels } from "../src/agent/antigravity/catalog.ts";
+import { rejectAntigravityStream } from "../src/agent/antigravity/provider.ts";
 import type { PiEngine } from "../src/agent/models.ts";
 import {
 	createReadingTools,
 	createReadingsRoutes,
 	createSqliteReadingsStore,
+	resolveReadingsEngine,
 	runPassageDiscussionReply,
 	runReadingGeneration,
 	SUGGEST_READING_ACK,
@@ -58,6 +63,34 @@ function mockEngine(replyText: string): PiEngine {
 			return stream;
 		},
 	};
+}
+
+/** A minimal fake `agy acp` process answering prompts with fixed chunks. */
+function fakeAcpRunner(modelId: string, chunks: string[]): RunAcpBinary {
+	const script = `
+		const readline = require("node:readline");
+		const rl = readline.createInterface({ input: process.stdin });
+		const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+		const MODEL = ${JSON.stringify(modelId)};
+		const CHUNKS = ${JSON.stringify(chunks)};
+		rl.on("line", (line) => {
+			const msg = JSON.parse(line);
+			if (msg.method === "initialize") {
+				send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "Antigravity ACP Server", version: "1.5.28" }, agentCapabilities: { mcpCapabilities: { http: true }, sessionCapabilities: { resume: {}, close: {} } } } });
+			} else if (msg.method === "session/new" || msg.method === "session/resume") {
+				send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "sess_fake", configOptions: [{ id: "model", type: "select", currentValue: MODEL, options: [{ value: MODEL, name: MODEL }] }] } });
+			} else if (msg.method === "session/set_model" || msg.method === "session/close" || msg.method === "session/set_config_option") {
+				send({ jsonrpc: "2.0", id: msg.id, result: {} });
+			} else if (msg.method === "session/prompt") {
+				for (const chunk of CHUNKS) {
+					send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "sess_fake", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: chunk } } } });
+				}
+				send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn", usage: { inputTokens: 10, outputTokens: 5 } } });
+			}
+		});
+	`;
+	return (_args, options) =>
+		spawn(process.execPath, ["-e", script], { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
 }
 
 function graphRowCounts(db: DatabaseSync) {
@@ -417,6 +450,69 @@ describe("readings vertical slice (Phase 7C-1)", () => {
 			const resDel = await app.request(`/api/readings/${mistakeBody.reading.id}`, { method: "DELETE" });
 			assert.equal(resDel.status, 200);
 			assert.equal(store.getDiscussion(discBody.discussion.id), null);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("resolves antigravity slots to managed ACP engines", () => {
+		setAntigravityModels([modelFromAntigravityOffer({ id: "gemini-helium", name: "Gemini Helium" })]);
+		try {
+			const settings = {
+				version: 1,
+				models: {
+					cheap: { model: { provider: "antigravity", id: "gemini-helium" } },
+					strong: { model: { provider: "openai", id: "gpt-4o" } },
+				},
+			} as never;
+			const engine = resolveReadingsEngine({ readSettings: () => settings });
+			assert.ok(engine);
+			assert.equal(engine.model.provider, "antigravity");
+			assert.equal(engine.model.id, "gemini-helium");
+		} finally {
+			setAntigravityModels([]);
+		}
+	});
+
+	it("routes Antigravity engines through managed ACP for generation and passage discussion", async () => {
+		const db = makeMemoryDb();
+		try {
+			const store = createSqliteReadingsStore(db);
+			const engine: PiEngine = {
+				model: modelFromAntigravityOffer({ id: "gemini-4-neon", name: "Gemini Neon" }),
+				streamFn: rejectAntigravityStream,
+				level: "off",
+			};
+
+			const created = store.create({
+				id: "rdg-acp",
+				kind: "primer",
+				title: "Limits primer",
+				status: "generating",
+				snapshot: { kind: "primer", capturedAt: "2026-01-01T00:00:00.000Z", topic: "Limits" },
+			});
+			const generated = await runReadingGeneration(created.id, {
+				store,
+				engine,
+				runAcp: fakeAcpRunner("gemini-4-neon", ["ACP generated body."]),
+			});
+			assert.equal(generated?.status, "ready");
+			assert.equal(generated?.contentMd, "ACP generated body.");
+			assert.equal(generated?.errorText, null);
+
+			const disc = store.createDiscussion({
+				id: "disc-acp",
+				readingId: created.id,
+				passageQuote: "ACP generated body.",
+			});
+			const updatedDisc = await runPassageDiscussionReply(generated!, disc, "Why?", {
+				store,
+				engine,
+				runAcp: fakeAcpRunner("gemini-4-neon", ["ACP discussion answer."]),
+			});
+			assert.equal(updatedDisc?.messages.length, 1);
+			assert.equal(updatedDisc?.messages[0]?.role, "assistant");
+			assert.equal(updatedDisc?.messages[0]?.content, "ACP discussion answer.");
 		} finally {
 			db.close();
 		}

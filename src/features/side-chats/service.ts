@@ -5,9 +5,21 @@
  * `piEngineForSpec`, and supports `tier: "strong"` for 1-click "Retry with Strong".
  * Completely independent of main-turn liveness: never claims turn locks, never
  * touches `messages`, never triggers extraction or compaction.
+ *
+ * Antigravity engines carry a refuse-raw-inference streamFn BY DESIGN
+ * (`piEngineForSpec`): they run only through managed native ACP tasks. The
+ * ACP branch below mirrors the visual-maker/PDF-reader pattern — a
+ * tool-less `createAppAgent` with the side-chat turns seeded as history —
+ * so `antigravity/*` slots stream here exactly as they do in the main
+ * chat, instead of throwing the raw-inference refusal.
  */
+import { randomUUID } from "node:crypto";
+import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { normalizeContext, type AssistantMessageEvent, type Message } from "@earendil-works/pi-ai";
-import { piEngineForSpec, type PiEngine } from "../../agent/models.ts";
+import { createAppAgent } from "../../agent/app-agent.ts";
+import { closeLiveAcpSession, type RunAcpBinary } from "../../agent/antigravity/acp-agent.ts";
+import { ANTIGRAVITY_PROVIDER } from "../../agent/antigravity/constants.ts";
+import { APP_IDENTITY, piEngineForSpec, type PiEngine } from "../../agent/models.ts";
 import { resolveRoleSpec } from "../../core/settings-resolution.ts";
 import { ROLE_SLOT, type UserSettings } from "../../core/settings.ts";
 import type { SideChatTier, SideModelTurn } from "./contract.ts";
@@ -98,6 +110,8 @@ export interface StreamSideChatOptions {
 	turns: readonly SideModelTurn[];
 	signal?: AbortSignal;
 	onDelta: (delta: string, fullText: string) => void;
+	/** Offline native ACP fixture; analogous to an injected Pi stream. */
+	runAcp?: RunAcpBinary;
 }
 
 export interface StreamSideChatResult {
@@ -107,12 +121,108 @@ export interface StreamSideChatResult {
 }
 
 /**
- * Streams a single tool-less assistant reply from `engine.streamFn`.
- * Emits incremental text deltas via `onDelta(delta, fullText)`.
+ * The managed-ACP arm: Antigravity owns its native agent loop, so the reply
+ * is driven through `createAppAgent` (which swaps in the ACP frontend for
+ * this provider) with the side-chat turns seeded as history and NO tools.
+ * Text deltas arrive as `message_update` events, exactly like the Pi loop.
+ */
+async function streamSideChatReplyViaAcp(opts: StreamSideChatOptions): Promise<StreamSideChatResult> {
+	const sessionId = randomUUID();
+	const acpSessionKey = `side-chat:${sessionId}`;
+	const messages = turnsToPiMessages(opts.turns, opts.engine.model) as unknown as AgentMessage[];
+	let fullText = "";
+	let finalText = "";
+	let errorMessage: string | undefined;
+	let aborted = false;
+	let turns = 0;
+
+	const agent = createAppAgent(
+		{
+			identity: APP_IDENTITY,
+			sessionId,
+			initialState: {
+				systemPrompt: opts.systemPrompt,
+				model: opts.engine.model,
+				thinkingLevel: opts.engine.level,
+				tools: [],
+				messages,
+			},
+			streamFn: opts.engine.streamFn,
+			prepareRequest: () => {
+				opts.signal?.throwIfAborted();
+			},
+			finishTurn: () => {
+				turns++;
+				if (turns >= 1) return { action: "end" };
+			},
+		},
+		{
+			chatId: acpSessionKey,
+			runAcp: opts.runAcp,
+		},
+	);
+	const onAbort = () => agent.abort();
+	opts.signal?.addEventListener("abort", onAbort, { once: true });
+	agent.subscribe((event) => {
+		if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta" && event.assistantMessageEvent.delta) {
+			fullText += event.assistantMessageEvent.delta;
+			opts.onDelta(event.assistantMessageEvent.delta, fullText);
+		} else if (event.type === "message_end" && event.message.role === "assistant") {
+			const m = event.message as { stopReason?: string; errorMessage?: string; content?: Array<{ type?: string; text?: string }> };
+			finalText = (m.content ?? [])
+				.filter((c) => c.type === "text" && typeof c.text === "string")
+				.map((c) => c.text!)
+				.join("");
+			if (m.stopReason === "aborted") aborted = true;
+			else if (m.stopReason === "error") errorMessage = m.errorMessage ?? "The side-chat model call failed.";
+		}
+	});
+
+	try {
+		await agent.continue();
+	} catch (error) {
+		if (opts.signal?.aborted || aborted || (error instanceof Error && error.name === "AbortError")) {
+			return { text: fullText || finalText, outcome: "aborted" };
+		}
+		return {
+			text: fullText || finalText,
+			outcome: "error",
+			errorMessage: error instanceof Error ? error.message : String(error),
+		};
+	} finally {
+		opts.signal?.removeEventListener("abort", onAbort);
+		await closeLiveAcpSession(acpSessionKey);
+	}
+
+	if (errorMessage !== undefined) {
+		return {
+			text: fullText || finalText,
+			outcome: opts.signal?.aborted ? "aborted" : "error",
+			errorMessage,
+		};
+	}
+	if (aborted || opts.signal?.aborted) {
+		return { text: fullText || finalText, outcome: "aborted" };
+	}
+	if (!fullText && finalText) {
+		fullText = finalText;
+		opts.onDelta(finalText, fullText);
+	}
+	return { text: fullText, outcome: "done" };
+}
+
+/**
+ * Streams a single tool-less assistant reply. API-key providers stream from
+ * `engine.streamFn`; Antigravity engines route through the managed ACP arm
+ * above (their `streamFn` refuses raw inference by design). Emits
+ * incremental text deltas via `onDelta(delta, fullText)`.
  */
 export async function streamSideChatReply(opts: StreamSideChatOptions): Promise<StreamSideChatResult> {
 	if (opts.signal?.aborted) {
 		return { text: "", outcome: "aborted" };
+	}
+	if (opts.engine.model.provider === ANTIGRAVITY_PROVIDER) {
+		return streamSideChatReplyViaAcp(opts);
 	}
 
 	const messages = turnsToPiMessages(opts.turns, opts.engine.model);

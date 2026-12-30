@@ -12,6 +12,7 @@
  */
 import type { PiEngine } from "../../agent/models.ts";
 import { piEngineForSpec } from "../../agent/models.ts";
+import type { RunAcpBinary } from "../../agent/antigravity/acp-agent.ts";
 import { runSubagent } from "../../agent/subagents/pi-run.ts";
 import { resolveRoleSpec } from "../../core/settings-resolution.ts";
 import { modelsNotConfigured, ROLE_SLOT, type UserSettings } from "../../core/settings.ts";
@@ -196,6 +197,15 @@ export interface ReadingRunnerDeps {
 	engine?: PiEngine;
 	/** Dynamic resolver using Learn's settings (used when `engine` is omitted). */
 	resolveEngine?: () => PiEngine | undefined;
+	/**
+	 * Awaited before engine resolution. Production wiring refreshes the
+	 * Antigravity catalog here (mirroring chat-handler's `prepareEngine`),
+	 * so a cold catalog cannot make `piEngineForSpec` throw before the
+	 * managed-ACP path in `runSubagent` ever gets the engine.
+	 */
+	prepareEngine?: () => Promise<void>;
+	/** Offline native ACP fixture; analogous to an injected Pi stream. */
+	runAcp?: RunAcpBinary;
 	signal?: AbortSignal;
 }
 
@@ -214,7 +224,17 @@ export async function runReadingGeneration(
 	const existing = deps.store.get(readingId);
 	if (!existing) return null;
 
-	const engine = pickEngine(deps);
+	let engine: PiEngine | undefined;
+	try {
+		await deps.prepareEngine?.();
+		engine = pickEngine(deps);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return deps.store.update(readingId, {
+			status: "failed",
+			errorText: message,
+		});
+	}
 	if (!engine) {
 		return deps.store.update(readingId, {
 			status: "failed",
@@ -226,6 +246,7 @@ export async function runReadingGeneration(
 		const result = await runSubagent([], {
 			role: "researcher",
 			engine,
+			runAcp: deps.runAcp,
 			systemPrompt: composeReadingSystemPrompt(existing.kind),
 			prompt: readingTaskText({
 				kind: existing.kind,
@@ -266,6 +287,7 @@ export async function runPassageDiscussionReply(
 	question: string,
 	deps: ReadingRunnerDeps,
 ): Promise<ReadingDiscussionRecord | null> {
+	await deps.prepareEngine?.();
 	const engine = pickEngine(deps);
 	if (!engine) {
 		return deps.store.getDiscussion(discussion.id);
@@ -274,6 +296,7 @@ export async function runPassageDiscussionReply(
 	const result = await runSubagent([], {
 		role: "researcher",
 		engine,
+		runAcp: deps.runAcp,
 		systemPrompt: composeDiscussionSystemPrompt(),
 		prompt: discussionTaskText(reading, discussion, question),
 		maxTurns: 2,

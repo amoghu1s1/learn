@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import { Hono } from "hono";
+import type { RunAcpBinary } from "../src/agent/antigravity/acp-agent.ts";
+import { modelFromAntigravityOffer, setAntigravityModels } from "../src/agent/antigravity/catalog.ts";
+import { rejectAntigravityStream } from "../src/agent/antigravity/provider.ts";
 import type { PiEngine } from "../src/agent/models.ts";
 import type { LhMessage } from "../src/core/native-messages.ts";
 import type { UserSettings } from "../src/core/settings.ts";
@@ -13,6 +17,7 @@ import {
 	createSqliteSideChatStore,
 	formatUndeliveredSideExchanges,
 	resolveSideChatEngine,
+	streamSideChatReply,
 	sideChatLessonDocument,
 	sideChatModelTurns,
 	type SideChatTier,
@@ -80,6 +85,35 @@ function makeMockEngine(modelId: string, replies: string[]): PiEngine {
 			}) as unknown as ReturnType<PiEngine["streamFn"]>;
 		},
 	};
+}
+
+/** A minimal fake `agy acp` process: advertises one model, answers prompts
+ *  with fixed text chunks then end_turn. Mirrors tests/antigravity-acp.test.ts. */
+function fakeAcpRunner(modelId: string, chunks: string[]): RunAcpBinary {
+	const script = `
+		const readline = require("node:readline");
+		const rl = readline.createInterface({ input: process.stdin });
+		const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+		const MODEL = ${JSON.stringify(modelId)};
+		const CHUNKS = ${JSON.stringify(chunks)};
+		rl.on("line", (line) => {
+			const msg = JSON.parse(line);
+			if (msg.method === "initialize") {
+				send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "Antigravity ACP Server", version: "1.5.28" }, agentCapabilities: { mcpCapabilities: { http: true }, sessionCapabilities: { resume: {}, close: {} } } } });
+			} else if (msg.method === "session/new" || msg.method === "session/resume") {
+				send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "sess_fake", configOptions: [{ id: "model", type: "select", currentValue: MODEL, options: [{ value: MODEL, name: MODEL }] }] } });
+			} else if (msg.method === "session/set_model" || msg.method === "session/close" || msg.method === "session/set_config_option") {
+				send({ jsonrpc: "2.0", id: msg.id, result: {} });
+			} else if (msg.method === "session/prompt") {
+				for (const chunk of CHUNKS) {
+					send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "sess_fake", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: chunk } } } });
+				}
+				send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn", usage: { inputTokens: 10, outputTokens: 5 } } });
+			}
+		});
+	`;
+	return (_args, options) =>
+		spawn(process.execPath, ["-e", script], { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
 }
 
 function parseSseEvents(raw: string): Array<{ event: string; data: unknown }> {
@@ -436,6 +470,117 @@ describe("side-chats v6 schema, store, spoiler rule, and routes", () => {
 			assert.equal(delRes.status, 200);
 			const listAfter = (await (await app.request("/api/chats/chat-http/side-chats")).json()) as { threads: unknown[] };
 			assert.equal(listAfter.threads.length, 0);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("resolves antigravity cheap and strong slots to managed ACP engines", () => {
+		setAntigravityModels([
+			modelFromAntigravityOffer({ id: "gemini-helium", name: "Gemini Helium" }),
+			modelFromAntigravityOffer({ id: "gemini-4-neon", name: "Gemini Neon" }),
+		]);
+		try {
+			const settings = {
+				version: 1,
+				models: {
+					cheap: { model: { provider: "antigravity", id: "gemini-helium" } },
+					strong: { model: { provider: "antigravity", id: "gemini-4-neon" } },
+				},
+			} as unknown as UserSettings;
+
+			const cheap = resolveSideChatEngine("cheap", { readSettings: () => settings });
+			const strong = resolveSideChatEngine("strong", { readSettings: () => settings });
+
+			assert.ok(cheap);
+			assert.ok(strong);
+			assert.equal(cheap.modelId, "antigravity:gemini-helium");
+			assert.equal(cheap.engine.model.provider, "antigravity");
+			assert.equal(strong.tier, "strong");
+			assert.equal(strong.modelId, "antigravity:gemini-4-neon");
+			assert.equal(strong.engine.model.provider, "antigravity");
+		} finally {
+			setAntigravityModels([]);
+		}
+	});
+
+	it("streams an Antigravity side-chat reply through managed ACP instead of raw inference", async () => {
+		const engine: PiEngine = {
+			model: modelFromAntigravityOffer({ id: "gemini-4-neon", name: "Gemini Neon" }),
+			streamFn: rejectAntigravityStream,
+			level: "off",
+		};
+		const deltas: Array<[string, string]> = [];
+		const result = await streamSideChatReply({
+			engine,
+			systemPrompt: "Be concise.",
+			turns: [{ role: "user", text: "Side question: What is the prior?" }],
+			runAcp: fakeAcpRunner("gemini-4-neon", ["Hello ", "from ACP."]),
+			onDelta: (delta, fullText) => deltas.push([delta, fullText]),
+		});
+
+		assert.equal(result.outcome, "done");
+		assert.equal(result.text, "Hello from ACP.");
+		assert.equal(result.errorMessage, undefined);
+		assert.deepEqual(deltas, [
+			["Hello ", "Hello "],
+			["from ACP.", "Hello from ACP."],
+		]);
+	});
+
+	it("serves Antigravity side-chat replies over SSE via the managed ACP route", async () => {
+		const db = makeDb();
+		try {
+			seedChat(db, "chat-acp");
+			const store = createSqliteSideChatStore(db);
+			const messages: LhMessage[] = [makeAssistantText("m1", "Bayes theorem relates prior and posterior.")];
+			const acpEngine: PiEngine = {
+				model: modelFromAntigravityOffer({ id: "gemini-helium", name: "Gemini Helium" }),
+				streamFn: rejectAntigravityStream,
+				level: "off",
+			};
+
+			const app = new Hono().route(
+				"/api/chats/:chatId/side-chats",
+				createSideChatsRoutes({
+					getContext: () => ({
+						store,
+						getChat: (id) => (id === "chat-acp" ? { id, messages } : null),
+						resolveEngine: () => ({ engine: acpEngine, tier: "cheap" as const, modelId: "antigravity:gemini-helium" }),
+						systemPrompt: () => "Be concise.",
+						runAcp: fakeAcpRunner("gemini-helium", ["Routed via ACP."]),
+					}),
+				}),
+			);
+
+			const createRes = await app.request("/api/chats/chat-acp/side-chats", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					anchor: { messageId: "m1", partId: "m1-t0", blockIndex: 0, blockText: "Bayes theorem" },
+				}),
+			});
+			assert.equal(createRes.status, 201);
+			const { thread } = (await createRes.json()) as { thread: { id: string } };
+
+			const msgRes = await app.request(`/api/chats/chat-acp/side-chats/${thread.id}/messages`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ content: "What is the prior?" }),
+			});
+			assert.equal(msgRes.status, 200);
+			const events = parseSseEvents(await msgRes.text());
+			assert.equal(events.some((e) => e.event === "error"), false);
+			const deltaTexts = events
+				.filter((e) => e.event === "delta")
+				.map((e) => (e.data as { text: string }).text);
+			assert.deepEqual(deltaTexts, ["Routed via ACP."]);
+			const doneEvent = events.find((e) => e.event === "done");
+			assert.ok(doneEvent);
+			const assistantMsg = (doneEvent.data as { message: { content: string; modelId: string; tier: string } }).message;
+			assert.equal(assistantMsg.content, "Routed via ACP.");
+			assert.equal(assistantMsg.modelId, "antigravity:gemini-helium");
+			assert.equal(assistantMsg.tier, "cheap");
 		} finally {
 			db.close();
 		}

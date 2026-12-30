@@ -5,8 +5,11 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { Value } from "typebox/value";
 import type { PiEngine } from "../../agent/models.ts";
+import type { RunAcpBinary } from "../../agent/antigravity/acp-agent.ts";
+import { ANTIGRAVITY_PROVIDER } from "../../agent/antigravity/constants.ts";
 import { derivePlanStatusesLh, derivedNodeStatus, type PlanTree } from "../../core/contracts/plan.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
+import { resolveRoleSpec } from "../../core/settings-resolution.ts";
 import { sessionMarkdown } from "../../core/session-markdown.ts";
 import {
 	addDiscussionMessageInputSchema,
@@ -38,6 +41,7 @@ async function getDefaultContext(): Promise<{
 	store: ReadingsStore;
 	getChat: (chatId: string) => { title: string; messages: readonly LhMessage[]; tree?: PlanTree } | null;
 	resolveEngine: () => PiEngine | undefined;
+	prepareEngine?: () => Promise<void>;
 }> {
 	const { chatStore, getDb, settingsStore } = await import("../../store/sqlite/index.ts");
 	const db = getDb();
@@ -57,6 +61,16 @@ async function getDefaultContext(): Promise<{
 			};
 		},
 		resolveEngine: () => resolveReadingsEngine({ readSettings: () => settingsStore.readSettings() }),
+		prepareEngine: async () => {
+			const settings = settingsStore.readSettings();
+			const providers = [
+				resolveRoleSpec("researcher", settings)?.provider,
+				resolveRoleSpec("teacher", settings)?.provider,
+			];
+			if (!providers.includes(ANTIGRAVITY_PROVIDER)) return;
+			const { refreshConnectionCatalog } = await import("../../server/model-catalog.ts");
+			await refreshConnectionCatalog(ANTIGRAVITY_PROVIDER).catch(() => undefined);
+		},
 	};
 }
 
@@ -245,6 +259,8 @@ function buildSnapshotForRequest(
 export interface CreateReadingsRoutesOptions {
 	getContext?: typeof getDefaultContext;
 	engine?: PiEngine;
+	/** Offline native ACP fixture (tests); production uses the managed ACP runner. */
+	runAcp?: RunAcpBinary;
 }
 
 export function createReadingsRoutes(options: CreateReadingsRoutesOptions = {}) {
@@ -307,7 +323,7 @@ export function createReadingsRoutes(options: CreateReadingsRoutesOptions = {}) 
 				);
 			}
 
-			const { db, store, getChat, resolveEngine } = await getContext();
+			const { db, store, getChat, resolveEngine, prepareEngine } = await getContext();
 			const chat = input.chatId ? getChat(input.chatId) : null;
 			if (input.chatId && !chat) {
 				return c.json({ error: `Unknown chat: ${input.chatId}` }, 404);
@@ -336,6 +352,8 @@ export function createReadingsRoutes(options: CreateReadingsRoutesOptions = {}) 
 				store,
 				engine: options.engine,
 				resolveEngine,
+				prepareEngine,
+				runAcp: options.runAcp,
 			};
 
 			if (runAsync) {
@@ -370,7 +388,7 @@ export function createReadingsRoutes(options: CreateReadingsRoutesOptions = {}) 
 			if (!Value.Check(createDiscussionInputSchema, body)) {
 				return c.json({ error: "Invalid discussion payload" }, 400);
 			}
-			const { store, resolveEngine } = await getContext();
+			const { store, resolveEngine, prepareEngine } = await getContext();
 			const readingId = c.req.param("id");
 			const reading = store.get(readingId);
 			if (!reading) return c.json({ error: "Not found" }, 404);
@@ -390,6 +408,8 @@ export function createReadingsRoutes(options: CreateReadingsRoutesOptions = {}) 
 					store,
 					engine: options.engine,
 					resolveEngine,
+					prepareEngine,
+					runAcp: options.runAcp,
 				});
 				if (withReply) discussion = withReply;
 			}
@@ -406,7 +426,7 @@ export function createReadingsRoutes(options: CreateReadingsRoutesOptions = {}) 
 			if (!Value.Check(addDiscussionMessageInputSchema, body)) {
 				return c.json({ error: "Invalid discussion message payload" }, 400);
 			}
-			const { store, resolveEngine } = await getContext();
+			const { store, resolveEngine, prepareEngine } = await getContext();
 			const readingId = c.req.param("id");
 			const discussionId = c.req.param("discussionId");
 			const reading = store.get(readingId);
@@ -426,6 +446,8 @@ export function createReadingsRoutes(options: CreateReadingsRoutesOptions = {}) 
 				store,
 				engine: options.engine,
 				resolveEngine,
+				prepareEngine,
+				runAcp: options.runAcp,
 			});
 			if (withReply) updated = withReply;
 
