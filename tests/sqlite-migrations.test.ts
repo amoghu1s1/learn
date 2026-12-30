@@ -23,15 +23,15 @@ function migrationVersions(db: DatabaseSync): number[] {
 }
 
 describe("sqlite schema migrations", () => {
-	it("runs v1, v2, v3, and v4 on a fresh :memory: database and sets user_version = 4", () => {
+	it("runs v1, v2, v3, v4, and v5 on a fresh :memory: database and sets user_version = 5", () => {
 		const db = new DatabaseSync(":memory:");
 		try {
 			db.exec("PRAGMA foreign_keys = ON");
 			applySchema(db);
 
-			assert.equal(SCHEMA_VERSION, 4);
-			assert.equal(userVersion(db), 4);
-			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4]);
+			assert.equal(SCHEMA_VERSION, 5);
+			assert.equal(userVersion(db), 5);
+			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5]);
 			assert.ok(hasTable(db, "schema_migrations"));
 			assert.ok(hasTable(db, "chats"));
 			assert.ok(hasTable(db, "messages"));
@@ -43,11 +43,17 @@ describe("sqlite schema migrations", () => {
 			assert.ok(hasTable(db, "readings"));
 			assert.ok(hasTable(db, "reading_discussions"));
 			assert.ok(hasTable(db, "readings_fts"));
+			assert.ok(hasTable(db, "learning_paths"));
+			assert.ok(hasTable(db, "learning_path_nodes"));
+			assert.ok(hasTable(db, "learning_path_chats"));
+			assert.ok(hasTable(db, "learning_path_pivots"));
+			assert.ok(hasTable(db, "learning_path_artifacts"));
+			assert.ok(hasTable(db, "learning_path_nodes_fts"));
 
 			// Re-running is a no-op.
 			applySchema(db);
-			assert.equal(userVersion(db), 4);
-			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4]);
+			assert.equal(userVersion(db), 5);
+			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5]);
 		} finally {
 			db.close();
 		}
@@ -72,8 +78,8 @@ describe("sqlite schema migrations", () => {
 			});
 
 			applySchema(db);
-			assert.equal(userVersion(db), 4);
-			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4]);
+			assert.equal(userVersion(db), 5);
+			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5]);
 
 			// Existing row survives with NULL practice_meta_json
 			const existing = db.prepare("SELECT id, title, kind, practice_meta_json FROM chats WHERE id = ?").get("v1-chat") as {
@@ -142,8 +148,8 @@ describe("sqlite schema migrations", () => {
 			assert.equal(userVersion(db), 0);
 			applySchema(db);
 
-			assert.equal(userVersion(db), 4);
-			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4]);
+			assert.equal(userVersion(db), 5);
+			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5]);
 			const row = db.prepare("SELECT title FROM chats WHERE id = ?").get("phase3-chat") as
 				| { title: string }
 				| undefined;
@@ -153,29 +159,29 @@ describe("sqlite schema migrations", () => {
 		}
 	});
 
-	it("applies a synthetic v5 migration and preserves v1/v2/v3/v4 rows", () => {
+	it("applies a synthetic v6 migration and preserves v1..v5 rows", () => {
 		const db = new DatabaseSync(":memory:");
 		try {
 			db.exec("PRAGMA foreign_keys = ON");
 			applySchema(db);
 			db.prepare(
 				"INSERT INTO chats (id, title, kind, created_at, updated_at) VALUES (?, ?, 'teach', ?, ?)",
-			).run("chat-1", "Before v5", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+			).run("chat-1", "Before v6", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
 
-			const v5: SqliteMigration = {
-				version: 5,
-				name: "synthetic_v5",
-				sql: "CREATE TABLE test_v5 (id TEXT PRIMARY KEY, note TEXT NOT NULL);",
+			const v6: SqliteMigration = {
+				version: 6,
+				name: "synthetic_v6",
+				sql: "CREATE TABLE test_v6 (id TEXT PRIMARY KEY, note TEXT NOT NULL);",
 			};
-			applySchema(db, [...MIGRATIONS, v5]);
+			applySchema(db, [...MIGRATIONS, v6]);
 
-			assert.equal(userVersion(db), 5);
-			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5]);
-			assert.ok(hasTable(db, "test_v5"));
+			assert.equal(userVersion(db), 6);
+			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6]);
+			assert.ok(hasTable(db, "test_v6"));
 			const row = db.prepare("SELECT title FROM chats WHERE id = ?").get("chat-1") as
 				| { title: string }
 				| undefined;
-			assert.equal(row?.title, "Before v5");
+			assert.equal(row?.title, "Before v6");
 		} finally {
 			db.close();
 		}
@@ -191,14 +197,14 @@ describe("sqlite schema migrations", () => {
 					applySchema(db, [
 						...MIGRATIONS,
 						{
-							version: 5.5,
+							version: 6.5,
 							name: "invalid_version",
 							sql: "CREATE TABLE should_not_exist (id TEXT PRIMARY KEY);",
 						},
 					]),
 				/Invalid SQLite migration version/,
 			);
-			assert.equal(userVersion(db), 4);
+			assert.equal(userVersion(db), 5);
 			assert.equal(hasTable(db, "should_not_exist"), false);
 		} finally {
 			db.close();

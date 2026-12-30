@@ -72,7 +72,7 @@ import { usageWasAdmitted, type SubscriptionRequestCycle } from "./subscription-
 
 /** Which agent's prompt directory to compose. Practice (2026-10-04)
  *  composes ONLY its own directory — see prompt-segments.ts. */
-export type SessionKindPhase = "prober" | "teacher" | "practice" | "free";
+export type SessionKindPhase = "prober" | "teacher" | "practice" | "free" | "architect";
 export type AgentKind = SessionKindPhase;
 
 /** Reserve conversation builtins even when role/mechanics/settings gates hide them.
@@ -94,6 +94,9 @@ function sessionEvidenceDefaults(_phase: SessionKindPhase, enabled: boolean) {
 /** Compose source/override segments in discovery order. Tool-gated doctrine
  * follows actual registration, including any override at that segment key. */
 export function composeInstructions(kind: AgentKind, switches?: Record<string, boolean>, hasSessionMemory = false): string {
+	if (kind === "architect") {
+		return "You are the Path Architect. You design and refine structured Learning Paths using your learning-path tools.";
+	}
 	const segments = effectivePromptSegments(kind, switches ?? {});
 	const base = segments
 		.filter(segment => hasSessionMemory || segment.path !== SAVED_SESSION_EVIDENCE_SEGMENT)
@@ -117,6 +120,7 @@ const composedInstructions: Record<AgentKind, string> = {
 	teacher: composeInstructions("teacher"),
 	practice: composeInstructions("practice"),
 	free: composeInstructions("free"),
+	architect: composeInstructions("architect"),
 };
 
 // Money channel (wave 4): the chat-handler passes a per-turn collector;
@@ -331,7 +335,7 @@ function guardEmptyLengthStream(streamFn: StreamFunction): StreamFunction {
 }
 
 function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: AgentTool<any, any>[], extraSystemPrompt?: string) {
-	const engine = opts.engine ?? piEngineFor(kind === "free" ? "teacher" : kind as "prober" | "teacher");
+	const engine = opts.engine ?? piEngineFor(kind === "free" || kind === "architect" ? "teacher" : kind as "prober" | "teacher");
 	const stopper = makeQuestionStopper(kind);
 	const narrationGuard = narrationGuardApplies(kind, engine.model, opts.tools !== undefined);
 	const narrationHooks = narrationGuard ? makeNarrationGuard() : undefined;
@@ -351,7 +355,7 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		...evidenceTools,
 		...extraFeatureTools,
 	];
-	const composedPrompt = opts.promptSwitches || memory
+	const composedPrompt = kind !== "architect" && (opts.promptSwitches || memory)
 		? composeInstructions(kind, opts.promptSwitches, evidenceTools.length === SESSION_EVIDENCE_DEFAULTS.length)
 		: composedInstructions[kind]!;
 	const basePrompt = narrationGuard ? `${composedPrompt}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : composedPrompt;
@@ -531,8 +535,16 @@ export function createFreeAgent(ctx: FreeToolContext, opts: AgentBuildOptions) {
 	return baseAgentOptions("free", opts, Object.values(tools));
 }
 
+/** Path Architect agent: reuses native SSE, compaction, and model selection,
+ * receiving only the Architect prompt and SERVER_FEATURES chatTools for kind "architect". */
+export function createArchitectAgent(opts: AgentBuildOptions = {}) {
+	const tools = opts.tools ? Object.values(opts.tools) : [];
+	return baseAgentOptions("architect", opts, tools);
+}
+
 export type ProberAgent = ReturnType<typeof createProberAgent>;
 export type TeacherAgent = ReturnType<typeof createTeacherAgent>;
 export type PracticeAgent = ReturnType<typeof createPracticeAgent>;
-export type TeachingAgent = ProberAgent | TeacherAgent | PracticeAgent | ReturnType<typeof createFreeAgent>;
+export type ArchitectAgent = ReturnType<typeof createArchitectAgent>;
+export type TeachingAgent = ProberAgent | TeacherAgent | PracticeAgent | ArchitectAgent | ReturnType<typeof createFreeAgent>;
 

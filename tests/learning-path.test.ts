@@ -1,0 +1,423 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+
+import { applySchema } from "../src/store/sqlite/schema.ts";
+import {
+	createLearningPathRoutes,
+	createLearningPathTools,
+	createSqliteLearningPathStore,
+} from "../src/features/learning-path/index.ts";
+import { importLegacyFeatures } from "../scripts/import-legacy-features.ts";
+
+function setupDb(): DatabaseSync {
+	const db = new DatabaseSync(":memory:");
+	db.exec("PRAGMA foreign_keys = ON");
+	applySchema(db);
+	return db;
+}
+
+function insertChat(db: DatabaseSync, id: string, title: string, kind: "teach" | "practice" | "architect"): void {
+	const now = "2026-01-01T00:00:00.000Z";
+	db.prepare(
+		"INSERT INTO chats (id, title, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+	).run(id, title, kind, now, now);
+}
+
+describe("learning-path v5 vertical slice", () => {
+	it("enforces v5 schema CRUD, FTS5 sync triggers, and pivot accept/dismiss", () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			const created = store.createPath({
+				id: "lp_calc",
+				title: "Calculus Foundations",
+				goal: "Understand derivatives and integrals from first principles.",
+				sourceSpine: [{ title: "Spivak Calculus", kind: "textbook" }],
+				nodes: [
+					{
+						id: "n_hol",
+						moduleIdx: 0,
+						nodeIdx: 0,
+						type: "holistic",
+						title: "Map of Analysis",
+						goal: "See how limits feed derivatives and integrals.",
+						anchor: "Spivak Ch. 1–5",
+					},
+					{
+						id: "n_lim",
+						moduleIdx: 0,
+						nodeIdx: 1,
+						type: "concept",
+						title: "Epsilon-Delta Limits",
+						goal: "Quantify closeness precisely.",
+						anchor: "Spivak Ch. 5",
+						preRead: "Skim geometric motivation.",
+						interleaveIds: ["n_hol"],
+					},
+				],
+			});
+
+			assert.equal(created.nodes.length, 2);
+			assert.equal(store.listPaths()[0]?.nodeCount, 2);
+
+			// FTS5 search finds inserted node
+			const hits = store.searchNodes("Epsilon-Delta");
+			assert.equal(hits.length, 1);
+			assert.equal(hits[0]?.nodeId, "n_lim");
+
+			// Updating node syncs FTS5
+			store.updateNode("n_lim", { title: "Formal Limit Definition", status: "in_progress" });
+			assert.equal(store.searchNodes("Epsilon-Delta").length, 0);
+			assert.equal(store.searchNodes("Formal Limit")[0]?.nodeId, "n_lim");
+
+			// Propose & accept pivot with proposed node
+			const pivot = store.createPivot({
+				pathId: "lp_calc",
+				nodeId: "n_lim",
+				pivotType: "bridge",
+				diagnosis: "Absolute value inequality manipulation gap.",
+				proposedNode: {
+					moduleIdx: 0,
+					type: "bridge",
+					title: "Triangle Inequality Drill",
+					goal: "Manipulate |x - a| bounds cleanly.",
+				},
+			});
+			const accepted = store.resolvePivot("lp_calc", pivot.id, "accepted", true);
+			assert.ok(accepted);
+			assert.equal(accepted.pivot.status, "accepted");
+			assert.equal(accepted.insertedNode?.title, "Triangle Inequality Drill");
+			assert.equal(store.getPath("lp_calc")?.nodes.length, 3);
+
+			// Dismiss pivot does not insert node
+			const pivot2 = store.createPivot({
+				pathId: "lp_calc",
+				nodeId: "n_lim",
+				pivotType: "contrast",
+				diagnosis: "Optional contrast suggestion.",
+				proposedNode: {
+					type: "contrast",
+					title: "Limit vs Continuity",
+				},
+			});
+			const dismissed = store.resolvePivot("lp_calc", pivot2.id, "dismissed", true);
+			assert.equal(dismissed?.pivot.status, "dismissed");
+			assert.equal(dismissed?.insertedNode, null);
+			assert.equal(store.getPath("lp_calc")?.nodes.length, 3);
+
+			// Invalid node type is rejected by SQLite CHECK
+			assert.throws(() => {
+				db.prepare(
+					"INSERT INTO learning_path_nodes (id, path_id, type, title, updated_at) VALUES ('bad', 'lp_calc', 'invalid_type', 'Bad', '2026-01-01T00:00:00.000Z')",
+				).run();
+			});
+		} finally {
+			db.close();
+		}
+	});
+
+	it("scopes chatTools strictly: architect vs linked child vs unlinked chat (0 tools)", () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			insertChat(db, "arch-1", "Architect", "architect");
+			insertChat(db, "teach-linked", "Linked Teach", "teach");
+			insertChat(db, "teach-unlinked", "Unlinked Teach", "teach");
+
+			store.createPath({
+				id: "lp_1",
+				title: "Linear Algebra",
+				architectChatId: "arch-1",
+				nodes: [{ id: "n_vec", type: "concept", title: "Vector Spaces" }],
+			});
+			store.linkChat("teach-linked", "lp_1", "n_vec");
+
+			const archTools = createLearningPathTools({ store, chatId: "arch-1", kind: "architect" });
+			assert.deepEqual(
+				Object.keys(archTools).sort(),
+				["create_learning_path", "get_path_health", "propose_pivot", "update_learning_path"],
+			);
+
+			const linkedTools = createLearningPathTools({ store, chatId: "teach-linked", kind: "teach" });
+			assert.deepEqual(
+				Object.keys(linkedTools).sort(),
+				["get_node_brief", "propose_pivot", "save_path_artifact", "set_node_status"],
+			);
+
+			const unlinkedTools = createLearningPathTools({ store, chatId: "teach-unlinked", kind: "teach" });
+			assert.deepEqual(Object.keys(unlinkedTools), []);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("joins Practice v2 ledger, Mistakes, Readings, and Pivots in getNodeCommandCenter and getPathHealth", () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			store.createPath({
+				id: "lp_p2",
+				title: "Probability",
+				nodes: [{ id: "n_bayes", type: "concept", title: "Bayes Rule" }],
+			});
+
+			insertChat(db, "prac-1", "Bayes Practice", "practice");
+			store.linkChat("prac-1", "lp_p2", "n_bayes");
+
+			// Seed a Practice v2 problem + conclude message so foldPracticeLedger() produces R3 solid + attempt
+			const assistantMsg = {
+				id: "m1",
+				role: "assistant",
+				content: [
+					{
+						type: "toolCall",
+						id: "call_prob_1",
+						name: "problem",
+						arguments: {
+							statement: "Compute P(D|+) given prevalence 1%.",
+							mode: "composition",
+							topic: "Bayes",
+							targets: ["t_bayes"],
+						},
+					},
+				],
+			};
+			const problemResult = {
+				id: "m2",
+				role: "toolResult",
+				toolCallId: "call_prob_1",
+				toolName: "problem",
+				isError: false,
+				content: [{ type: "text", text: "ok" }],
+				details: { statement: "Compute P(D|+) given prevalence 1%." },
+			};
+			const concludeCall = {
+				id: "m3",
+				role: "assistant",
+				content: [
+					{
+						type: "toolCall",
+						id: "call_conc_1",
+						name: "conclude",
+						arguments: {
+							problemCallId: "call_prob_1",
+							outcome: "solved",
+							rung: "R3",
+							targets: ["t_bayes"],
+						},
+					},
+				],
+			};
+			const concludeResult = {
+				id: "m4",
+				role: "toolResult",
+				toolCallId: "call_conc_1",
+				toolName: "conclude",
+				isError: false,
+				content: [{ type: "text", text: "ok" }],
+				details: { outcome: "solved", rung: "R3", targets: ["t_bayes"] },
+			};
+			const insertMsg = db.prepare(
+				"INSERT INTO messages (id, chat_id, seq, branch_id, role, text_content, payload_json, created_at) VALUES (?, 'prac-1', ?, 'main', ?, '', ?, '2026-01-01T00:00:00.000Z')",
+			);
+			[assistantMsg, problemResult, concludeCall, concludeResult].forEach((msg, idx) => {
+				insertMsg.run(msg.id, idx, msg.role, JSON.stringify(msg));
+			});
+
+			// Seed an unresolved mistake linked to n_bayes
+			db.prepare(
+				`INSERT INTO mistakes (
+					id, status, source_kind, path_node_id, subject, concept, cause, why_happened, how_to_avoid, created_at, updated_at
+				) VALUES ('mst_1', 'saved', 'practice', 'n_bayes', 'Math', 'Base rate neglect', 'Mix-up', 'Ignored prior', 'Multiply by prior first', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+			).run();
+
+			// Seed a reading linked to n_bayes
+			db.prepare(
+				`INSERT INTO readings (
+					id, kind, title, status, path_node_id, snapshot_json, content_md, created_at, updated_at
+				) VALUES ('rd_1', 'primer', 'Bayes Primer', 'ready', 'n_bayes', '{}', '# Primer', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+			).run();
+
+			store.createPivot({
+				pathId: "lp_p2",
+				nodeId: "n_bayes",
+				pivotType: "contrast",
+				diagnosis: "Confuses P(A|B) and P(B|A).",
+			});
+			store.saveArtifact("lp_p2", "n_bayes", {
+				kind: "derivation_trace",
+				title: "Bayes Derivation",
+				contentMd: "P(A|B) = P(B|A)P(A)/P(B)",
+			});
+
+			const cc = store.getNodeCommandCenter("n_bayes");
+			assert.ok(cc);
+			assert.equal(cc.linkedChats.length, 1);
+			assert.equal(cc.practiceSummaries.length, 1);
+			assert.equal(cc.practiceSummaries[0]?.attemptCount, 1);
+			assert.equal(cc.unresolvedMistakes.length, 1);
+			assert.equal(cc.unresolvedMistakes[0]?.concept, "Base rate neglect");
+			assert.equal(cc.readings.length, 1);
+			assert.equal(cc.readings[0]?.title, "Bayes Primer");
+			assert.equal(cc.pendingPivots.length, 1);
+			assert.equal(cc.artifacts.length, 1);
+
+			const health = store.getPathHealth("lp_p2");
+			assert.ok(health);
+			assert.equal(health.totalNodes, 1);
+			assert.equal(health.totalPracticeAttempts, 1);
+			assert.equal(health.mistakesByCause["Mix-up"], 1);
+			assert.equal(health.mistakesByNode[0]?.nodeId, "n_bayes");
+		} finally {
+			db.close();
+		}
+	});
+
+	it("exposes HTTP routes for command center, start-chat, and chat-link lookup", async () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			const app = createLearningPathRoutes({
+				getStore: () => store,
+				createLinkedChat: ({ kind, title }) => {
+					const id = `c_${kind}_1`;
+					insertChat(db, id, title, kind);
+					return { id, title };
+				},
+			});
+
+			const createRes = await app.request("/", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					id: "lp_http",
+					title: "OS Internals",
+					nodes: [{ id: "n_vm", type: "concept", title: "Virtual Memory" }],
+				}),
+			});
+			assert.equal(createRes.status, 201);
+
+			const startRes = await app.request("/lp_http/nodes/n_vm/start-chat", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ kind: "teach" }),
+			});
+			assert.equal(startRes.status, 201);
+
+			const linkRes = await app.request("/chat-link/c_teach_1");
+			assert.equal(linkRes.status, 200);
+			const linkJson = (await linkRes.json()) as { link: { node: { id: string; status: string } } };
+			assert.equal(linkJson.link.node.id, "n_vm");
+			assert.equal(linkJson.link.node.status, "in_progress");
+		} finally {
+			db.close();
+		}
+	});
+
+	it("imports legacy Mistracker & Learning Path JSON with --dry-run and full idempotency", () => {
+		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "lh-legacy-import-"));
+		const db = setupDb();
+		try {
+			fs.writeFileSync(
+				path.join(tmpDir, "subjects.json"),
+				JSON.stringify([{ name: "Physics", icon: "atom", color: "#3b82f6" }]),
+			);
+			fs.writeFileSync(
+				path.join(tmpDir, "mistakes.json"),
+				JSON.stringify([
+					{
+						subject: "Physics",
+						concept: "Sign of work",
+						cause: "Mix-up",
+						whyHappened: "Flipped force direction.",
+						howToAvoid: "Check angle between F and ds.",
+					},
+				]),
+			);
+			fs.writeFileSync(
+				path.join(tmpDir, "paths.json"),
+				JSON.stringify([
+					{
+						id: "legacy_lp_1",
+						title: "Classical Mechanics",
+						goal: "Master Lagrangian mechanics",
+						sourceSpine: [{ title: "Taylor Classical Mechanics", kind: "textbook" }],
+						modules: [
+							{
+								nodes: [
+									{
+										id: "legacy_n_1",
+										type: "holistic",
+										title: "Energy vs Force Viewpoints",
+										goal: "Compare Newtonian and Lagrangian views.",
+										sourceAnchor: { reference: "Taylor", chapter: "Ch. 7" },
+										pivotSuggestions: [
+											{
+												id: "legacy_pv_1",
+												proposalType: "bridge",
+												rationale: "Review partial derivatives.",
+												status: "pending",
+											},
+										],
+									},
+								],
+							},
+						],
+					},
+				]),
+			);
+			fs.writeFileSync(
+				path.join(tmpDir, "artifacts.json"),
+				JSON.stringify([
+					{
+						id: "legacy_ar_1",
+						pathId: "legacy_lp_1",
+						nodeId: "legacy_n_1",
+						kind: "relational_map",
+						title: "Newtonian vs Lagrangian Map",
+						contentMd: "F=ma -> L=T-V",
+					},
+				]),
+			);
+
+			// Dry run: counts seen/inserted, writes 0 rows
+			const dry = importLegacyFeatures({ sourceDir: tmpDir, db, dryRun: true });
+			assert.equal(dry.dryRun, true);
+			assert.equal(dry.mistakes.inserted, 1);
+			assert.equal(dry.paths.inserted, 1);
+			assert.equal((db.prepare("SELECT COUNT(*) AS c FROM mistakes").get() as { c: number }).c, 0);
+			assert.equal((db.prepare("SELECT COUNT(*) AS c FROM learning_paths").get() as { c: number }).c, 0);
+
+			// First real run inserts everything
+			const run1 = importLegacyFeatures({ sourceDir: tmpDir, db, dryRun: false });
+			assert.equal(run1.subjects.inserted, 1);
+			assert.equal(run1.mistakes.inserted, 1);
+			assert.equal(run1.paths.inserted, 1);
+			assert.equal(run1.nodes.inserted, 1);
+			assert.equal(run1.pivots.inserted, 1);
+			assert.equal(run1.artifacts.inserted, 1);
+
+			// Second real run is completely idempotent (0 inserted, all skipped)
+			const run2 = importLegacyFeatures({ sourceDir: tmpDir, db, dryRun: false });
+			assert.equal(run2.subjects.inserted, 0);
+			assert.equal(run2.subjects.skipped, 1);
+			assert.equal(run2.mistakes.inserted, 0);
+			assert.equal(run2.mistakes.skipped, 1);
+			assert.equal(run2.paths.inserted, 0);
+			assert.equal(run2.paths.skipped, 1);
+			assert.equal(run2.nodes.inserted, 0);
+			assert.equal(run2.nodes.skipped, 1);
+			assert.equal(run2.pivots.inserted, 0);
+			assert.equal(run2.pivots.skipped, 1);
+			assert.equal(run2.artifacts.inserted, 0);
+			assert.equal(run2.artifacts.skipped, 1);
+		} finally {
+			db.close();
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+});

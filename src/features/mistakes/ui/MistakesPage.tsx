@@ -9,8 +9,10 @@ import { useRouter } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
 import {
 	AlertTriangleIcon,
+	BookOpenIcon,
 	CheckIcon,
 	DumbbellIcon,
+	Loader2Icon,
 	PencilIcon,
 	PlusIcon,
 	RotateCcwIcon,
@@ -205,6 +207,22 @@ export function MistakesPage() {
 			await fetchAll();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not restore mistake.");
+		} finally {
+			setBusyId(null);
+		}
+	};
+
+	const handleDeepDive = async (mistakeId: string) => {
+		setBusyId(mistakeId);
+		setError(null);
+		try {
+			const res = await apiFetch<{ reading: { id: string } }>("/api/readings?async=true", {
+				method: "POST",
+				body: JSON.stringify({ kind: "deep-dive", mistakeId }),
+			});
+			router.push(`/readings/${encodeURIComponent(res.reading.id)}`);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not start deep dive reading.");
 		} finally {
 			setBusyId(null);
 		}
@@ -535,6 +553,22 @@ export function MistakesPage() {
 																	<Button type="button" variant="outline" size="xs" disabled={busy} onClick={() => void updateStatus(m.id, "saved")}>
 																		<CheckIcon className="size-3" />
 																		Save
+																	</Button>
+																)}
+																{m.status === "saved" && (
+																	<Button
+																		type="button"
+																		variant="outline"
+																		size="xs"
+																		disabled={busy}
+																		onClick={() => void handleDeepDive(m.id)}
+																	>
+																		{busy ? (
+																			<Loader2Icon className="size-3 animate-spin" />
+																		) : (
+																			<BookOpenIcon className="size-3" />
+																		)}
+																		Deep dive
 																	</Button>
 																)}
 																{m.status === "deleted" ? (

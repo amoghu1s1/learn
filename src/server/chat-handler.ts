@@ -1,6 +1,7 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Usage } from "@earendil-works/pi-ai";
 import {
+	createArchitectAgent,
 	createFreeAgent,
 	createPracticeAgent,
 	createProberAgent,
@@ -266,12 +267,14 @@ export async function handleChatRequest(
  * (TurnInput's steer kind appends the marker under the same claim).
  */
 /** The session's composed system prompt size (compaction's estimate). */
-function sessionPromptTokens(kind: "teach" | "practice", switches: Record<string, boolean>, evidenceEnabled: boolean): number {
-	const prompt = composeInstructions(kind === "practice" ? "practice" : "teacher", switches, evidenceEnabled);
+function sessionPromptTokens(kind: "teach" | "practice" | "architect", switches: Record<string, boolean>, evidenceEnabled: boolean): number {
+	const agentKind = kind === "practice" ? "practice" : kind === "architect" ? "architect" : "teacher";
+	const prompt = composeInstructions(agentKind, switches, evidenceEnabled);
 	return Math.ceil(prompt.length / 4);
 }
 
-function turnPhaseOf(shape: "teaching" | "practice", messages: readonly LhMessage[]): ConversationPhase {
+function turnPhaseOf(kind: "teach" | "practice" | "architect", shape: "teaching" | "practice", messages: readonly LhMessage[]): ConversationPhase {
+	if (kind === "architect") return "architect";
 	if (shape === "practice") return "practice";
 	const pseudo = messages.map((m) => ({
 		parts: m.role === "assistant" ? m.content.filter((b) => b.type === "toolCall").map((b) => ({ type: `tool-${b.name}`, state: "output-available", input: b.arguments }))
@@ -282,7 +285,7 @@ function turnPhaseOf(shape: "teaching" | "practice", messages: readonly LhMessag
 	return p === "probe" ? "probe" : "teach";
 }
 
-function agentSessionKind(kind: "teach" | "practice"): AgentSessionKind {
+function agentSessionKind(kind: "teach" | "practice" | "architect"): AgentSessionKind {
 	return { id: kind };
 }
 
@@ -296,7 +299,8 @@ export async function handleChatInput(
 	const unknownChat = () => Response.json({ error: "Unknown chat" }, { status: 404 });
 	if (!saved) return unknownChat();
 	if (chatDeletionReserved(chatId)) return deletionPendingResponse();
-	const nativeKind: "teach" | "practice" = saved.kind === "practice" ? "practice" : "teach";
+	const nativeKind: "teach" | "practice" | "architect" =
+		saved.kind === "practice" ? "practice" : saved.kind === "architect" ? "architect" : "teach";
 	const bindingCurrent = (current: ChatRecord | null) => canDeliverWake?.() !== false && !!current && current.createdAt === saved.createdAt && current.kind === saved.kind;
 	const sessionSignal: AbortSignal | undefined = undefined;
 	const canUseSession: (() => boolean) | undefined = undefined;
@@ -429,7 +433,7 @@ export async function handleChatInput(
 			engine: compactionEngine,
 			canStart: () => !chatDeletionReserved(chatId) && !isTurnRunning(chatId) && connectionBackgroundAllowed(conversation.provider),
 			modelId: modelIdForCompaction,
-			kind: turnPhaseOf(shape, record.messages),
+			kind: turnPhaseOf(nativeKind, shape, record.messages),
 			includeReasoning: effective.compaction.includeReasoning,
 			thresholdTokens,
 			systemPromptTokens,
@@ -608,7 +612,7 @@ export async function handleChatInput(
 	// the session is still probing: build the PROBER (quiz/ask + probe_done).
 	// Both share this whole composition (write-ahead persist, liveness,
 	// steers, usage, extraction) — only the agent differs.
-	const phase = turnPhaseOf(shape, agentMessages);
+	const phase = turnPhaseOf(nativeKind, shape, agentMessages);
 	const teaching = phase === "teach";
 	// BYOK (owner, 2026-09-22): the conversation chain was resolved by the
 	// turn gate above (chat.model override → strong slot → refused) — the
@@ -720,6 +724,13 @@ export async function handleChatInput(
 	// buildAgent stays honored (the test seam is uniform across kinds).
 	const constructed: TeachingAgent = buildAgent
 		? buildAgent({ ...agentOpts, teaching, phase })
+		: phase === "architect"
+			? createArchitectAgent({
+					...agentOpts,
+					// Architect chats receive only the Architect prompt + SERVER_FEATURES chatTools for kind "architect".
+					...(agentOpts.extraSystemPrompt ? { extraSystemPrompt: agentOpts.extraSystemPrompt } : {}),
+					sessionMemory: undefined,
+				})
 		: phase === "practice"
 			? (() => {
 					const practiceDefaults = effective.practice;
@@ -935,7 +946,7 @@ export async function handleChatInput(
 				// Resolve the saved record afresh. A missing record never prevents
 				// the chat from settling; it just has no extraction admission.
 				const settledRecord = stores.chatStore.getChat(chatId);
-				if (settledRecord && bindingCurrent(settledRecord) && settledRecord.kind !== "practice") {
+				if (settledRecord && bindingCurrent(settledRecord) && settledRecord.kind !== "practice" && settledRecord.kind !== "architect") {
 					const graph = effectiveSettings().graph;
 					if (extractionEnabled(graph)) {
 						const canUseRecord = (current: ChatRecord) => bindingCurrent(current) && extractionEnabled(effectiveSettings().graph);
@@ -1003,7 +1014,7 @@ export async function handleChatInput(
 							engine: kickEngine,
 							canStart: () => !chatDeletionReserved(chatId) && !isTurnRunning(chatId) && connectionBackgroundAllowed(spec.provider),
 							modelId: kickModelId,
-							kind: turnPhaseOf(shape, freshRecord.messages),
+							kind: turnPhaseOf(nativeKind, shape, freshRecord.messages),
 							includeReasoning: fresh.compaction.includeReasoning,
 							thresholdTokens: effectiveThresholdTokens(
 								fresh.compaction?.thresholdTokens,

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export interface SqliteMigration {
 	readonly version: number;
@@ -379,11 +379,99 @@ CREATE TRIGGER IF NOT EXISTS trg_readings_fts_ad AFTER DELETE ON readings BEGIN
 END;
 `;
 
+const SCHEMA_V5_SQL = `
+CREATE TABLE IF NOT EXISTS learning_paths (
+  id                 TEXT PRIMARY KEY,
+  title              TEXT NOT NULL,
+  goal               TEXT NOT NULL DEFAULT '',
+  source_spine_json  TEXT NOT NULL DEFAULT '[]',
+  architect_chat_id  TEXT REFERENCES chats(id) ON DELETE SET NULL,
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS learning_path_nodes (
+  id                    TEXT PRIMARY KEY,
+  path_id               TEXT NOT NULL REFERENCES learning_paths(id) ON DELETE CASCADE,
+  module_idx            INTEGER NOT NULL DEFAULT 0,
+  node_idx              INTEGER NOT NULL DEFAULT 0,
+  type                  TEXT NOT NULL CHECK (type IN ('holistic','concept','contrast','skill','checkpoint','bridge')),
+  title                 TEXT NOT NULL,
+  goal                  TEXT NOT NULL DEFAULT '',
+  anchor                TEXT NOT NULL DEFAULT '',
+  pre_read              TEXT NOT NULL DEFAULT '',
+  interleave_ids_json   TEXT NOT NULL DEFAULT '[]',
+  artifact_config_json  TEXT,
+  status                TEXT NOT NULL DEFAULT 'unstarted' CHECK (status IN ('unstarted','in_progress','consolidated')),
+  updated_at            TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lp_nodes_path_order ON learning_path_nodes(path_id, module_idx, node_idx);
+
+CREATE TABLE IF NOT EXISTS learning_path_chats (
+  chat_id  TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+  path_id  TEXT NOT NULL REFERENCES learning_paths(id) ON DELETE CASCADE,
+  node_id  TEXT NOT NULL REFERENCES learning_path_nodes(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_lp_chats_node_id ON learning_path_chats(node_id);
+CREATE INDEX IF NOT EXISTS idx_lp_chats_path_id ON learning_path_chats(path_id);
+
+CREATE TABLE IF NOT EXISTS learning_path_pivots (
+  id                  TEXT PRIMARY KEY,
+  path_id             TEXT NOT NULL REFERENCES learning_paths(id) ON DELETE CASCADE,
+  node_id             TEXT REFERENCES learning_path_nodes(id) ON DELETE SET NULL,
+  chat_id             TEXT REFERENCES chats(id) ON DELETE SET NULL,
+  pivot_type          TEXT NOT NULL,
+  diagnosis           TEXT NOT NULL,
+  proposed_node_json  TEXT,
+  status              TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','dismissed')),
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lp_pivots_path_status ON learning_path_pivots(path_id, status);
+
+CREATE TABLE IF NOT EXISTS learning_path_artifacts (
+  id          TEXT PRIMARY KEY,
+  path_id     TEXT NOT NULL REFERENCES learning_paths(id) ON DELETE CASCADE,
+  node_id     TEXT NOT NULL REFERENCES learning_path_nodes(id) ON DELETE CASCADE,
+  chat_id     TEXT REFERENCES chats(id) ON DELETE SET NULL,
+  kind        TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  content_md  TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lp_artifacts_node_id ON learning_path_artifacts(node_id);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS learning_path_nodes_fts USING fts5(
+  node_id UNINDEXED,
+  path_id UNINDEXED,
+  title,
+  goal,
+  anchor,
+  pre_read,
+  tokenize = 'porter unicode61'
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_lp_nodes_fts_ai AFTER INSERT ON learning_path_nodes BEGIN
+  INSERT INTO learning_path_nodes_fts (node_id, path_id, title, goal, anchor, pre_read)
+  VALUES (NEW.id, NEW.path_id, NEW.title, NEW.goal, NEW.anchor, NEW.pre_read);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_lp_nodes_fts_au AFTER UPDATE OF title, goal, anchor, pre_read ON learning_path_nodes BEGIN
+  DELETE FROM learning_path_nodes_fts WHERE node_id = OLD.id;
+  INSERT INTO learning_path_nodes_fts (node_id, path_id, title, goal, anchor, pre_read)
+  VALUES (NEW.id, NEW.path_id, NEW.title, NEW.goal, NEW.anchor, NEW.pre_read);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_lp_nodes_fts_ad AFTER DELETE ON learning_path_nodes BEGIN
+  DELETE FROM learning_path_nodes_fts WHERE node_id = OLD.id;
+END;
+`;
+
 export const MIGRATIONS: readonly SqliteMigration[] = [
 	{ version: 1, name: "initial_schema_and_fts5", sql: SCHEMA_V1_SQL },
 	{ version: 2, name: "practice_meta_and_architect_kind", sql: SCHEMA_V2_SQL, disableForeignKeys: true },
 	{ version: 3, name: "mistakes_and_fts5", sql: SCHEMA_V3_SQL },
 	{ version: 4, name: "readings_discussions_and_fts5", sql: SCHEMA_V4_SQL },
+	{ version: 5, name: "learning_paths_and_fts5", sql: SCHEMA_V5_SQL },
 ];
 
 /** Apply pending schema migrations in order, tracked by `PRAGMA user_version`. */

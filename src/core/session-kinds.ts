@@ -11,7 +11,7 @@ import type { ChatKind } from "./contracts/chat.ts";
 export const NATIVE_GRAPH_RECORD_KIND = "graph";
 
 /** The agent phase used to run a turn. */
-export type ConversationPhase = "practice" | "teach" | "probe";
+export type ConversationPhase = "practice" | "teach" | "probe" | "architect";
 
 export type NativeSessionKind = "teach" | "practice";
 export type SessionShape = "teaching" | "practice";
