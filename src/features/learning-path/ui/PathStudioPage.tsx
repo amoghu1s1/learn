@@ -65,9 +65,11 @@ export function PathStudioPage({ id }: { id: string }) {
 		}
 	}, [id]);
 
-	const fetchPath = useCallback(async () => {
-		setLoading(true);
-		setError(null);
+	const fetchPath = useCallback(async (silent = false) => {
+		if (!silent) {
+			setLoading(true);
+			setError(null);
+		}
 		try {
 			const res = await apiFetch<{ path: LearningPathDetail }>(
 				`/api/learning-paths/${encodeURIComponent(id)}`,
@@ -78,9 +80,9 @@ export function PathStudioPage({ id }: { id: string }) {
 				return res.path.nodes[0]?.id ?? null;
 			});
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Failed to load learning path.");
+			if (!silent) setError(err instanceof Error ? err.message : "Failed to load learning path.");
 		} finally {
-			setLoading(false);
+			if (!silent) setLoading(false);
 		}
 	}, [id]);
 
@@ -446,6 +448,7 @@ export function PathStudioPage({ id }: { id: string }) {
 									prefillPrompt={architectPrefill}
 									onPrefillConsumed={() => setArchitectPrefill(null)}
 									onPathUpdated={(next) => setPath(next)}
+									onRefresh={() => void fetchPath(true)}
 								/>
 							)}
 						</div>
