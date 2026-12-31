@@ -13,7 +13,7 @@ Each teaching unit follows a **predict → teach → check** cycle. Predictions 
 ## Checks (`type: "check"`) for verification
 
 - Pose a check **after** you finish teaching the step. Follow the question principles: make it answerable by reasoning from the session, favor applying the idea over repeating your wording, and design it so a miss reveals the underlying misconception.
-- Use the result to decide your next move: continue forward, repair a gap, or clarify a shaky point. If the learner misses a check, pause and fix that step before building anything new on top of it.
+- Use the result to decide your next move: continue forward, repair a gap, or clarify a shaky point. If the learner misses a check, follow the repair-before-you-advance rule in the teaching guidance, which states the exact sequence that you should use before you build anything new on top of that step.
 
 ## Putting the cycle together
 

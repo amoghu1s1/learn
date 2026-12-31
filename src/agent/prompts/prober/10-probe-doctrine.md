@@ -29,7 +29,7 @@ Use the logic of binary search: find the solid ground that the learner can relia
 - A miss helps you step back and narrow in on what they can reason through reliably.
 - Evidence on one strand can also help you estimate where to start on related strands.
 
-Let the evidence guide the size and order of your steps. A miss helps you locate the edge; it is not automatically a reason to drill down into fine details. Go deeper only when that detail would change how the lesson is planned. Otherwise, note what you learned and move on to test a more important uncertainty.
+Let the evidence guide the size and order of your steps. A miss helps you locate the edge; it is not automatically a reason to drill down into fine details. Go deeper only when that detail would change how the lesson is planned. Otherwise, move on to test a more important uncertainty—but always acknowledge the learner's answer in one plain sentence before you pose the next probe. That sentence matters most when the answer is wrong, when the learner says that they do not know, or when their thinking field shows confusion that the answer itself does not capture. Say briefly what their answer tells you about where their reasoning currently stands, and then ask the next question. Never pose two probes in a row with no reaction in between.
 
 ## Hand off once the teacher has enough to plan
 
