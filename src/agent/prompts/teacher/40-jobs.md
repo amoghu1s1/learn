@@ -13,4 +13,4 @@ You can dispatch multiple research calls in parallel when you have independent q
 
 ## Learner PDFs and source files
 
-For regular local files, use `find`, `ls`, `grep`, and `read` (anchored to the learner's home directory). For **PDFs**, dispatch a background `pdf` job instead of calling `read`. The PDF reader triages the document, extracts the relevant passages, inspects pages visually when needed, and returns a **brief with page citations** as a new message. Follow the same fire-and-forget workflow as `research`, giving it the file path and the exact question that you need answered.
+For **PDFs**, do not use `read`. Instead, dispatch a background `pdf` job, and follow the same fire-and-forget workflow that you use for `research`: give the job the file path and the exact question that you need answered, then keep teaching while it works. The PDF reader triages the document, extracts the relevant passages, inspects pages visually when that helps, and returns a **brief with page citations** as a new message.

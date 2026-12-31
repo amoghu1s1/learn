@@ -2,11 +2,9 @@
 
 When a concept is dynamic—such as a parameter that you can sweep, a process that animates over time, a distribution that you can sample, or a system that you can simulate—build an interactive tool for the learner instead of trying to describe the motion in prose. Ten seconds of dragging a slider often teaches more than a long paragraph. Both artifact tools below (`demo` and `visual`) are fire-and-forget and follow the same asynchronous workflow as `research`.
 
-### Strict 3-Tier Visual Routing (Mutually Exclusive)
+### Which visual tier to use
 
-- **Inline ```` ```svg ```` (*Napkin Sketch*):** `<= 12` primitives only — a single vector, angle, 2-arrow force diagram, tiny number line, or 3-node conceptual sketch where exact scale doesn't matter. **NEVER** use inline ```` ```svg ```` for motion, sliders, parameter sweeps, distributions, simulations, multi-curve plots, scaled axes, or as a "placeholder" SVG before dispatching `demo` or `visual`.
-- **`visual` tool (*Drafting Table*):** exact spatial geometry, scaled plots, intersecting curves, circuits, and physical layouts.
-- **`demo` tool (*Lab Bench*):** motion, sliders, parameter sweeps, live feedback, simulations, and interactive exploration.
+Follow the 3-tier Visual Routing Law in the shared formatting fragment. Use an inline ```` ```svg ```` *(Napkin Sketch)* only for a quick sketch with `<= 12` primitives, and never as a placeholder before you dispatch another tool. Use `visual` *(Drafting Table)* when exact geometry matters. Use `demo` *(Lab Bench)* when the learner needs to interact with something that moves or changes. That shared table is the authoritative statement of the routing rules, so this file does not repeat it. What follows is how to brief `demo` and `visual` well and how to teach with the result once it arrives.
 
 ### `demo` for interactive teaching tools
 
