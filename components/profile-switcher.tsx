@@ -75,7 +75,7 @@ export function ProfileSwitcher() {
 
 	const load = useCallback(async (signal?: AbortSignal) => {
 		try {
-			const res = await fetch("/api/profiles", { signal });
+			const res = await fetch("/api/profiles", { cache: "no-store", signal });
 			if (!res.ok) return;
 			const next = asState(await res.json().catch(() => null));
 			if (next && next.profiles.length > 0) setState(next);

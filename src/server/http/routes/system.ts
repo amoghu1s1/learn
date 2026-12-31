@@ -22,9 +22,9 @@ import type { Context } from "hono";
 
 function profileError(c: Context, err: unknown) {
 	if (err instanceof ProfileError) {
-		return c.json({ error: err.message }, err.status as 400 | 404 | 409 | 500);
+		return c.json({ error: err.message }, err.status as 400 | 404 | 409 | 500, { "Cache-Control": "no-store" });
 	}
-	return c.json({ error: "Profiles request failed." }, 500);
+	return c.json({ error: "Profiles request failed." }, 500, { "Cache-Control": "no-store" });
 }
 
 async function readJsonBody(c: Context): Promise<Record<string, unknown>> {
@@ -125,7 +125,7 @@ systemRoutes.post("/api/profiles", async (c) => {
 	try {
 		const body = await readJsonBody(c);
 		const profile = createProfile(typeof body.name === "string" ? body.name : "");
-		return c.json({ profile, ...listProfiles() }, 201);
+		return c.json({ profile, ...listProfiles() }, 201, { "Cache-Control": "no-store" });
 	} catch (err) {
 		return profileError(c, err);
 	}
@@ -140,16 +140,17 @@ systemRoutes.post("/api/profiles/switch", async (c) => {
 		return c.json(
 			busy ? { ok: false, busy: true, error: result.error } : { ok: false, error: result.error },
 			busy ? 409 : 404,
+			{ "Cache-Control": "no-store" },
 		);
 	}
-	return c.json({ ok: true, ...listProfiles() }, 200);
+	return c.json({ ok: true, ...listProfiles() }, 200, { "Cache-Control": "no-store" });
 });
 
 systemRoutes.patch("/api/profiles/:id", async (c) => {
 	try {
 		const body = await readJsonBody(c);
 		const profile = renameProfile(c.req.param("id"), typeof body.name === "string" ? body.name : "");
-		return c.json({ profile, ...listProfiles() }, 200);
+		return c.json({ profile, ...listProfiles() }, 200, { "Cache-Control": "no-store" });
 	} catch (err) {
 		return profileError(c, err);
 	}
@@ -158,7 +159,7 @@ systemRoutes.patch("/api/profiles/:id", async (c) => {
 systemRoutes.delete("/api/profiles/:id", (c) => {
 	try {
 		deleteProfile(c.req.param("id"));
-		return c.json({ ok: true, ...listProfiles() }, 200);
+		return c.json({ ok: true, ...listProfiles() }, 200, { "Cache-Control": "no-store" });
 	} catch (err) {
 		return profileError(c, err);
 	}
