@@ -11,6 +11,7 @@ import { ChatFromSeed } from "@/components/chat";
 import { Link } from "@/components/navigation";
 import { CommandPalette } from "@/components/command-palette";
 import { SentenceReaderOverlay } from "@/src/features/sentence-reader/ui/SentenceReaderOverlay";
+import { LogMistakeDialog } from "@/src/features/mistakes/ui/LogMistakeDialog";
 import { FEATURE_ROUTES } from "@/src/features/client-registry";
 import type { AppearanceSettings, ChatKind, PracticeSessionMeta, Theme } from "@/src/core";
 
@@ -249,6 +250,7 @@ export function App() {
 							</Switch>
 							<CommandPalette />
 							<SentenceReaderOverlay />
+							<LogMistakeDialog />
 						</AppShell>
 					</ActivityProvider>
 				</SidebarProvider>

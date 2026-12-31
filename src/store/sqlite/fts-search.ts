@@ -16,6 +16,7 @@
  */
 
 import type { DatabaseSync } from "node:sqlite";
+import { chatMessageHref, chatNoteHref, mistakeHref } from "../../core/deep-links.ts";
 
 export type FtsSource =
 	| "chat"
@@ -173,7 +174,7 @@ export function searchSqliteFts(
 				chatId: row.chat_id,
 				role: row.role,
 				...(row.chat_title ? { title: row.chat_title } : {}),
-				href: `/chat/${row.chat_id}`,
+				href: chatMessageHref(row.chat_id, row.message_id),
 				snippet: row.snippet,
 				score: row.score,
 			});
@@ -210,7 +211,7 @@ export function searchSqliteFts(
 				id: row.chat_id,
 				chatId: row.chat_id,
 				...(row.chat_title ? { title: row.chat_title } : {}),
-				href: `/chat/${row.chat_id}`,
+				href: chatNoteHref(row.chat_id),
 				snippet: row.snippet,
 				score: row.score,
 			});
@@ -265,7 +266,7 @@ export function searchSqliteFts(
 				id: row.mistake_id,
 				title: row.concept,
 				subtitle: `${row.subject} · ${row.cause}`,
-				href: "/mistakes",
+				href: mistakeHref(row.mistake_id),
 				snippet: row.snippet,
 				score: row.score,
 			});

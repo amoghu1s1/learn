@@ -48,6 +48,7 @@ import {
 	type ThemeColors,
 } from "@/src/core";
 import { applyExpandByDefault } from "@/components/disclosure-store";
+import { mirrorActiveProfileKeyToLegacy, profileStorageSet } from "@/client/profile-storage";
 
 /** The resolved, fully-concrete appearance view (delta + factory merged). */
 export function resolveAppearance(delta: AppearanceSettings | undefined) {
@@ -268,13 +269,14 @@ export function AppearanceProvider({
 	}, [key, vars]);
 
 	// Persist the resolved mode and CSS variables so index.html can apply them
-	// synchronously before first paint in both Vite dev and prod.
+	// synchronously before first paint in both Vite dev and prod. Scoped to
+	// the active profile; the legacy mirror keeps index.html's pre-React
+	// boot script (which reads only `lh:theme-cache`) zero-FOUC and always
+	// holding THIS profile's cache — profile switches re-sync it in
+	// profile-switcher.tsx before navigating.
 	useEffect(() => {
-		try {
-			localStorage.setItem("lh:theme-cache", JSON.stringify({ mode: resolvedMode, vars }));
-		} catch {
-			/* ignore storage quota or privacy-mode failures */
-		}
+		profileStorageSet("lh:theme-cache", JSON.stringify({ mode: resolvedMode, vars }));
+		mirrorActiveProfileKeyToLegacy("lh:theme-cache");
 	}, [resolvedMode, vars]);
 
 	// A changed Start expanded switch becomes the state of every block of

@@ -19,6 +19,7 @@ import {
 	switchProfile,
 } from "../../profiles.ts";
 import type { Context } from "hono";
+import { repairStandaloneSvg } from "../../repair-svg.ts";
 
 function profileError(c: Context, err: unknown) {
 	if (err instanceof ProfileError) {
@@ -117,6 +118,40 @@ systemRoutes.post("/api/attachments", (c) => attachmentsRoute.POST(c.req.raw));
 systemRoutes.post("/api/attachments/pick-folder", (c) => pickFolderRoute.POST(c.req.raw));
 systemRoutes.get("/api/fts-search", (c) => ftsSearchRoute.GET(c.req.raw));
 systemRoutes.get("/api/search", () => searchRoute.GET());
+
+// ─── Standalone inline-SVG repair ──────────────────────────────────────────
+// Decoupled from any chat record: repairs a figure in place and returns the
+// repaired SVG for the caller to swap locally (Readings, Practice cards,
+// Sentence Reader). The persisted chat-scoped repair stays at
+// POST /api/chats/:id/repair-svg. Body: { svg: string, hint?: string }
+// (the chat route's { input: { source, ... } } shape is also accepted).
+systemRoutes.post("/api/repair-svg", async (c) => {
+	const body = await readJsonBody(c);
+	const nested = (body.input && typeof body.input === "object" ? (body.input as Record<string, unknown>) : {}) as Record<string, unknown>;
+	const svg =
+		typeof body.svg === "string"
+			? body.svg
+			: typeof nested.source === "string"
+				? nested.source
+				: typeof nested.svg === "string"
+					? nested.svg
+					: "";
+	const hint =
+		typeof body.hint === "string"
+			? body.hint
+			: typeof nested.hint === "string"
+				? nested.hint
+				: typeof body.surroundingContext === "string"
+					? body.surroundingContext
+					: undefined;
+	if (!svg.trim()) {
+		return c.json({ error: "input must be { svg: string, hint?: string }" }, 400, { "Cache-Control": "no-store" });
+	}
+	const outcome = await repairStandaloneSvg({ svg, ...(hint ? { hint } : {}) }, { abortSignal: c.req.raw.signal });
+	// 499 (client cancelled) is outside Hono's ContentfulStatusCode union;
+	// the cast is type-only — the runtime status is passed through verbatim.
+	return c.json(outcome.body, outcome.status as 200, { "Cache-Control": "no-store" });
+});
 
 // ─── In-App Profiles ───────────────────────────────────────────────────────
 systemRoutes.get("/api/profiles", (c) => c.json(listProfiles(), 200, { "Cache-Control": "no-store" }));

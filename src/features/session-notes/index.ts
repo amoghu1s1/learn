@@ -1,8 +1,19 @@
 export type { NoteSnapshot, SaveResult, SessionNotesStore } from "./types.ts";
 import type { NoteSnapshot, SaveResult, SessionNotesStore } from "./types.ts";
 import type { ServerFeature } from "../server-types.ts";
-import { sessionNotesStore as sqliteSessionNotesStore } from "../../store/sqlite/index.ts";
+import { getDb, sessionNotesStore as sqliteSessionNotesStore } from "../../store/sqlite/index.ts";
 import { sessionNotesRoutes } from "./routes.ts";
+import { buildSessionNotesPrompt, createSessionNotesTools } from "./tool.ts";
+
+export {
+	GET_SESSION_NOTES_TOOL,
+	SESSION_NOTES_PROMPT_MAX_CHARS,
+	buildSessionNotesPrompt,
+	createGetSessionNotesTool,
+	createSessionNotesTools,
+	getSessionNotesToolParameters,
+	type SessionNotesToolDeps,
+} from "./tool.ts";
 
 const CHAT_ID_PATTERN = /^[A-Za-z0-9_-]{1,250}$/;
 const RESERVED_WINDOWS_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -55,11 +66,26 @@ export const sessionNotesStore: SessionNotesStore = {
 	},
 };
 
+/** Synchronous notes read for the sync `chatPrompt` hook (the store's read is async). */
+function readNotesTextSync(chatId: string): string {
+	if (!isValidNotesChatId(chatId)) return "";
+	try {
+		const row = getDb()
+			.prepare("SELECT content FROM session_notes WHERE chat_id = ?")
+			.get(chatId) as { content: string } | undefined;
+		return row?.content ?? "";
+	} catch {
+		return "";
+	}
+}
+
 export const sessionNotesServer: ServerFeature = {
 	id: "session-notes",
 	mountRoutes: (app) => {
 		app.route("/api/chats/:id/notes", sessionNotesRoutes);
 	},
+	chatTools: ({ chatId }) => createSessionNotesTools({ store: sessionNotesStore, chatId }),
+	chatPrompt: ({ chatId }) => buildSessionNotesPrompt(readNotesTextSync(chatId)),
 	onDeleteChat: async (chatId) => {
 		const { stores } = await import("../../server/stores.ts");
 		await stores.sessionNotesStore.deleteForChat(chatId);

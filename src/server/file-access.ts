@@ -5,7 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getActiveAttachmentsDir } from "../../config.ts";
-import type { FileAccessPolicy } from "../agent/tools/file-access.ts";
+import {
+	guardSourcePath,
+	realSourcePath,
+	resolvePolicy,
+	type FileAccessPolicy,
+} from "../agent/tools/file-access.ts";
 import { readFileAccessSettings } from "../store/sqlite/index.ts";
 
 export function expandFolder(folder: string, home: string = os.homedir()): string {
@@ -32,6 +37,50 @@ export function fileAccessPolicy(): FileAccessPolicy {
 		}
 	}
 	return { restricted: result.settings.restricted, folders };
+}
+
+export interface PathAccessCheck {
+	readonly refId: string;
+	/** True when the agent may read this path under the current policy. */
+	readonly readable: boolean;
+	/** True only while file-access restriction is active. */
+	readonly restricted: boolean;
+	/** Parent folder to grant when not readable; null when readable. */
+	readonly grantFolder: string | null;
+}
+
+/** UI-facing readability check for a linked source path, evaluated with the
+ *  same policy snapshot the agent tools enforce (guardSourcePath). A path
+ *  that cannot be expanded/checked is reported unreadable (never silently
+ *  readable) while restriction is on. */
+export function checkPathAccess(
+	candidate: string,
+	policy: FileAccessPolicy = fileAccessPolicy(),
+): PathAccessCheck {
+	const refId = candidate.trim().replace(/`/g, "");
+	let absolute: string | null = null;
+	try {
+		absolute = expandFolder(refId);
+	} catch {
+		absolute = null;
+	}
+	const grantFolderFor = (abs: string | null): string | null => {
+		if (!abs) return null;
+		try {
+			return path.dirname(realSourcePath(abs));
+		} catch {
+			return path.dirname(abs);
+		}
+	};
+	if (policy.error) return { refId, readable: false, restricted: true, grantFolder: grantFolderFor(absolute) };
+	if (!policy.restricted) return { refId, readable: true, restricted: false, grantFolder: null };
+	if (!absolute) return { refId, readable: false, restricted: true, grantFolder: null };
+	try {
+		guardSourcePath(absolute, resolvePolicy(policy));
+		return { refId, readable: true, restricted: true, grantFolder: null };
+	} catch {
+		return { refId, readable: false, restricted: true, grantFolder: grantFolderFor(absolute) };
+	}
 }
 
 /** Safe UI diagnostic, no raw JSON/file contents. A corrupt record must

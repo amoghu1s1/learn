@@ -37,6 +37,7 @@ import { InteractionLayersProvider, useInteractionLayers, useOptionalInteraction
 import { RecordingSign } from "@/components/recording-sign";
 import { FilePathDropZone } from "@/components/file-path-drop-zone";
 import { FEATURE_SIDEBAR_NAV_ITEMS } from "@/src/features/client-registry";
+import { profileStorageGet, profileStorageSet } from "@/client/profile-storage";
 
 /**
  * Toggleable sidebar — NOT a modal drawer: no backdrop, no focus theft. It
@@ -69,7 +70,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	const [mounted, setMounted] = useState(false);
 
 	useEffect(() => {
-		const stored = localStorage.getItem(STORAGE_KEY);
+		const stored = profileStorageGet(STORAGE_KEY);
 		// Default: open (first run introduces the sidebar).
 		setOpen(stored === null ? true : stored === "1");
 		setMounted(true);
@@ -77,7 +78,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
 	const toggle = useCallback(() => {
 		setOpen((v) => {
-			localStorage.setItem(STORAGE_KEY, v ? "0" : "1");
+			profileStorageSet(STORAGE_KEY, v ? "0" : "1");
 			return !v;
 		});
 	}, []);
@@ -349,12 +350,12 @@ function SessionsSidebar() {
 	// (its segment is gone) without forgetting the choice for re-enable.
 	const kindFilter: SessionKindFilter = filters.includes(storedFilter) ? storedFilter : "all";
 	useEffect(() => {
-		const stored = window.localStorage.getItem(KIND_FILTER_KEY);
+		const stored = profileStorageGet(KIND_FILTER_KEY);
 		if (stored === "teach" || stored === "all" || stored === "practice") setKindFilter(stored as SessionKindFilter);
 	}, []);
 	const setFilter = useCallback((f: SessionKindFilter) => {
 		setKindFilter(f);
-		window.localStorage.setItem(KIND_FILTER_KEY, f);
+		profileStorageSet(KIND_FILTER_KEY, f);
 	}, []);
 	const pathname = usePathname();
 	const router = useRouter();

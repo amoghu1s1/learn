@@ -356,6 +356,11 @@ export interface LearningPathStore {
 	getChatLink(chatId: string): ChatLinkContext | null;
 	listNodeChats(nodeId: string): LearningPathChatLink[];
 
+	/** Attach an existing reading to a node (`readings.path_node_id = nodeId`). */
+	attachReading(readingId: string, pathId: string, nodeId: string): boolean;
+	/** Detach a reading from a node (`readings.path_node_id = NULL`). */
+	detachReading(readingId: string, pathId: string, nodeId: string): boolean;
+
 	createPivot(
 		input: CreatePivotInput & { id?: string; chatId?: string | null },
 		now?: string,
@@ -746,6 +751,26 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 				.prepare("SELECT chat_id, path_id, node_id FROM learning_path_chats WHERE node_id = ?")
 				.all(nodeId) as unknown as ChatLinkRow[];
 			return rows.map((r) => ({ chatId: r.chat_id, pathId: r.path_id, nodeId: r.node_id }));
+		},
+
+		attachReading(readingId, pathId, nodeId) {
+			const node = getNode(nodeId);
+			if (!node || node.pathId !== pathId || !hasTable(db, "readings")) return false;
+			const exists = db.prepare("SELECT id FROM readings WHERE id = ?").get(readingId);
+			if (!exists) return false;
+			const result = db
+				.prepare("UPDATE readings SET path_node_id = ? WHERE id = ?")
+				.run(nodeId, readingId);
+			return Number(result.changes) > 0;
+		},
+
+		detachReading(readingId, pathId, nodeId) {
+			const node = getNode(nodeId);
+			if (!node || node.pathId !== pathId || !hasTable(db, "readings")) return false;
+			const result = db
+				.prepare("UPDATE readings SET path_node_id = NULL WHERE id = ? AND path_node_id = ?")
+				.run(readingId, nodeId);
+			return Number(result.changes) > 0;
 		},
 
 		createPivot(input, now = new Date().toISOString()) {

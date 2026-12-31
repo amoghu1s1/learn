@@ -318,6 +318,134 @@ describe("learning-path v5 vertical slice", () => {
 		}
 	});
 
+	it("attaches/detaches an existing reading and exports a clean Path Study Sheet", async () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			const app = createLearningPathRoutes({
+				getStore: () => store,
+				checkPathAccess: (candidate) => ({
+					refId: candidate,
+					readable: false,
+					restricted: true,
+					grantFolder: "/allowed-parent",
+				}),
+			});
+			store.createPath({
+				id: "lp_sheet",
+				title: "Operating Systems",
+				goal: "Master virtual memory from first principles.",
+				sourceSpine: [
+					{ title: "OSTEP", kind: "file", refId: "/books/ostep.pdf", author: "Remzi Arpaci-Dusseau" },
+				],
+				nodes: [{ id: "n_vm2", moduleIdx: 0, type: "concept", title: "Paging", goal: "Translate addresses." }],
+			});
+			db.prepare(
+				`INSERT INTO readings (id, kind, title, status, path_node_id, snapshot_json, content_md, created_at, updated_at)
+				 VALUES ('rd_free', 'overview', 'Paging Overview', 'ready', NULL, '{}', '# Paging', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+			).run();
+			db.prepare(
+				`INSERT INTO mistakes (id, status, source_kind, path_node_id, subject, concept, cause, why_happened, how_to_avoid, created_at, updated_at)
+				 VALUES ('mst_sheet', 'saved', 'practice', 'n_vm2', 'OS', 'TLB flush timing', 'Mix-up', 'Forgot ASID flush', 'Flush on context switch', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+			).run();
+
+			// Attach existing reading -> visible in command center
+			const attachRes = await app.request("/lp_sheet/nodes/n_vm2/readings", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ readingId: "rd_free" }),
+			});
+			assert.equal(attachRes.status, 201);
+			assert.equal(store.getNodeCommandCenter("n_vm2")?.readings[0]?.title, "Paging Overview");
+
+			// Unknown reading / unknown node are 404s
+			assert.equal(
+				(await app.request("/lp_sheet/nodes/n_vm2/readings", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ readingId: "rd_missing" }),
+				})).status,
+				404,
+			);
+			assert.equal(
+				(await app.request("/lp_sheet/nodes/n_nope/readings", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ readingId: "rd_free" }),
+				})).status,
+				404,
+			);
+
+			// Study Sheet export carries title, goal, spine spine ref, module, node, reading, mistake
+			const exportRes = await app.request("/lp_sheet/export");
+			assert.equal(exportRes.status, 200);
+			assert.match(exportRes.headers.get("content-disposition") ?? "", /study-sheet\.md/);
+			const md = await exportRes.text();
+			assert.match(md, /# Operating Systems/);
+			assert.match(md, /Master virtual memory/);
+			assert.match(md, /OSTEP/);
+			assert.match(md, /\/books\/ostep\.pdf/);
+			assert.match(md, /## Module 1/);
+			assert.match(md, /Paging/);
+			assert.match(md, /Paging Overview/);
+			assert.match(md, /TLB flush timing/);
+
+			// Access-check surfaces the injected policy result per linked path
+			const accessRes = await app.request("/lp_sheet/access-check");
+			assert.equal(accessRes.status, 200);
+			assert.deepEqual(await accessRes.json(), {
+				restricted: true,
+				checks: [{ refId: "/books/ostep.pdf", readable: false, restricted: true, grantFolder: "/allowed-parent" }],
+			});
+
+			// Detach -> path_node_id NULL, gone from command center; second detach 404s
+			const detachRes = await app.request("/lp_sheet/nodes/n_vm2/readings/rd_free", { method: "DELETE" });
+			assert.equal(detachRes.status, 200);
+			assert.equal(store.getNodeCommandCenter("n_vm2")?.readings.length, 0);
+			assert.equal(
+				(db.prepare("SELECT path_node_id FROM readings WHERE id = 'rd_free'").get() as { path_node_id: string | null })
+					.path_node_id,
+				null,
+			);
+			assert.equal(
+				(await app.request("/lp_sheet/nodes/n_vm2/readings/rd_free", { method: "DELETE" })).status,
+				404,
+			);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("checkPathAccess mirrors guardSourcePath under a restricted policy", async () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "lh-access-check-"));
+		try {
+			const allowed = path.join(root, "allowed");
+			const outside = path.join(root, "outside");
+			fs.mkdirSync(allowed);
+			fs.mkdirSync(outside);
+			const insideFile = path.join(allowed, "notes.md");
+			const outsideFile = path.join(outside, "notes.md");
+			fs.writeFileSync(insideFile, "x");
+			fs.writeFileSync(outsideFile, "x");
+			const { checkPathAccess } = await import("../src/server/file-access.ts");
+			assert.deepEqual(checkPathAccess(insideFile, { restricted: true, folders: [allowed] }), {
+				refId: insideFile,
+				readable: true,
+				restricted: true,
+				grantFolder: null,
+			});
+			assert.deepEqual(checkPathAccess(outsideFile, { restricted: true, folders: [allowed] }), {
+				refId: outsideFile,
+				readable: false,
+				restricted: true,
+				grantFolder: outside,
+			});
+			assert.equal(checkPathAccess(outsideFile, { restricted: false, folders: [] }).readable, true);
+		} finally {
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it("imports legacy Mistracker & Learning Path JSON with --dry-run and full idempotency", () => {
 		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "lh-legacy-import-"));
 		const db = setupDb();

@@ -28,6 +28,9 @@ import {
 	type AppearanceSettings,
 	type KeyAction,
 	type Theme,
+	chatMessageHref,
+	chatNoteHref,
+	mistakeHref,
 } from "@/src/core";
 
 export const COMMAND_PALETTE_EVENT = "lh:kbd-command-palette";
@@ -211,14 +214,18 @@ function ftsResultToPaletteItem(r: FtsResultPayload): PaletteItem {
 	const href =
 		r.href ??
 		(r.source === "mistake"
-			? "/mistakes"
-			: r.source === "reading"
-				? `/readings/${r.id}`
-				: r.source === "path_node" && r.pathId
-					? `/paths/${r.pathId}`
-					: r.chatId
-						? `/chat/${r.chatId}`
-						: "/");
+			? mistakeHref(r.id)
+			: r.source === "message" && r.chatId
+				? chatMessageHref(r.chatId, r.id)
+				: r.source === "session_note"
+					? chatNoteHref(r.chatId ?? r.id)
+					: r.source === "reading"
+						? `/readings/${r.id}`
+						: r.source === "path_node" && r.pathId
+							? `/paths/${r.pathId}`
+							: r.chatId
+								? `/chat/${r.chatId}`
+								: "/");
 
 	const badge =
 		r.source === "chat"

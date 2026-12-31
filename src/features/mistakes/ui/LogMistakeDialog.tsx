@@ -12,6 +12,43 @@ import {
 	type LogMistakePrefill,
 } from "./mistake-events.ts";
 
+/**
+ * Prefill provenance beyond `LogMistakePrefill`: the shared prefill type has
+ * no `sourceMessageId`/`pathNodeId`, so callers (e.g. Side Chat) ride them
+ * along at runtime; read them defensively here.
+ */
+type LogMistakePrefillWithProvenance = LogMistakePrefill & {
+	sourceMessageId?: string;
+	pathNodeId?: string;
+	threadId?: string;
+};
+
+function readProvenance(prefill: LogMistakePrefill): {
+	sourceMessageId?: string;
+	pathNodeId?: string;
+	threadId?: string;
+} {
+	const extra = prefill as LogMistakePrefillWithProvenance;
+	return {
+		sourceMessageId: typeof extra.sourceMessageId === "string" && extra.sourceMessageId.trim() ? extra.sourceMessageId.trim() : undefined,
+		pathNodeId: typeof extra.pathNodeId === "string" && extra.pathNodeId.trim() ? extra.pathNodeId.trim() : undefined,
+		threadId: typeof extra.threadId === "string" && extra.threadId.trim() ? extra.threadId.trim() : undefined,
+	};
+}
+
+/** Append a provenance suffix unless the text already carries it; keeps the
+ *  2000-char `problemStatement` cap of POST /api/mistakes. */
+function withProvenanceSuffix(
+	text: string | null,
+	suffix: string,
+): string | null {
+	if (!suffix) return text;
+	if (text && text.includes(suffix)) return text;
+	const budget = Math.max(0, 2000 - suffix.length - 2);
+	const base = text && text.length > budget ? `${text.slice(0, budget)}…` : text;
+	return base ? `${base}\n\n${suffix}` : suffix;
+}
+
 export interface LogMistakeDialogProps {
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
@@ -41,6 +78,15 @@ export function LogMistakeDialog({
 	const [howToAvoid, setHowToAvoid] = useState(initialPrefill?.howToAvoid ?? "");
 	const [problemStatement, setProblemStatement] = useState(initialPrefill?.problemStatement ?? "");
 	const [chatId, setChatId] = useState<string | undefined>(initialPrefill?.chatId);
+	const [sourceMessageId, setSourceMessageId] = useState<string | undefined>(() =>
+		initialPrefill ? readProvenance(initialPrefill).sourceMessageId : undefined,
+	);
+	const [pathNodeId, setPathNodeId] = useState<string | undefined>(() =>
+		initialPrefill ? readProvenance(initialPrefill).pathNodeId : undefined,
+	);
+	const [threadId, setThreadId] = useState<string | undefined>(() =>
+		initialPrefill ? readProvenance(initialPrefill).threadId : undefined,
+	);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -57,6 +103,10 @@ export function LogMistakeDialog({
 		setHowToAvoid(prefill.howToAvoid ?? "");
 		setProblemStatement(prefill.problemStatement ?? "");
 		setChatId(prefill.chatId);
+		const provenance = readProvenance(prefill);
+		setSourceMessageId(provenance.sourceMessageId);
+		setPathNodeId(provenance.pathNodeId);
+		setThreadId(provenance.threadId);
 		setError(null);
 	};
 
@@ -86,6 +136,25 @@ export function LogMistakeDialog({
 		setBusy(true);
 		setError(null);
 		try {
+			// POST /api/mistakes supports chatId + pathNodeId but has no
+			// sourceMessageId field, so that provenance (and the side-chat
+			// thread id) is preserved in the problemStatement reference.
+			const provenanceRefs = [
+				threadId ? `side chat thread ${threadId}` : null,
+				sourceMessageId ? `message ${sourceMessageId}` : null,
+				sourceMessageId && chatId
+					? `[Jump to message](/chat/${encodeURIComponent(chatId)}?msg=${encodeURIComponent(sourceMessageId)})`
+					: null,
+			].filter(Boolean);
+			const provenanceSuffix =
+				provenanceRefs.length > 0 &&
+				!(sourceMessageId && problemStatement.includes(sourceMessageId))
+					? `Source: ${provenanceRefs.join(" · ")}`
+					: "";
+			const finalProblemStatement = withProvenanceSuffix(
+				problemStatement.trim() || null,
+				provenanceSuffix,
+			);
 			const res = await apiFetch<{ mistake: MistakeRecord }>("/api/mistakes", {
 				method: "POST",
 				body: JSON.stringify({
@@ -94,8 +163,9 @@ export function LogMistakeDialog({
 					cause,
 					whyHappened: whyHappened.trim(),
 					howToAvoid: howToAvoid.trim(),
-					problemStatement: problemStatement.trim() || null,
+					problemStatement: finalProblemStatement,
 					chatId: chatId ?? null,
+					pathNodeId: pathNodeId ?? null,
 					sourceKind: "manual",
 					status: "saved",
 				}),

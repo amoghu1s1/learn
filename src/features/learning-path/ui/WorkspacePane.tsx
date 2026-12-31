@@ -1,16 +1,20 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/client/api";
+import { PathInput } from "@/components/path-input";
 import { uploadAttachments } from "@/components/file-path-drop-zone";
 import { Button } from "@/components/ui/button";
 import {
+	AlertTriangleIcon,
 	BookOpenIcon,
 	CheckIcon,
 	CopyIcon,
 	FileTextIcon,
+	FolderOpenIcon,
 	Loader2Icon,
 	PaperclipIcon,
+	ShieldCheckIcon,
 	Trash2Icon,
 	UploadIcon,
 } from "@/components/icons";
@@ -25,6 +29,22 @@ import {
 export interface WorkspacePaneProps {
 	readonly path: LearningPathDetail;
 	readonly onPathUpdated: (next: LearningPathDetail) => void;
+}
+
+interface PathAccessCheck {
+	readonly refId: string;
+	readonly readable: boolean;
+	readonly restricted: boolean;
+	readonly grantFolder: string | null;
+}
+
+/** Clean a typed/picked source reference: drop chip backticks and trim. */
+function normalizeSourceRef(raw: string): string {
+	return raw.replace(/`/g, "").trim();
+}
+
+function isAbsoluteSourcePath(raw: string): boolean {
+	return raw.startsWith("/") || raw.startsWith("~") || /^[A-Za-z]:[\\/]/.test(raw) || raw.startsWith("\\\\");
 }
 
 export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
@@ -45,6 +65,82 @@ export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
 	const [overviewTitle, setOverviewTitle] = useState(path.title);
 	const [overviewGoal, setOverviewGoal] = useState(path.goal);
 	const [overviewDirty, setOverviewDirty] = useState(false);
+
+	// Agent file-access policy checks for linked local paths
+	const [accessChecks, setAccessChecks] = useState<Record<string, PathAccessCheck>>({});
+	const [grantingRef, setGrantingRef] = useState<string | null>(null);
+	const [picking, setPicking] = useState(false);
+	const accessKey = path.sourceSpine.map((e) => e.refId ?? "").join("\n");
+
+	useEffect(() => {
+		let cancelled = false;
+		void (async () => {
+			try {
+				const res = await apiFetch<{ checks: PathAccessCheck[] }>(
+					`/api/learning-paths/${encodeURIComponent(path.id)}/access-check`,
+				);
+				if (cancelled) return;
+				const map: Record<string, PathAccessCheck> = {};
+				for (const check of res.checks ?? []) map[normalizeSourceRef(check.refId)] = check;
+				setAccessChecks(map);
+			} catch {
+				/* policy badge is best-effort; the spine still renders */
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [path.id, accessKey]);
+
+	const handlePickFolder = async () => {
+		setPicking(true);
+		setError(null);
+		try {
+			const res = await apiFetch<{ ok: boolean; path?: string; cancelled?: boolean; unavailable?: boolean }>(
+				"/api/attachments/pick-folder",
+				{ method: "POST" },
+			);
+			if (res.ok && res.path) {
+				setSourceRef(normalizeSourceRef(res.path));
+			} else if (res.unavailable) {
+				setError("Folder picker unavailable here — type or paste an absolute path instead.");
+			}
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Folder picker failed.");
+		} finally {
+			setPicking(false);
+		}
+	};
+
+	const handleGrantAccess = async (check: PathAccessCheck) => {
+		if (!check.grantFolder) return;
+		setGrantingRef(check.refId);
+		setError(null);
+		try {
+			const loaded = await apiFetch<{
+				settings?: { agent?: Record<string, unknown> & { fileAccess?: { restricted?: boolean; folders?: string[] } } };
+			}>("/api/settings");
+			const agent = loaded.settings?.agent ?? {};
+			const folders = agent.fileAccess?.folders ?? [];
+			const nextFolders = folders.includes(check.grantFolder) ? folders : [...folders, check.grantFolder];
+			await apiFetch("/api/settings/agent", {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					...agent,
+					fileAccess: { restricted: agent.fileAccess?.restricted ?? true, folders: nextFolders },
+				}),
+			});
+			setAccessChecks((prev) => ({
+				...prev,
+				[normalizeSourceRef(check.refId)]: { ...check, readable: true, grantFolder: null },
+			}));
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not grant agent read access.");
+		} finally {
+			setGrantingRef(null);
+		}
+	};
 
 	const persistSpine = async (nextSpine: SourceSpineEntry[]) => {
 		setSaving(true);
@@ -91,9 +187,13 @@ export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
 	const handleAddManualSource = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const trimmedTitle = sourceTitle.trim();
-		const trimmedRef = sourceRef.trim();
+		const trimmedRef = normalizeSourceRef(sourceRef);
 		if (!trimmedTitle && !trimmedRef) {
 			setError("Enter a title, local file path, or URL.");
+			return;
+		}
+		if (kind === "file" && trimmedRef && !isAbsoluteSourcePath(trimmedRef)) {
+			setError("Enter an absolute local path (starting with / or ~), or use the folder picker.");
 			return;
 		}
 		const entry: SourceSpineEntry = {
@@ -288,6 +388,35 @@ export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
 								{entry.refId && (
 									<p className="truncate font-mono text-xs text-muted-foreground">{entry.refId}</p>
 								)}
+								{entry.refId &&
+									(() => {
+										const check = accessChecks[normalizeSourceRef(entry.refId)];
+										if (!check || check.readable || !check.restricted) return null;
+										return (
+											<div className="flex flex-wrap items-center gap-2 pt-0.5">
+												<span className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 font-ui text-xs text-warning">
+													<AlertTriangleIcon className="size-3" />
+													Not readable by agent yet
+												</span>
+												{check.grantFolder && (
+													<Button
+														type="button"
+														variant="outline"
+														size="xs"
+														disabled={grantingRef === check.refId}
+														onClick={() => void handleGrantAccess(check)}
+													>
+														{grantingRef === check.refId ? (
+															<Loader2Icon className="size-3 animate-spin" />
+														) : (
+															<ShieldCheckIcon className="size-3" />
+														)}
+														Grant agent read access
+													</Button>
+												)}
+											</div>
+										);
+									})()}
 							</article>
 						))}
 					</div>
@@ -323,19 +452,46 @@ export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
 						className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 font-ui text-xs text-foreground outline-none focus:border-primary"
 					/>
 				</div>
-				<input
-					type="text"
-					value={sourceRef}
-					onChange={(e) => setSourceRef(e.target.value)}
-					placeholder={
-						kind === "file"
-							? "/absolute/path/to/file.pdf"
-							: kind === "url"
-								? "https://..."
-								: "Reference ID or ISBN (optional)"
-					}
-					className="h-8 rounded-md border border-border bg-background px-2.5 font-ui text-xs text-foreground outline-none focus:border-primary"
-				/>
+				{kind === "url" ? (
+					<input
+						type="text"
+						value={sourceRef}
+						onChange={(e) => setSourceRef(e.target.value)}
+						placeholder="https://..."
+						className="h-8 rounded-md border border-border bg-background px-2.5 font-ui text-xs text-foreground outline-none focus:border-primary"
+					/>
+				) : (
+					<div className="flex items-center gap-1 rounded-md border border-border bg-background pr-1 focus-within:border-primary">
+						<PathInput
+							singleLine
+							fileInsertion={false}
+							value={sourceRef}
+							onValueChange={setSourceRef}
+							aria-label={kind === "file" ? "Local file or folder path" : "Reference"}
+							placeholder={
+								kind === "file" ? "/absolute/path/to/file.pdf" : "Reference ID or ISBN (optional)"
+							}
+							className="min-w-0 flex-1 px-2.5 py-1.5 font-ui text-xs text-foreground"
+						/>
+						{kind === "file" && (
+							<Button
+								type="button"
+								variant="ghost"
+								size="xs"
+								disabled={picking || saving}
+								onClick={() => void handlePickFolder()}
+								aria-label="Pick folder"
+							>
+								{picking ? (
+									<Loader2Icon className="size-3.5 animate-spin" />
+								) : (
+									<FolderOpenIcon className="size-3.5" />
+								)}
+								Pick folder
+							</Button>
+						)}
+					</div>
+				)}
 				{kind === "textbook" && (
 					<input
 						type="text"

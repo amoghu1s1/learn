@@ -216,6 +216,61 @@ describe("readings vertical slice (Phase 7C-1)", () => {
 		}
 	});
 
+	it("getReading populates mistakeConcept/mistakeStatus and pathId/pathNodeTitle when linked, nulls when unlinked", () => {
+		const db = makeMemoryDb();
+		try {
+			const now = "2026-01-01T00:00:00.000Z";
+			insertMistake(db, "mst-link", "Chain rule inner derivative");
+			db.prepare(
+				"INSERT INTO learning_paths (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+			).run("path-1", "Calculus Path", now, now);
+			db.prepare(
+				`INSERT INTO learning_path_nodes (id, path_id, module_idx, node_idx, type, title, updated_at)
+				 VALUES (?, 'path-1', 0, 0, 'concept', 'Limits intuition', ?)`,
+			).run("lp-node-1", now);
+
+			const store = createSqliteReadingsStore(db);
+			store.create({
+				id: "rdg-link",
+				kind: "deep-dive",
+				title: "Linked reading",
+				status: "ready",
+				mistakeId: "mst-link",
+				pathNodeId: "lp-node-1",
+				snapshot: { kind: "deep-dive", capturedAt: now },
+				contentMd: "Linked body.",
+			});
+			store.create({
+				id: "rdg-unlinked",
+				kind: "overview",
+				title: "Unlinked reading",
+				status: "ready",
+				snapshot: { kind: "overview", capturedAt: now },
+				contentMd: "Unlinked body.",
+			});
+
+			const linked = store.get("rdg-link");
+			assert.ok(linked);
+			assert.equal(linked.mistakeConcept, "Chain rule inner derivative");
+			assert.equal(linked.mistakeStatus, "saved");
+			assert.equal(linked.pathId, "path-1");
+			assert.equal(linked.pathNodeTitle, "Limits intuition");
+
+			const unlinked = store.get("rdg-unlinked");
+			assert.ok(unlinked);
+			assert.equal(unlinked.mistakeConcept, null);
+			assert.equal(unlinked.mistakeStatus, null);
+			assert.equal(unlinked.pathId, null);
+			assert.equal(unlinked.pathNodeTitle, null);
+
+			// Metadata is read-only/live: dismissal is reflected on next detail fetch.
+			db.prepare("UPDATE mistakes SET status = 'dismissed' WHERE id = 'mst-link'").run();
+			assert.equal(store.get("rdg-link")?.mistakeStatus, "dismissed");
+		} finally {
+			db.close();
+		}
+	});
+
 	it("freezes ReadingSnapshot at creation so later mutations never shift stored context", () => {
 		const db = makeMemoryDb();
 		try {

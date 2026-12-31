@@ -6,21 +6,24 @@
  * Opens for Chat assistant messages, Readings, and Learning Path artifacts
  * via `requestOpenSentenceReader(...)`. Persists resume position in SQLite
  * (`GET`/`PUT /api/reader/progress/:sourceKind/:sourceId`) and reading
- * typography preferences in `localStorage`.
+ * typography preferences in per-profile storage (`profileStorage`).
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch } from "@/client/api";
+import { profileStorageGet, profileStorageSet } from "@/client/profile-storage";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { InlineSvgFigure } from "@/components/artifacts/inline-svg-figure";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import {
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	FlagIcon,
 	FocusIcon,
 	MessageCircleQuestionIcon,
 	RotateCcwIcon,
+	StickyNoteIcon,
 	TypeIcon,
 	XIcon,
 } from "@/components/icons";
@@ -54,7 +57,12 @@ import {
 	type ReaderUnit,
 	type SpotlightMode,
 } from "../parser.ts";
-import { OPEN_SENTENCE_READER_EVENT, type SentenceReaderRequest } from "./reader-events.ts";
+import {
+	deriveReaderCapabilities,
+	OPEN_SENTENCE_READER_EVENT,
+	READER_CHAT_ONLY_MESSAGE,
+	type SentenceReaderRequest,
+} from "./reader-events.ts";
 
 const SPOTLIGHT_LABEL: Record<SpotlightMode, string> = {
 	blur: "Blur",
@@ -68,7 +76,7 @@ const GG_TIMEOUT_MS = 500;
 
 function loadPrefs(): ReaderPrefs {
 	try {
-		return parseReaderPrefs(window.localStorage.getItem(READER_PREFS_KEY));
+		return parseReaderPrefs(profileStorageGet(READER_PREFS_KEY));
 	} catch {
 		return DEFAULT_READER_PREFS;
 	}
@@ -251,7 +259,7 @@ function ActiveSentenceReader({
 		setPrefs((prev) => {
 			const next = { ...prev, ...patch };
 			try {
-				window.localStorage.setItem(READER_PREFS_KEY, JSON.stringify(next));
+				profileStorageSet(READER_PREFS_KEY, JSON.stringify(next));
 			} catch {
 				// Storage blocked: keep for this session only.
 			}
@@ -333,27 +341,42 @@ function ActiveSentenceReader({
 
 	const focusedUnitText = units[activeIndex]?.markdown.trim() ?? "";
 
+	const capabilities = useMemo(() => deriveReaderCapabilities(request), [request]);
+	const { canAsk, canNote, canLogMistake } = capabilities;
+
 	const handleAskSideChat = useCallback(() => {
-		if (!request.chatId || !focusedUnitText) return;
+		if (!canAsk || !request.chatId) {
+			showToast(READER_CHAT_ONLY_MESSAGE, "error");
+			return;
+		}
+		if (!focusedUnitText) return;
 		onClose();
 		requestOpenSideChat({
 			chatId: request.chatId,
 			messageId: request.messageId,
 			blockText: focusedUnitText,
 		});
-	}, [request.chatId, request.messageId, focusedUnitText, onClose]);
+	}, [canAsk, request.chatId, request.messageId, focusedUnitText, onClose, showToast]);
 
 	const handleLogMistake = useCallback(() => {
+		if (!canLogMistake) {
+			showToast(READER_CHAT_ONLY_MESSAGE, "error");
+			return;
+		}
 		if (!focusedUnitText) return;
 		onClose();
 		requestOpenLogMistake({
 			chatId: request.chatId,
 			problemStatement: focusedUnitText,
 		});
-	}, [request.chatId, focusedUnitText, onClose]);
+	}, [canLogMistake, request.chatId, focusedUnitText, onClose, showToast]);
 
 	const handleClipToNotes = useCallback(() => {
-		if (!request.chatId || !focusedUnitText) return;
+		if (!canNote || !request.chatId) {
+			showToast(READER_CHAT_ONLY_MESSAGE, "error");
+			return;
+		}
+		if (!focusedUnitText) return;
 		void appendToSessionNotes(request.chatId, focusedUnitText)
 			.then(() => {
 				showToast("Saved to notes");
@@ -361,7 +384,7 @@ function ActiveSentenceReader({
 			.catch(() => {
 				showToast("Could not save to notes", "error");
 			});
-	}, [request.chatId, focusedUnitText, showToast]);
+	}, [canNote, request.chatId, focusedUnitText, showToast]);
 
 	const handleDeepDive = useCallback(() => {
 		if (!focusedUnitText || deepDiveBusy) return;
@@ -452,13 +475,13 @@ function ActiveSentenceReader({
 				const nextMode = nextSpotlightMode(prefs.spotlightMode);
 				updatePrefs({ spotlightMode: nextMode });
 				if (nextMode !== "off") setRevealStyle(nextMode);
-			} else if (!e.shiftKey && lower === "a" && request.chatId) {
+			} else if (!e.shiftKey && lower === "a") {
 				e.preventDefault();
 				handleAskSideChat();
 			} else if (!e.shiftKey && lower === "m") {
 				e.preventDefault();
 				handleLogMistake();
-			} else if (!e.shiftKey && lower === "n" && request.chatId) {
+			} else if (!e.shiftKey && lower === "n") {
 				e.preventDefault();
 				handleClipToNotes();
 			} else if (!e.shiftKey && lower === "d") {
@@ -714,21 +737,51 @@ function ActiveSentenceReader({
 					)}
 				</div>
 
-				{request.chatId && (
-					<button
-						type="button"
-						data-testid="reader-ask-side-chat"
-						onClick={(e) => {
-							blurAfterPointerClick(e);
-							handleAskSideChat();
-						}}
-						title="Ask in Side Chat (a)"
-						className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-					>
-						<MessageCircleQuestionIcon className="size-3.5" />
-						Ask
-					</button>
-				)}
+				<button
+					type="button"
+					data-testid="reader-ask-side-chat"
+					disabled={!canAsk}
+					aria-disabled={!canAsk}
+					onClick={(e) => {
+						blurAfterPointerClick(e);
+						handleAskSideChat();
+					}}
+					title={canAsk ? "Ask in Side Chat (a)" : READER_CHAT_ONLY_MESSAGE}
+					className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+				>
+					<MessageCircleQuestionIcon className="size-3.5" />
+					Ask
+				</button>
+				<button
+					type="button"
+					data-testid="reader-clip-to-notes"
+					disabled={!canNote}
+					aria-disabled={!canNote}
+					onClick={(e) => {
+						blurAfterPointerClick(e);
+						handleClipToNotes();
+					}}
+					title={canNote ? "Save sentence to notes (n)" : READER_CHAT_ONLY_MESSAGE}
+					className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+				>
+					<StickyNoteIcon className="size-3.5" />
+					Note
+				</button>
+				<button
+					type="button"
+					data-testid="reader-log-mistake"
+					disabled={!canLogMistake}
+					aria-disabled={!canLogMistake}
+					onClick={(e) => {
+						blurAfterPointerClick(e);
+						handleLogMistake();
+					}}
+					title={canLogMistake ? "Log mistake (m)" : READER_CHAT_ONLY_MESSAGE}
+					className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+				>
+					<FlagIcon className="size-3.5" />
+					Mistake
+				</button>
 				{toast && (
 					<span
 						role="status"

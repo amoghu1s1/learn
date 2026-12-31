@@ -213,6 +213,9 @@ export function PathStudioPage({ id }: { id: string }) {
 								</Button>
 								<a
 									href={`/api/learning-paths/${encodeURIComponent(id)}/export`}
+									download
+									aria-label="Export path study sheet (Markdown)"
+									title="Path Study Sheet — Markdown export"
 									className="inline-flex h-6 items-center gap-1.5 rounded-md px-2 font-ui text-xs font-medium text-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
 								>
 									Export MD

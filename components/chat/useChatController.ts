@@ -52,6 +52,7 @@ import {
 	malformedQuestionsOf,
 	messageAnchorId,
 	normalizePracticeMeta,
+	parseDeepLinkQuery,
 	pendingQuestionOf,
 	phaseAt3,
 	phaseTimeline,
@@ -1058,6 +1059,57 @@ export function useChatController({
 		};
 		window.requestAnimationFrame(tryJump);
 	}, [jumpToElement, transcriptScope]);
+
+	// ── Deep links (?msg= / ?panel=notes): land once, then strip the query so
+	// a reload does not re-jump/re-open. Notes are one document per chat (the
+	// optional &note= is accepted for forward compatibility); opening the tab
+	// with focus selects/focuses that document's editor.
+	const deepLinkHandledRef = useRef("");
+	useEffect(() => {
+		if (typeof window === "undefined") return;
+		const parsed = parseDeepLinkQuery(window.location.search);
+		if (!parsed.msg && parsed.panel !== "notes") return;
+		const handledKey = `${chatId}:${parsed.msg ?? ""}:${parsed.panel ?? ""}:${parsed.note ?? ""}`;
+		const url = new URL(window.location.href);
+		const cleanQuery = () => {
+			url.searchParams.delete("msg");
+			url.searchParams.delete("panel");
+			url.searchParams.delete("note");
+			window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+		};
+		if (parsed.panel === "notes" && deepLinkHandledRef.current !== handledKey) {
+			deepLinkHandledRef.current = handledKey;
+			openRightTab("notes", { focus: true });
+		}
+		if (!parsed.msg) {
+			cleanQuery();
+			return;
+		}
+		let cancelled = false;
+		let attempts = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const tryJump = () => {
+			if (cancelled) return;
+			const scope = transcriptScope();
+			const el =
+				scope?.querySelector<HTMLElement>(`[id="${CSS.escape(messageAnchorId(parsed.msg!))}"]`) ??
+				scope?.querySelector<HTMLElement>(`[data-source-message-id="${CSS.escape(parsed.msg!)}"]`) ??
+				null;
+			if (el) {
+				deepLinkHandledRef.current = handledKey;
+				onJumpMessage(parsed.msg!);
+				cleanQuery();
+				return;
+			}
+			if (++attempts < 150) timer = setTimeout(tryJump, 64);
+			else cleanQuery();
+		};
+		tryJump();
+		return () => {
+			cancelled = true;
+			if (timer !== undefined) clearTimeout(timer);
+		};
+	}, [chatId, messages, onJumpMessage, openRightTab, transcriptScope]);
 
 	// ── Referentially stable ChatActionsContext value (NEVER changes on token stream) ──
 	const latestRef = useRef({

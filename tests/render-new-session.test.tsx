@@ -219,11 +219,20 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		);
 		assert.match(picked, /1 node selected/);
 		assert.match(picked, /Clear/);
-		// teach mode with nothing picked renders nothing (home's law)
+		// teach mode carries the pick bar too (Phase 4 polish): a targeted
+		// Teach session can start from picked Knowledge Graph nodes.
 		const teach = renderToStaticMarkup(
 			<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} mode="teach" />,
 		);
-		assert.ok(!teach.includes('data-testid="practice-props-chip"'));
+		assert.match(teach, />Pick nodes<\/button>/);
+		assert.ok(teach.includes('data-testid="practice-props-chip"'));
+		const teachPicked = renderToStaticMarkup(
+			<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}}
+				mode="teach"
+				picks={[{ id: "n_1", name: "Parity", statement: "Odd + odd = even." }]} />,
+		);
+		assert.match(teachPicked, /1 node selected/);
+		assert.match(teachPicked, /Clear/);
 	});
 
 	it("startDraftSession carries the picks as graphContext (the home practice contract)", async () => {
@@ -259,6 +268,20 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		const target = await startDraftSession("the parity chain", f, "practice");
 		assert.equal(target, "/chat/c9");
 		assert.deepEqual(body, { title: "the parity chain", kind: "practice" });
+	});
+
+	it("teach picks ride the create as graphContext, still kind-less on the wire", async () => {
+		let body: Record<string, unknown> | null = null;
+		const f = (async (_url: string, init?: RequestInit) => {
+			body = JSON.parse(String(init?.body));
+			return new Response(JSON.stringify({ id: "c_teach" }), { status: 201 });
+		}) as unknown as typeof fetch;
+		const picks = [{ id: "n_1", name: "Parity", statement: "Odd + odd = even." }];
+		await startDraftSession("teach me parity", f, "teach", picks);
+		assert.deepEqual(body, { title: "teach me parity", graphContext: { propositions: picks } });
+		// the NewSession send path (mode omitted, graphPicks explicit) agrees
+		await startDraftSession("teach me parity again", f, undefined, picks, undefined, undefined, [], undefined, true);
+		assert.deepEqual(body, { title: "teach me parity again", graphContext: { propositions: picks } });
 	});
 
 	it("the teaching default is unchanged — no kind key on the wire", async () => {

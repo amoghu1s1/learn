@@ -245,7 +245,7 @@ for (const source of ["none", "file", "env"] as const) test(`Language is below t
 	assert.equal(rows[2]!.getAttribute("data-testid"), "row-dictation-language");
 	assert.equal(rows[3]!.getAttribute("data-testid"), "dictation-setup-hint");
 	assert.equal(byTest("dictation-setup-hint").textContent, "Create a Deepgram API key with the Member role or higher, then add it above.");
-	assert.match(byTest("dictation-setup-hint").className, /text-muted-foreground/);
+	assert.match(byTest("dictation-setup-hint").className, /text-\(--lh-text-2\)/);
 	assert.equal(byTest("dictation-setup-hint").querySelector("a")!.href, "https://console.deepgram.com/");
 	assert.equal(byTest("dictation-setup-hint").querySelector("a")!.textContent, "Deepgram API key");
 	assert.equal(byTest("dictation-setup-hint").querySelectorAll("a").length, 1);

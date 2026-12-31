@@ -9,7 +9,6 @@ import { parseSessionSeed } from "./session-seed";
 import { visibleQueuedSteers } from "@/components/session-core";
 import { SetupDialog } from "@/components/setup-dialog";
 import { ZeroKeysPill } from "@/components/setup-cta";
-import { LogMistakeDialog } from "@/src/features/mistakes/ui/LogMistakeDialog";
 import { SideChatProvider, SideChatStore } from "@/src/features/side-chats/ui/SideChatStore";
 import { Conversation } from "@/components/ai-elements/conversation";
 import { DictationBar } from "@/components/dictation";
@@ -288,7 +287,6 @@ export function Chat({
 			</SessionMermaidContext.Provider>
 			</SideChatProvider>
 			<SetupDialog open={c.setupOpen} onClose={() => c.setSetupOpen(false)} onDone={() => c.setSetupOpen(false)} />
-			<LogMistakeDialog />
 		</ChatSessionProvider>
 	);
 }

@@ -146,8 +146,11 @@ describe("Phase 7E — Unified 5-table FTS5 search & Study Sheet export", () => 
 			assert.ok(results[i - 1]!.score <= results[i]!.score, "results should be sorted by BM25 ASC");
 		}
 		assert.equal(results.find((r) => r.source === "chat")?.href, "/chat/chat_1");
-		assert.equal(results.find((r) => r.source === "session_note")?.href, "/chat/chat_1");
-		assert.equal(results.find((r) => r.source === "mistake")?.href, "/mistakes");
+		assert.equal(results.find((r) => r.source === "message")?.href, "/chat/chat_1?msg=msg_1");
+		assert.equal(results.find((r) => r.source === "session_note")?.href, "/chat/chat_1?panel=notes");
+		const mistakeHit = results.find((r) => r.source === "mistake");
+		assert.ok(mistakeHit, "expected a mistake hit");
+		assert.equal(mistakeHit.href, `/mistakes?mistake=${mistakeHit.id}`);
 		assert.equal(results.find((r) => r.source === "reading")?.href, "/readings/read_1");
 		assert.equal(results.find((r) => r.source === "path_node")?.href, "/paths/lp_signals");
 

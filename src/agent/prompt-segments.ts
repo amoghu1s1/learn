@@ -41,6 +41,13 @@ const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");
 const SAVED_SESSION_EVIDENCE_FILE = "18-saved-session-evidence.md";
 export const SAVED_SESSION_EVIDENCE_SEGMENT = `shared/${SAVED_SESSION_EVIDENCE_FILE}`;
 
+/** Cross-feature handoff rules (mistake de-duplication, side context,
+ *  next-step offers). Post-teaching guidance, so it composes for Teach
+ *  and Practice only — the Prober is diagnostic-only and never logs
+ *  mistakes or offers readings. (Architect bypasses segment discovery
+ *  entirely; see composeInstructions.) */
+const FEATURE_HANDOFFS_FILE = "35-feature-handoffs.md";
+
 /** Shared fragments the PRACTICE agent composes: the VOICE, ACCURACY,
  *  and MENTAL-MODEL chunks joined the formatting guide (owner rounds 13
  *  and the prompt-refinement round of 2026-10-07) — personality, the
@@ -48,7 +55,7 @@ export const SAVED_SESSION_EVIDENCE_SEGMENT = `shared/${SAVED_SESSION_EVIDENCE_F
  *  every agent. The question/confidence/file mechanics stay out
  *  (practice has no such tools). */
 const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-model.md", "17-learning-evidence.md",
-	SAVED_SESSION_EVIDENCE_FILE, "35-side-conversations.md", "40-formatting.md"];
+	SAVED_SESSION_EVIDENCE_FILE, "35-side-conversations.md", FEATURE_HANDOFFS_FILE, "40-formatting.md"];
 
 /** Read one override from SQLite, or null when absent/invalid. */
 export function readPromptOverride(segmentPath: string): string | null {
@@ -84,9 +91,11 @@ export function listSourceSegments(agent: PromptAgent | "free"): Array<{ path: s
 	if (fs.existsSync(sharedDir)) {
 		// Practice shares selected doctrine, not the teaching mechanics.
 		const allow = agent === "practice" ? PRACTICE_SHARED_FRAGMENTS : null;
+		// The Prober never composes the post-teaching handoff rules.
+		const deny = agent === "prober" ? [FEATURE_HANDOFFS_FILE] : [];
 		const sharedFragments = fs
 			.readdirSync(sharedDir)
-			.filter((f) => FRAGMENT_RE.test(f) && (allow === null || allow.includes(f)))
+			.filter((f) => FRAGMENT_RE.test(f) && (allow === null || allow.includes(f)) && !deny.includes(f))
 			.sort();
 		for (const f of sharedFragments) {
 			segments.push({ path: `shared/${f}`, shared: true, file: path.join(sharedDir, f) });

@@ -22,6 +22,7 @@ import type { CaptureClipboardSubmission } from "./submission-adapters";
 import { PracticeDraftDials } from "@/components/practice-toolbar";
 import {
 	DEFAULT_PRACTICE_META,
+	normalizeMistakeIds,
 	normalizePracticeMeta,
 	type ChatKind,
 	type ChatSettings,
@@ -58,33 +59,38 @@ const DOCK = "mx-auto w-full max-w-[46rem] px-4";
 export async function startDraftSession(
 	text: string,
 	fetchLike: typeof fetch,
-	mode?: "practice",
+	mode?: "practice" | "teach" | "architect" | `${string}:${string}`,
 	picks?: readonly DraftPick[],
 	starter = new SessionStarter(),
 	settingsIdentity?: string,
 	files: readonly File[] = [],
 	signal?: AbortSignal,
-	/** Whether the picks ride the create: native practice always; a plugin
-	 *  kind only when it offers graph picks (graphPicksFor). */
-	graphPicks = mode === "practice",
+	/** Whether the picks ride the create: native practice and teach always;
+	 *  a plugin kind only when it offers graph picks (graphPicksFor). */
+	graphPicks = mode === "practice" || mode === "teach",
 	practice?: Partial<PracticeSessionMeta>,
 ): Promise<string | null> {
 	const t = text.trim();
 	if (!t && !files.length) return null;
-	// THE PICKS RIDE THE CREATE (owner round 10): a practice draft seeded
-	// from the pick bar creates its session WITH the graph context — the
-	// same contract as the home screen's practice send (the marker with
-	// [id] name: statement lines, target validation's truth set).
+	// THE PICKS RIDE THE CREATE (owner round 10): a draft seeded from the
+	// pick bar creates its session WITH the graph context — the same
+	// contract as the home screen's practice send (the marker with
+	// [id] name: statement lines, target validation's truth set). Teach
+	// takes the same picks (a targeted Teach session from graph nodes);
+	// the server writes message[0] either way, and teach stays kind-less
+	// on the wire (its default), so only the graphContext is added.
 	// A practice-shaped plugin kind that records to the graph takes the same picks.
+	const withPicks =
+		graphPicks && picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {};
 	return starter.start(
-		mode
+		mode && mode !== "teach"
 			? {
 					title: t,
 					kind: mode,
-					...(graphPicks && picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}),
+					...withPicks,
 					...(mode === "practice" && practice ? { practice } : {}),
 				}
-			: { title: t },
+			: { title: t, ...withPicks },
 		fetchLike,
 		settingsIdentity,
 		files,
@@ -112,7 +118,7 @@ export function DraftShell({
 	onPracticeMetaChange,
 	overlay,
 	pluginKind,
-	graphPicks = mode === "practice" && !pluginKind,
+	graphPicks = (mode === "practice" || mode === "teach") && !pluginKind,
 }: {
 	busy: boolean;
 	text: string;
@@ -121,8 +127,9 @@ export function DraftShell({
 	startError?: boolean;
 	/** Draft presentation follows the chosen kind's shape. */
 	mode?: "teach" | "practice" | "free";
-	/** Whether the draft offers knowledge-graph picks: native practice, and
-	 *  practice-shaped plugin kinds that record to the graph (graphPicksFor). */
+	/** Whether the draft offers knowledge-graph picks: native teach and
+	 *  practice, and practice-shaped plugin kinds that record to the graph
+	 *  (graphPicksFor). */
 	graphPicks?: boolean;
 	/** A plugin session kind's draft (stage C, owner C3): titled "New
 	 *  <label> session" while available; read-only with the stage-B notice
@@ -248,6 +255,14 @@ export function DraftShell({
 										disabled={busy}
 									/>
 								)}
+								{mode === "practice" && practiceMeta?.mistakeIds && practiceMeta.mistakeIds.length > 0 && (
+									<p
+										data-testid="practice-linked-mistakes-pill"
+										className="pointer-events-auto mb-2 inline-flex items-center rounded-full border border-border bg-card px-2.5 py-0.5 font-ui text-xs text-muted-foreground"
+									>
+										Targeting {practiceMeta.mistakeIds.length} linked mistake{practiceMeta.mistakeIds.length === 1 ? "" : "s"}
+									</p>
+								)}
 								<ComposerActions
 									picker={(picks.length > 0 || graphPicks) && (
 										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
@@ -318,7 +333,10 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 	const pluginKind: DraftKind | undefined = undefined;
 	const pluginKindId = null;
 	const shape = mode === "practice" ? "practice" : "teaching";
-	const graphPicks = graphPicksFor(mode);
+	// Teach takes knowledge-graph picks too (Phase 4 polish): a targeted
+	// Teach session starts directly from picked nodes, exactly like
+	// practice — the picks ride the create as graphContext either way.
+	const graphPicks = graphPicksFor(mode) || mode === "teach";
 	const [text, setText] = useState("");
 	/* The draft MIRROR ("nothing gets lost" round, 2026-10-01): the shell's
 	 * finish-first send calls THIS send after the dictation flush — which
@@ -329,10 +347,22 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 		textRef.current = v;
 		setText(v);
 	};
+	const [practiceMeta, setPracticeMeta] = useState<PracticeSessionMeta>(DEFAULT_PRACTICE_META);
+	const practiceMetaRef = useRef<PracticeSessionMeta>(DEFAULT_PRACTICE_META);
+	const applyPracticeMeta = (next: PracticeSessionMeta) => {
+		practiceMetaRef.current = next;
+		setPracticeMeta(next);
+	};
 	useEffect(() => {
 		if (mode !== "practice" || typeof window === "undefined") return;
 		const ids = new URLSearchParams(window.location.search).get("mistakeIds")?.trim();
 		if (!ids) return;
+		// Structured linkage rides the create unconditionally — even when the
+		// composer already holds draft text (the prompt below stays empty-only).
+		const linkedIds = normalizeMistakeIds(ids.split(","));
+		if (linkedIds.length > 0) {
+			applyPracticeMeta(normalizePracticeMeta({ ...practiceMetaRef.current, mistakeIds: linkedIds }));
+		}
 		let cancelled = false;
 		void fetch(`/api/mistakes/drill-prompt?ids=${encodeURIComponent(ids)}`)
 			.then((r) => (r.ok ? (r.json() as Promise<{ prompt?: string }>) : null))
@@ -361,12 +391,6 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 		picksRef.current = next;
 		setPicks(next);
 	};
-	const [practiceMeta, setPracticeMeta] = useState<PracticeSessionMeta>(DEFAULT_PRACTICE_META);
-	const practiceMetaRef = useRef<PracticeSessionMeta>(DEFAULT_PRACTICE_META);
-	const applyPracticeMeta = (next: PracticeSessionMeta) => {
-		practiceMetaRef.current = next;
-		setPracticeMeta(next);
-	};
 	useEffect(() => {
 		if (mode !== "practice") return;
 		let cancelled = false;
@@ -375,12 +399,14 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 			.then((data) => {
 				if (cancelled || !data?.practice) return;
 				const p = data.practice;
+				// Settings dials must not wipe URL-linked mistakeIds attached above.
 				applyPracticeMeta(
 					normalizePracticeMeta({
 						coaching: p.defaultCoaching,
 						depth: p.defaultDepth,
 						presentation: p.defaultPresentation,
 						verifySolutions: p.defaultVerifySolutions,
+						mistakeIds: practiceMetaRef.current.mistakeIds,
 					}),
 				);
 			})
@@ -444,7 +470,7 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 		startingRef.current = start;
 		setBusy(true);
 		setStartError(false);
-		void startDraftSession(draft, fetch, mode === "practice" || pluginKindId ? (pluginKindId ?? "practice") : undefined, graphPicks ? picksRef.current : undefined,
+		void startDraftSession(draft, fetch, mode === "teach" ? "teach" : mode === "practice" || pluginKindId ? (pluginKindId ?? "practice") : undefined, graphPicks ? picksRef.current : undefined,
 			starterRef.current, JSON.stringify(catalog?.slots.strong), files, start.signal, graphPicks,
 			mode === "practice" ? practiceMetaRef.current : undefined)
 			.then((target) => {

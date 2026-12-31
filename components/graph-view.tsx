@@ -68,8 +68,8 @@ import { GraphFolderFilterControl, useGraphFolderSelection } from "@/components/
 import { useSourceDirectory } from "@/components/source-directory";
 import { NotesImportControl, NotesImportErrors, NotesImportNotices, useNotesImport } from "@/components/notes-import.tsx";
 import { SettingsSlider as SettingSlider, ThinSelect } from "@/components/settings/controls";
-import { Link } from "@/components/navigation";
-import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "@/components/icons";
+import { Link, useRouter } from "@/components/navigation";
+import { BookOpenIcon, FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "@/components/icons";
 import { graphFolderIds, graphFolderVisibleIds, incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { planCostLabel } from "@/components/usage-format";
 import { CLUSTER_LIGHTNESS, GraphCanvasRenderer, type GraphRenderSettings } from "./graph-canvas.ts";
@@ -900,6 +900,58 @@ export function GraphEmptyState() {
 	);
 }
 
+/** The node card's deep-dive action: starts an async node reading for this
+ *  graph node and navigates to it. Quiet by design — one bordered pill under
+ *  the card text, busy-guarded, errors stay inline in the card. */
+export function DeepDiveReadingButton({ node }: { node: Pick<GraphNode, "id" | "name"> }) {
+	const router = useRouter();
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const start = () => {
+		if (busy) return;
+		setBusy(true);
+		setError(null);
+		void fetch("/api/readings?async=true", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({
+				kind: "node",
+				graphNodeId: node.id,
+				nodeIds: [node.id],
+				topic: node.name,
+			}),
+		})
+			.then(async (res) => {
+				const data = (await res.json().catch(() => null)) as { reading?: { id?: string }; error?: string } | null;
+				if (!res.ok || !data?.reading?.id) {
+					throw new Error(data?.error || `Could not start the reading (HTTP ${res.status}).`);
+				}
+				router.push(`/readings/${encodeURIComponent(data.reading.id)}`);
+			})
+			.catch((err) => {
+				setError(err instanceof Error ? err.message : "Could not start the reading.");
+				setBusy(false);
+			});
+	};
+	return (
+		<div className="mt-3">
+			<button
+				type="button"
+				data-testid="graph-deep-dive-reading"
+				disabled={busy}
+				onClick={start}
+				className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+			>
+				{busy ? <Loader2Icon className="size-3.5 animate-spin" aria-hidden="true" /> : <BookOpenIcon className="size-3.5" aria-hidden="true" />}
+				<span>{busy ? "Starting reading…" : "Deep dive reading"}</span>
+			</button>
+			{error && (
+				<p role="alert" className="mt-1.5 text-xs text-destructive">{error}</p>
+			)}
+		</div>
+	);
+}
+
 export function NodeCardText({ name, statement }: Pick<GraphNode, "name" | "statement">) {
 	return (
 		<>
@@ -1673,6 +1725,7 @@ export function GraphView({
 					className="lh-no-drag absolute z-10 w-80 max-w-[calc(100%-1rem)] rounded-xl border bg-card p-4 text-left lh-surface-pop"
 				>
 					<NodeCardText name={selected.node.name} statement={selected.node.statement} />
+					<DeepDiveReadingButton node={selected.node} />
 					{selected.sourceIds.length > 0 ? (
 						<div className="mt-3 flex flex-col gap-1">
 							<div className="text-xs text-muted-foreground">Sessions</div>

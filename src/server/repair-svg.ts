@@ -40,6 +40,84 @@ export type RepairInlineSvgOutcome =
 	| { status: 200; body: { ok: true; svg: string; messageId?: string } }
 	| { status: number; body: Record<string, unknown> };
 
+export interface RepairStandaloneSvgInput {
+	svg: string;
+	/** A short human hint identifying the figure (its title / labels). */
+	hint?: string;
+	/** Alias accepted for symmetry with the persisted repair's context. */
+	surroundingContext?: string;
+}
+
+export interface RepairStandaloneSvgDeps {
+	resolveVisualEngine?: () => Promise<PiEngine | { status: number; body: Record<string, unknown> }>;
+	runMaker?: typeof runVisualMaker;
+	headless?: VisualMakerOptions["headless"];
+	abortSignal?: AbortSignal;
+}
+
+/** The standalone outcome: the HTTP-shaped `{ status, body }` pair AND the
+ *  flat `{ ok, svg }` / `{ ok: false, error }` fields, so route handlers and
+ *  direct callers both read it without unwrapping. */
+export type RepairStandaloneSvgOutcome =
+	| { ok: true; svg: string; status: 200; body: { ok: true; svg: string } }
+	| { ok: false; error: string; status: number; body: Record<string, unknown> };
+
+function standaloneError(status: number, body: Record<string, unknown>): RepairStandaloneSvgOutcome {
+	return { ok: false, error: typeof body.error === "string" ? body.error : "The figure could not be repaired.", status, body };
+}
+
+/**
+ * Standalone in-place SVG repair — no chat, no persisted message, no DB
+ * write. Runs the same visualMaker `inlineRepair` loop as the chat-scoped
+ * repair and returns the repaired SVG for the caller to swap in locally.
+ * Used by surfaces without a chat record (Readings, Practice cards,
+ * Sentence Reader) via `POST /api/repair-svg`.
+ */
+export async function repairStandaloneSvg(
+	input: RepairStandaloneSvgInput,
+	deps: RepairStandaloneSvgDeps = {},
+): Promise<RepairStandaloneSvgOutcome> {
+	const svg = typeof input?.svg === "string" ? input.svg : "";
+	if (!svg.trim()) {
+		return standaloneError(400, { error: "input must be { svg: string, hint?: string }" });
+	}
+	const surroundingContext = input.surroundingContext?.trim() || input.hint?.trim() || undefined;
+
+	const engineOrErr = await (deps.resolveVisualEngine ?? defaultResolveVisualEngine)();
+	if ("status" in engineOrErr) {
+		return standaloneError(engineOrErr.status, engineOrErr.body);
+	}
+
+	const runMaker = deps.runMaker ?? runVisualMaker;
+	const result = await runMaker(
+		{
+			brief: "Repair the inline SVG figure in place while keeping transparent background and theme-aware currentColor ink.",
+			inlineRepair: {
+				brokenSvg: svg,
+				...(surroundingContext ? { surroundingContext } : {}),
+			},
+		},
+		{
+			engine: engineOrErr,
+			headless: deps.headless,
+			maxIterations: 6,
+			abortSignal: deps.abortSignal,
+		},
+	);
+
+	if (deps.abortSignal?.aborted) {
+		return standaloneError(499, { error: "Repair cancelled." });
+	}
+
+	const repairedSvg = result.svg ? cleanRepairedInlineSvg(result.svg) : null;
+	if (!repairedSvg) {
+		return standaloneError(502, {
+			error: result.notes?.replace(/^FAILED:\s*/i, "") || "The figure could not be repaired.",
+		});
+	}
+	return { ok: true, svg: repairedSvg, status: 200, body: { ok: true, svg: repairedSvg } };
+}
+
 async function defaultResolveVisualEngine(): Promise<PiEngine | { status: number; body: Record<string, unknown> }> {
 	const settings = stores.settingsStore.readSettings();
 	const spec = resolveRoleSpec("visualMaker", settings);

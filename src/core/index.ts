@@ -164,6 +164,7 @@ export * from "./coverage.ts";
 // ONE session→markdown formatter — the extractor's view and the user-facing
 // export share it. Pure, browser-safe.
 export * from "./session-markdown.ts";
+export * from "./deep-links.ts";
 // Session kinds: native teach/practice helpers shared by host and client chrome.
 export { hasNoBoundRecord, isNativeSessionKind, isSessionKindId, sessionShapeOf } from "./session-kinds.ts";
 export * from "./practice-formats.ts";

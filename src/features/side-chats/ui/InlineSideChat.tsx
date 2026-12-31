@@ -51,7 +51,10 @@ import { cn } from "@/lib/utils";
 import { SidePassageContext, type SidePassageValue } from "./SidePassageContext.tsx";
 
 export { SidePassage, useSidePassage } from "./SidePassageContext.tsx";
-import { requestOpenLogMistake } from "../../mistakes/ui/mistake-events.ts";
+import {
+	requestOpenLogMistake,
+	type LogMistakePrefill,
+} from "../../mistakes/ui/mistake-events.ts";
 import { appendToSessionNotes } from "../../session-notes/ui/documents.ts";
 import type { SideChatAnchor, SideChatMessage, SideChatTier } from "../contract.ts";
 import {
@@ -173,10 +176,26 @@ export function sideExcerpt(text: string, max = 80): string {
 	return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
+/** Clean one-line provenance tying a clipped/logged reply back to its passage. */
+export function sideChatProvenanceLine(
+	chatId: string,
+	anchor: SideChatAnchor,
+	threadId?: string,
+): string {
+	const shortAnchor = sideExcerpt(anchor.blockText, 120);
+	const jump = `[Jump to message](/chat/${encodeURIComponent(chatId)}?msg=${encodeURIComponent(anchor.messageId)})`;
+	const refs = [
+		threadId ? `thread ${threadId}` : null,
+		`message ${anchor.messageId}`,
+	].filter(Boolean);
+	return `> *From side chat on “${shortAnchor}”*${refs.length > 0 ? ` (${refs.join(" · ")})` : ""} — ${jump}`;
+}
+
 function formatExchangeNote(
 	anchorText: string,
 	question: string | undefined,
 	answer: string,
+	provenanceLine?: string,
 ): string {
 	const lines: string[] = ["### Side Chat Clarification"];
 	if (anchorText.trim()) {
@@ -186,6 +205,9 @@ function formatExchangeNote(
 		lines.push(`**Q:** ${question.trim()}`);
 	}
 	lines.push(`**A:** ${answer.trim()}`);
+	if (provenanceLine?.trim()) {
+		lines.push(provenanceLine.trim());
+	}
 	return lines.join("\n\n");
 }
 
@@ -296,6 +318,11 @@ function OpenWindow({
 				view.anchor.blockText,
 				question,
 				msg.content,
+				sideChatProvenanceLine(
+					store.chatId,
+					view.thread?.anchor ?? view.anchor,
+					view.thread?.id,
+				),
 			);
 			await appendToSessionNotes(store.chatId, entry);
 			setClippedMsgId(msg.id);
@@ -319,12 +346,29 @@ function OpenWindow({
 		const parts: string[] = [];
 		if (question?.trim()) parts.push(`Question: ${question.trim()}`);
 		parts.push(`Clarification: ${msg.content.trim()}`);
-		requestOpenLogMistake({
+		const anchor = view.thread?.anchor ?? view.anchor;
+		const sourceMessageId = anchor.messageId;
+		const threadId = view.thread?.id;
+		const provenance = sideChatProvenanceLine(store.chatId, anchor, threadId);
+		// POST /api/mistakes caps problemStatement at 2000 chars; clip the
+		// anchor so the provenance reference always survives intact.
+		const anchorBudget = Math.max(0, 2000 - provenance.length - 2);
+		const clippedAnchor =
+			anchor.blockText.length > anchorBudget
+				? `${anchor.blockText.slice(0, anchorBudget)}…`
+				: anchor.blockText;
+		const prefill: LogMistakePrefill & {
+			sourceMessageId: string;
+			threadId?: string;
+		} = {
 			chatId: store.chatId,
 			sourceKind: "manual",
-			problemStatement: view.anchor.blockText,
+			sourceMessageId,
+			...(threadId ? { threadId } : {}),
+			problemStatement: `${clippedAnchor}\n\n${provenance}`,
 			whyHappened: parts.join("\n\n"),
-		});
+		};
+		requestOpenLogMistake(prefill);
 	};
 
 	return (

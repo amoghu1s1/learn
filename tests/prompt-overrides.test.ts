@@ -202,6 +202,9 @@ describe("the source-derived segment list", () => {
 		// the shared fragments compose for BOTH agents, same path key.
 		assert.equal(teacher.some((s) => s.path === "shared/30-learner-files.md" && s.shared), true);
 		assert.equal(prober.some((s) => s.path === "shared/30-learner-files.md" && s.shared), true);
+		// Feature handoffs are post-teaching rules: Teach composes them, Prober does not.
+		assert.equal(teacher.some((s) => s.path === "shared/35-feature-handoffs.md" && s.shared), true);
+		assert.equal(prober.some((s) => s.path === "shared/35-feature-handoffs.md"), false);
 		// Voice + accuracy moved BACK to shared/ fragments (owner round 13,
 		// 2026-10-05): one law across every agent — including practice, whose
 		// near-copy had drifted stale ("You have no research tool here").
@@ -264,10 +267,17 @@ describe("composeInstructions: override honoring + the byte-identical source pat
 					.map((f) => fs.readFileSync(path.join(dir, f), "utf-8").trim())
 					.filter(Boolean);
 			const base = fs.readFileSync("src/agent/system-prompt.md", "utf-8").trim();
+			// The Prober alone skips the post-teaching handoff rules.
+			const sharedFiles = fs
+				.readdirSync("src/agent/prompts/shared")
+				.filter((f) => /^\d+-[\w.-]+\.md$/.test(f) && !(kind === "prober" && f === "35-feature-handoffs.md"))
+				.sort()
+				.map((f) => fs.readFileSync(path.join("src/agent/prompts/shared", f), "utf-8").trim())
+				.filter(Boolean);
 			return [
 				base,
 				...fragmentsOf(`src/agent/prompts/${kind}`),
-				...fragmentsOf("src/agent/prompts/shared"),
+				...sharedFiles,
 			].join("\n\n---\n\n");
 		};
 		const { instructions: codingQuestionInstructions } = await import("../src/features/coding-questions/index.ts");
@@ -439,7 +449,7 @@ describe("Practice settings API and effective prompt loading", () => {
 		assert.deepEqual(view.practice.map((s: { path: string }) => s.path), [
 			"practice/00-base.md", "practice/10-doctrine.md",
 			"shared/10-voice.md", "shared/15-accuracy.md", "shared/16-mental-model.md", "shared/17-learning-evidence.md",
-			"shared/18-saved-session-evidence.md", "shared/40-formatting.md",
+			"shared/18-saved-session-evidence.md", "shared/35-feature-handoffs.md", "shared/40-formatting.md",
 		]);
 		assert.ok(!view.practice.some((s: { path: string }) => s.path === "system-prompt.md"));
 	});

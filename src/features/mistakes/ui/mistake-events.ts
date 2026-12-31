@@ -3,6 +3,7 @@
  * for the Mistakes UI slice.
  */
 import type { MistakeCause, MistakeRecord, MistakeSourceKind, MistakeStatus } from "../contract.ts";
+import { LEARNING_PATHS_CHANGED_EVENT } from "../../learning-path/ui/path-ui-helpers.ts";
 
 export interface LogMistakePrefill {
 	readonly chatId?: string;
@@ -25,6 +26,8 @@ export function requestOpenLogMistake(prefill: LogMistakePrefill = {}): void {
 export function notifyMistakesChanged(mistake?: MistakeRecord): void {
 	if (typeof window === "undefined") return;
 	window.dispatchEvent(new CustomEvent<{ mistake?: MistakeRecord }>(MISTAKES_CHANGED_EVENT, { detail: { mistake } }));
+	// Mistake status feeds Learning Path watchpoint counts — share the bus.
+	window.dispatchEvent(new CustomEvent(LEARNING_PATHS_CHANGED_EVENT));
 }
 
 export function causeBadgeClass(cause: MistakeCause): string {

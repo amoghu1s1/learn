@@ -5,7 +5,8 @@ import type { CodingTests } from "./test-result.ts";
 export const QUESTION_TYPE_ID = "code";
 export const PROBLEM_TYPE_ID = "code";
 export const CODING_QUESTION_TOOL_NAME = "coding_question";
-export const CODING_PROBLEM_TOOL_NAME = "coding_problem";
+/** Canonical tool name is `coding_question` everywhere (tool, registration, UI); the practice-problem spelling aliases it 1-to-1. */
+export const CODING_PROBLEM_TOOL_NAME = CODING_QUESTION_TOOL_NAME;
 
 export const codingLanguageSchema = Type.String({
 	pattern: "\\S",
@@ -105,7 +106,7 @@ export const instructions =
 	executionInstructions;
 
 export const practiceInstructions =
-	"When a practice problem calls for writing or editing code, use coding_problem. Supply the host's statement, mode, optional target, and committed modelSolution, plus payload:{language,starterCode?,tests:{program,args,code}}. Write modelSolution as Markdown with fenced solution code and an optional explanation; commit it when posing, not after seeing learner submissions. Never execute the model solution. " +
+	"When a practice problem calls for writing or editing code, use coding_question. Supply the host's statement, mode, optional target, and committed modelSolution, plus payload:{language,starterCode?,tests:{program,args,code}}. Write modelSolution as Markdown with fenced solution code and an optional explanation; commit it when posing, not after seeing learner submissions. Never execute the model solution. " +
 	executionInstructions +
 	" A practice problem accepts repeated submissions. Test results are per-submission observations, not the final assessment and not an automatic conclusion. Review the code, separate thinking and test observations, and allow revisions. Only the existing conclude tool records your final assessment and closes the problem; the host then reveals the original committed modelSolution. Do not reveal it before conclusion.";
 

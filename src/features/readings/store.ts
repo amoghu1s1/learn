@@ -32,6 +32,11 @@ interface ReadingRow {
 	created_at: string;
 	updated_at: string;
 	snippet?: string;
+	// LEFT JOIN backlink columns (absent on plain selects).
+	mistake_concept?: string | null;
+	mistake_status?: string | null;
+	path_id?: string | null;
+	path_node_title?: string | null;
 }
 
 interface ReadingDiscussionRow {
@@ -83,6 +88,10 @@ function rowToReading(row: ReadingRow): ReadingRecord {
 		chatId: row.chat_id,
 		pathNodeId: row.path_node_id,
 		mistakeId: row.mistake_id,
+		mistakeConcept: row.mistake_concept ?? null,
+		mistakeStatus: row.mistake_status ?? null,
+		pathId: row.path_id ?? null,
+		pathNodeTitle: row.path_node_title ?? null,
 		snapshot: parseSnapshot(row.snapshot_json, row.kind, row.created_at),
 		contentMd: row.content_md,
 		errorText: row.error_text,
@@ -198,6 +207,28 @@ export function createSqliteReadingsStore(db: DatabaseSync): ReadingsStore {
 		};
 	};
 
+	// Detail fetch enriched with read-only mistake/path backlink metadata via
+	// LEFT JOINs (no schema change; unlink rows simply yield NULL columns).
+	// Falls back to a plain select if the joined tables are absent.
+	const fetchReadingRow = (id: string): ReadingRow | undefined => {
+		try {
+			const joined = db
+				.prepare(
+					`SELECT r.*, m.concept AS mistake_concept, m.status AS mistake_status,
+						p.path_id AS path_id, p.title AS path_node_title
+					 FROM readings r
+					 LEFT JOIN mistakes m ON m.id = r.mistake_id
+					 LEFT JOIN learning_path_nodes p ON p.id = r.path_node_id
+					 WHERE r.id = ?`,
+				)
+				.get(id) as unknown as ReadingRow | undefined;
+			if (joined) return joined;
+		} catch {
+			/* fall through to plain select */
+		}
+		return db.prepare("SELECT * FROM readings WHERE id = ?").get(id) as unknown as ReadingRow | undefined;
+	};
+
 	const store: ReadingsStore = {
 		create(input) {
 			const id = input.id?.trim() || `rdg_${randomUUID()}`;
@@ -225,12 +256,12 @@ export function createSqliteReadingsStore(db: DatabaseSync): ReadingsStore {
 				now,
 			);
 
-			const row = db.prepare("SELECT * FROM readings WHERE id = ?").get(id) as unknown as ReadingRow;
-			return rowToReading(row);
+			const row = fetchReadingRow(id);
+			return rowToReading(row as ReadingRow);
 		},
 
 		get(id) {
-			const row = db.prepare("SELECT * FROM readings WHERE id = ?").get(id) as unknown as ReadingRow | undefined;
+			const row = fetchReadingRow(id);
 			return row ? rowToReading(row) : null;
 		},
 
@@ -291,7 +322,7 @@ export function createSqliteReadingsStore(db: DatabaseSync): ReadingsStore {
 				WHERE id = ?`,
 			).run(nextTitle, nextStatus, nextContentMd, nextErrorText, now, id);
 
-			const updated = db.prepare("SELECT * FROM readings WHERE id = ?").get(id) as unknown as ReadingRow;
+			const updated = fetchReadingRow(id) as ReadingRow;
 			return rowToReading(updated);
 		},
 

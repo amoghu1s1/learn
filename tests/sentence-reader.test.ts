@@ -15,6 +15,7 @@ import {
 	splitReaderUnits,
 } from "../src/features/sentence-reader/parser.ts";
 import { createReaderProgressRoutes } from "../src/features/sentence-reader/routes.ts";
+import { deriveReaderCapabilities } from "../src/features/sentence-reader/ui/reader-events.ts";
 import { createSqliteReaderProgressStore } from "../src/features/sentence-reader/store.ts";
 import { applySchema } from "../src/store/sqlite/schema.ts";
 
@@ -119,6 +120,32 @@ describe("sentence-reader parser", () => {
 		assert.equal(clampUnitIndex(4, 10), 4);
 		assert.equal(clampUnitIndex(99, 10), 9);
 		assert.equal(clampUnitIndex(3, 0), 0);
+	});
+});
+
+describe("reader capabilities", () => {
+	it("derives canAsk/canNote from chatId and always allows LogMistake", () => {
+		assert.deepEqual(deriveReaderCapabilities({}), {
+			canAsk: false,
+			canNote: false,
+			canLogMistake: true,
+		});
+		assert.deepEqual(deriveReaderCapabilities({ chatId: "c1" }), {
+			canAsk: true,
+			canNote: true,
+			canLogMistake: true,
+		});
+		// Explicit flags win over chatId inference.
+		assert.deepEqual(deriveReaderCapabilities({ chatId: "c1", canAsk: false, canNote: false, canLogMistake: false }), {
+			canAsk: false,
+			canNote: false,
+			canLogMistake: false,
+		});
+		assert.deepEqual(deriveReaderCapabilities({ canAsk: true }), {
+			canAsk: true,
+			canNote: false,
+			canLogMistake: true,
+		});
 	});
 });
 

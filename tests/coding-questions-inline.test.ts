@@ -13,6 +13,7 @@ import {
 	QUESTION_TYPE_ID,
 	codingQuestionToolParameters,
 	codingProblemToolParameters,
+	codingQuestionsServer,
 	createCodingQuestionTool,
 	definition,
 	gradeCodingAnswer,
@@ -54,9 +55,16 @@ test("contract exports and role-scoped instructions match the inline specificati
 	assert.equal(QUESTION_TYPE_ID, "code");
 	assert.equal(PROBLEM_TYPE_ID, "code");
 	assert.equal(CODING_QUESTION_TOOL_NAME, "coding_question");
-	assert.equal(CODING_PROBLEM_TOOL_NAME, "coding_problem");
+	assert.equal(CODING_PROBLEM_TOOL_NAME, "coding_question");
+	assert.equal(CODING_PROBLEM_TOOL_NAME, CODING_QUESTION_TOOL_NAME);
 	assert.equal(definition.teach.toolName, "coding_question");
-	assert.equal(problemDefinition.tool.toolName, "coding_problem");
+	assert.equal(problemDefinition.tool.toolName, "coding_question");
+	assert.match(practiceInstructions, /use coding_question\./);
+	assert.doesNotMatch(practiceInstructions, /coding_problem/);
+	assert.deepEqual(
+		Object.keys(codingQuestionsServer.teacherTools?.({ nodeExists: () => true }) ?? {}),
+		["coding_question"],
+	);
 	assert.equal(definition.showThinking, true);
 	assert.match(instructions, /answer\.txt/);
 	assert.match(instructions, /modelSolution/);

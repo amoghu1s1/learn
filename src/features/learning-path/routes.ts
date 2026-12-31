@@ -26,12 +26,25 @@ async function getStore(): Promise<LearningPathStore> {
 	return cachedStore.store;
 }
 
+export interface PathAccessCheckResult {
+	readonly refId: string;
+	readonly readable: boolean;
+	readonly restricted: boolean;
+	readonly grantFolder: string | null;
+}
+
 export interface CreateLearningPathRoutesOptions {
 	readonly getStore?: () => Promise<LearningPathStore> | LearningPathStore;
 	readonly createLinkedChat?: (args: {
 		kind: "teach" | "practice";
 		title: string;
 	}) => { id: string; title: string };
+	/** Test seam; defaults to the server file-access policy check. */
+	readonly checkPathAccess?: (candidate: string) => PathAccessCheckResult;
+}
+
+function isLocalPathRef(ref: string): boolean {
+	return ref.startsWith("/") || ref.startsWith("~") || /^[A-Za-z]:[\\/]/.test(ref) || ref.startsWith("\\\\");
 }
 
 function slugifyFilename(raw: string, fallback: string): string {
@@ -76,6 +89,24 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			const path = store.getPath(c.req.param("id"));
 			if (!path) return c.json({ error: "Learning path not found" }, 404);
 			return c.json({ path }, 200);
+		})
+		.get("/:id/access-check", async (c) => {
+			const store = await resolveStore();
+			const path = store.getPath(c.req.param("id"));
+			if (!path) return c.json({ error: "Learning path not found" }, 404);
+			const checkOne =
+				options.checkPathAccess ??
+				(async (candidate: string) => {
+					const { checkPathAccess } = await import("../../server/file-access.ts");
+					return checkPathAccess(candidate);
+				});
+			const checks: PathAccessCheckResult[] = [];
+			for (const entry of path.sourceSpine) {
+				const ref = entry.refId?.trim();
+				if (!ref || !isLocalPathRef(ref)) continue;
+				checks.push(await checkOne(ref));
+			}
+			return c.json({ restricted: checks.some((ch) => ch.restricted), checks }, 200);
 		})
 		.get("/:id/export", async (c) => {
 			const store = await resolveStore();
@@ -137,7 +168,9 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 					const ref =
 						typeof entry === "string"
 							? entry
-							: [entry.title, entry.author, entry.edition].filter(Boolean).join(" — ");
+							: [entry.title, entry.author, entry.edition, entry.refId ?? entry.url]
+									.filter(Boolean)
+									.join(" — ");
 					if (ref.trim().length > 0) lines.push(`- ${ref.trim()}`);
 				}
 				lines.push("");
@@ -321,6 +354,40 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			);
 			if (!resolved) return c.json({ error: "Pivot not found" }, 404);
 			return c.json(resolved, 200);
+		})
+		.post("/:id/nodes/:nodeId/readings", async (c) => {
+			const body = await c.req.json().catch(() => null);
+			const readingId =
+				body && typeof body === "object" && typeof (body as { readingId?: unknown }).readingId === "string"
+					? (body as { readingId: string }).readingId.trim()
+					: "";
+			if (!readingId || readingId.length > 128) {
+				return c.json({ error: "Invalid attach-reading payload" }, 400);
+			}
+			const store = await resolveStore();
+			const node = store.getNode(c.req.param("nodeId"));
+			if (!node || node.pathId !== c.req.param("id")) {
+				return c.json({ error: "Learning path node not found" }, 404);
+			}
+			if (!store.attachReading(readingId, node.pathId, node.id)) {
+				return c.json({ error: "Reading not found" }, 404);
+			}
+			const cc = store.getNodeCommandCenter(node.id);
+			const reading = cc?.readings.find((r) => r.id === readingId) ?? {
+				id: readingId,
+				pathNodeId: node.id,
+			};
+			return c.json({ reading }, 201);
+		})
+		.delete("/:id/nodes/:nodeId/readings/:readingId", async (c) => {
+			const store = await resolveStore();
+			const node = store.getNode(c.req.param("nodeId"));
+			if (!node || node.pathId !== c.req.param("id")) {
+				return c.json({ error: "Learning path node not found" }, 404);
+			}
+			const detached = store.detachReading(c.req.param("readingId"), node.pathId, node.id);
+			if (!detached) return c.json({ error: "Reading link not found" }, 404);
+			return c.json({ ok: true }, 200);
 		})
 		.post("/:id/nodes/:nodeId/artifacts", async (c) => {
 			const body = await c.req.json().catch(() => null);

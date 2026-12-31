@@ -13,6 +13,33 @@ export interface SentenceReaderRequest {
 	readonly markdown: string;
 	readonly chatId?: string;
 	readonly messageId?: string;
+	readonly canAsk?: boolean;
+	readonly canNote?: boolean;
+	readonly canLogMistake?: boolean;
+}
+
+export const READER_CHAT_ONLY_MESSAGE = "Available inside a chat";
+
+export interface ReaderCapabilities {
+	readonly canAsk: boolean;
+	readonly canNote: boolean;
+	readonly canLogMistake: boolean;
+}
+
+/**
+ * Capabilities derived from the opener context: Ask (Side Chat) and Note
+ * (session notes) need a chat, while Log Mistake works everywhere now that
+ * `LogMistakeDialog` is mounted in the root app shell. Explicit flags on the
+ * request win over the `chatId` inference.
+ */
+export function deriveReaderCapabilities(
+	request: Pick<SentenceReaderRequest, "chatId" | "canAsk" | "canNote" | "canLogMistake">,
+): ReaderCapabilities {
+	return {
+		canAsk: request.canAsk ?? Boolean(request.chatId),
+		canNote: request.canNote ?? Boolean(request.chatId),
+		canLogMistake: request.canLogMistake ?? true,
+	};
 }
 
 export function requestOpenSentenceReader(request: SentenceReaderRequest): void {

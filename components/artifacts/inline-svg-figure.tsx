@@ -16,13 +16,16 @@
  * - `incomplete` (streaming fence): spinner, no source leak mid-stream.
  * - `renderFallback`: the caller's source view (md-blocks injects CodeFence;
  *   others default to a plain <pre>).
- * - `allowEscalation`: Fix / Make interactive (`demo`) buttons render only
- *   when the caller allows them AND ChatActionsContext AND
- *   SvgEscalationContext are present. Fix repairs silently in place via
- *   POST /api/chats/:id/repair-svg (visualMaker loop; never injects a chat
- *   message, never blocked by an open question/dock) located by the
- *   enclosing SidePassage messageId/partId when present. Demo escalates
- *   cleanly via a teacher steer.
+ * - `allowEscalation`: the Make interactive (`demo`) button renders only
+ *   when the caller allows it AND ChatActionsContext AND
+ *   SvgEscalationContext are present; Demo escalates cleanly via a teacher
+ *   steer. Fix is decoupled from that gate and from `chatId`: with a chat
+ *   it repairs silently in place via POST /api/chats/:id/repair-svg
+ *   (visualMaker loop; never injects a chat message, never blocked by an
+ *   open question/dock) located by the enclosing SidePassage
+ *   messageId/partId when present; without one (Readings, Practice cards,
+ *   Sentence Reader) it calls POST /api/repair-svg and swaps the figure's
+ *   local repaired SVG in place.
  * - Auto-collapse: when a subsequent `demo` or `visual` tool settles after an
  *   escalation matching this figure's `figureHint`, the original inline SVG
  *   collapses behind a quiet disclosure toggle.
@@ -127,7 +130,7 @@ export function InlineSvgFigure({
 	incomplete?: boolean;
 	/** Corner actions master switch (inControl still wins). */
 	showControls?: boolean;
-	/** Silent Fix / Make interactive (`demo`) buttons, gated on ChatActionsContext + SvgEscalationContext. */
+	/** Make interactive (`demo`) button, gated on ChatActionsContext + SvgEscalationContext. Silent Fix is decoupled: it rides the persisted chat repair when a chatId is present and the standalone repair otherwise. */
 	allowEscalation?: boolean;
 	/** Source view for the couldn't-draw fallback; defaults to plain <pre>. */
 	renderFallback?: (source: string) => ReactNode;
@@ -186,12 +189,18 @@ export function InlineSvgFigure({
 	);
 
 	const showEscalation = allowEscalation && !!actions && escalation !== null;
+	// Silent Fix is available with or without a chat: persisted repair when
+	// a chatId is present, standalone repair (local swap) otherwise. It
+	// follows the corner-controls master switch so display-only surfaces
+	// stay quiet; the chat escalation path keeps it available either way.
+	const showFix = showControls || showEscalation;
 	const escalationBlocked = escalation !== null && !escalation.canSendText;
 	const blockedLabel = escalation?.blockedReason ?? "Unavailable right now";
 	const canDemo = showEscalation && !!escalation?.hasDemoTool;
-	// Silent Fix is server-side patching, not a chat send: it stays enabled
-	// while a question/dock blocks sendText, and needs no visual tool — only
-	// a chat to patch. It waits only for a still-streaming passage.
+	// Silent Fix is server-side repair, not a chat send: it stays enabled
+	// while a question/dock blocks sendText, and needs no visual tool and
+	// no chat (the standalone route patches nothing). It waits only for a
+	// still-streaming passage.
 	const passageStreaming = passage !== null && !passage.enabled;
 	const fixDisabled = repairStatus === "repairing" || passageStreaming;
 	const fixLabel =
@@ -204,7 +213,7 @@ export function InlineSvgFigure({
 					: "Fix figure in place";
 
 	const triggerSilentFix = () => {
-		if (!actions?.chatId || fixDisabled) return;
+		if (fixDisabled) return;
 		repairAbortRef.current?.abort();
 		const controller = new AbortController();
 		repairAbortRef.current = controller;
@@ -212,16 +221,26 @@ export function InlineSvgFigure({
 		setRepairStatus("repairing");
 		setRepairError(null);
 		setRepairNeedsSetup(false);
-		void fetch(`/api/chats/${encodeURIComponent(actions.chatId)}/repair-svg`, {
+		// Persisted when a chat owns the figure; standalone (local swap only)
+		// when it does not — Readings, Practice cards, Sentence Reader.
+		const chatId = actions?.chatId;
+		void fetch(chatId ? `/api/chats/${encodeURIComponent(chatId)}/repair-svg` : "/api/repair-svg", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				input: {
-					source: activeSource,
-					...(passage?.messageId ? { messageId: passage.messageId } : {}),
-					...(passage?.partId ? { partId: passage.partId } : {}),
-				},
-			}),
+			body: JSON.stringify(
+				chatId
+					? {
+							input: {
+								source: activeSource,
+								...(passage?.messageId ? { messageId: passage.messageId } : {}),
+								...(passage?.partId ? { partId: passage.partId } : {}),
+							},
+						}
+					: {
+							svg: activeSource,
+							...(hint ? { hint } : {}),
+						},
+			),
 			signal: controller.signal,
 		})
 			.then(async (res) => {
@@ -273,7 +292,7 @@ export function InlineSvgFigure({
 				<div data-testid="md-svg-source" className={className}>
 					<div className="mb-1 flex items-center justify-between gap-2">
 						<p className="text-xs text-muted-foreground">This figure couldn&apos;t be drawn. Its source:</p>
-						{showEscalation && (
+						{showFix && (
 							<button
 								type="button"
 								data-testid="md-svg-fix"
@@ -413,7 +432,7 @@ export function InlineSvgFigure({
 								<DownloadIcon className="size-3.5" />
 							</button>
 						</Hint>
-						{showEscalation && (
+						{showFix && (
 							<Hint label={fixLabel} side="bottom">
 								<button
 									type="button"

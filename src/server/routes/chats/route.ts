@@ -5,6 +5,7 @@ import {
 	isPracticeDepth,
 	isPracticePresentation,
 	newGraphContextMessage,
+	normalizeMistakeIds,
 	normalizePracticeMeta,
 	type ChatListItem,
 	type GraphContextPick,
@@ -46,6 +47,7 @@ export async function POST(req: Request) {
 				...(isPracticeDepth(rawPractice.depth) ? { depth: rawPractice.depth } : {}),
 				...(isPracticePresentation(rawPractice.presentation) ? { presentation: rawPractice.presentation } : {}),
 				...(typeof rawPractice.verifySolutions === "boolean" ? { verifySolutions: rawPractice.verifySolutions } : {}),
+				...(Array.isArray(rawPractice.mistakeIds) ? { mistakeIds: normalizeMistakeIds(rawPractice.mistakeIds) } : {}),
 			},
 			{
 				coaching: defaults?.defaultCoaching,

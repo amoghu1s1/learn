@@ -13,6 +13,7 @@ import {
 	type PracticeSessionMeta,
 } from "@/src/core";
 import { cn } from "@/lib/utils";
+import { notifyMistakesChanged } from "@/src/features/mistakes/ui/mistake-events";
 
 const COACHING_LABELS: Record<PracticeCoachingLevel, { label: string; title: string }> = {
 	socratic: { label: "Socratic", title: "Strict tiny hints; never auto-ends on failure" },
@@ -68,6 +69,38 @@ export function PracticeToolbar({
 	const [dialsOpen, setDialsOpen] = useState(false);
 	const dialsRef = useRef<HTMLDivElement | null>(null);
 	const toggleRef = useRef<HTMLButtonElement | null>(null);
+	const linkedMistakeIds = meta.mistakeIds ?? [];
+	const linkedKey = linkedMistakeIds.join(",");
+	const [addressedKey, setAddressedKey] = useState<string | null>(null);
+	const [addressing, setAddressing] = useState(false);
+	const [addressError, setAddressError] = useState(false);
+	const addressed = addressedKey !== null && addressedKey === linkedKey;
+
+	const markLinkedMistakesAddressed = async () => {
+		if (addressing || addressed || linkedMistakeIds.length === 0) return;
+		setAddressing(true);
+		setAddressError(false);
+		// "dismissed" is the terminal non-open status (pending/saved stay watchpoints).
+		const results = await Promise.allSettled(
+			linkedMistakeIds.map((id) =>
+				fetch(`/api/mistakes/${encodeURIComponent(id)}`, {
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ status: "dismissed" }),
+				}).then((res) => {
+					if (!res.ok) throw new Error(`PATCH mistake ${id} failed: ${res.status}`);
+					return res.json().catch(() => ({}));
+				}),
+			),
+		);
+		setAddressing(false);
+		if (results.some((r) => r.status === "fulfilled")) notifyMistakesChanged();
+		if (results.every((r) => r.status === "fulfilled")) {
+			setAddressedKey(linkedKey);
+		} else {
+			setAddressError(true);
+		}
+	};
 
 	useEffect(() => {
 		if (!dialsOpen) return;
@@ -183,6 +216,35 @@ export function PracticeToolbar({
 						</div>
 					</div>
 				</div>
+				{linkedMistakeIds.length > 0 && (
+					addressed ? (
+						<span
+							data-testid="practice-mistakes-addressed"
+							role="status"
+							className="flex h-6 items-center px-2.5 font-ui text-xs font-medium whitespace-nowrap text-muted-foreground"
+						>
+							Mistakes addressed
+						</span>
+					) : (
+						<>
+							<button
+								type="button"
+								data-testid="practice-mark-mistakes-addressed"
+								disabled={disabled || addressing}
+								title="Mark every mistake linked to this drill as addressed"
+								onClick={() => void markLinkedMistakesAddressed()}
+								className="flex h-6 cursor-pointer items-center rounded-md border border-transparent px-2.5 font-ui text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+							>
+								{addressing ? "Marking…" : `Mark ${linkedMistakeIds.length} mistake${linkedMistakeIds.length === 1 ? "" : "s"} addressed`}
+							</button>
+							{addressError && (
+								<span role="alert" className="font-ui text-xs text-destructive">
+									Could not mark all addressed.
+								</span>
+							)}
+						</>
+					)
+				)}
 				<button
 					type="button"
 					data-testid="practice-wrap-up"

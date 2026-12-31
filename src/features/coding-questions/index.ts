@@ -1,5 +1,5 @@
 import type { ServerFeature } from "../server-types.ts";
-import { instructions, practiceInstructions } from "./contract.ts";
+import { CODING_QUESTION_TOOL_NAME, instructions, practiceInstructions } from "./contract.ts";
 import { codingQuestionsRoutes } from "./routes.ts";
 import { createCodingQuestionTool } from "./tool.ts";
 
@@ -9,7 +9,7 @@ export const codingQuestionsServer: ServerFeature = {
 		app.route("/api/coding-questions", codingQuestionsRoutes);
 	},
 	teacherTools: (ctx) => ({
-		coding_question: createCodingQuestionTool({ nodeExists: ctx.nodeExists }),
+		[CODING_QUESTION_TOOL_NAME]: createCodingQuestionTool({ nodeExists: ctx.nodeExists }),
 	}),
 	prompts: {
 		teacher: instructions,

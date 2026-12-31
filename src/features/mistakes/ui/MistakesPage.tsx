@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { parseDeepLinkQuery } from "@/src/core";
 import { apiFetch } from "@/client/api";
 import { TopBar } from "@/components/top-bar";
 import { SettingsCard } from "@/components/settings/controls";
@@ -59,6 +60,53 @@ export function MistakesPage() {
 
 	const [renamingSubject, setRenamingSubject] = useState<string | null>(null);
 	const [renameDraft, setRenameDraft] = useState("");
+
+	const [deepLinkMistakeId, setDeepLinkMistakeId] = useState<string | null>(null);
+	const [highlightedMistakeId, setHighlightedMistakeId] = useState<string | null>(null);
+	const deepLinkLookupDoneRef = useRef(false);
+
+	// Deep link (?mistake=<id> from search): resolve the target's status so
+	// the status/subject/cause filters cannot hide it, then strip the query.
+	useEffect(() => {
+		if (typeof window === "undefined") return;
+		const mistakeId = parseDeepLinkQuery(window.location.search).mistake;
+		if (!mistakeId) return;
+		setDeepLinkMistakeId(mistakeId);
+		const url = new URL(window.location.href);
+		url.searchParams.delete("mistake");
+		window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+		void (async () => {
+			try {
+				const res = await apiFetch<{ items: MistakeRecord[] }>(`/api/mistakes?ids=${encodeURIComponent(mistakeId)}`);
+				const target = res.items[0];
+				if (target) {
+					setSelectedStatus(target.status);
+					setSelectedSubject("__all__");
+					setSelectedCause("");
+					setQuery("");
+					setDebouncedQuery("");
+				}
+			} catch {
+				// Fall through: the scroll effect gives up once the lookup settles.
+			} finally {
+				deepLinkLookupDoneRef.current = true;
+			}
+		})();
+	}, []);
+
+	useEffect(() => {
+		if (!deepLinkMistakeId || loading) return;
+		if (!items.some((m) => m.id === deepLinkMistakeId)) {
+			if (deepLinkLookupDoneRef.current) setDeepLinkMistakeId(null);
+			return;
+		}
+		const el = document.querySelector<HTMLElement>(`[data-mistake-id="${CSS.escape(deepLinkMistakeId)}"]`);
+		el?.scrollIntoView({ block: "center" });
+		setHighlightedMistakeId(deepLinkMistakeId);
+		setDeepLinkMistakeId(null);
+		const timer = setTimeout(() => setHighlightedMistakeId(null), 2500);
+		return () => clearTimeout(timer);
+	}, [deepLinkMistakeId, items, loading]);
 
 	useEffect(() => {
 		const timer = setTimeout(() => setDebouncedQuery(query.trim()), 180);
@@ -442,7 +490,7 @@ export function MistakesPage() {
 									const isEditing = editingId === m.id;
 									const busy = busyId === m.id;
 									return (
-										<article key={m.id} data-mistake-row={m.id} className="group/mistake-row px-6 py-5 transition-colors hover:bg-accent/40">
+										<article key={m.id} data-mistake-id={m.id} data-mistake-row={m.id} className={cn("group/mistake-row px-6 py-5 transition-colors hover:bg-accent/40", highlightedMistakeId === m.id && "bg-accent/60")}>
 											{isEditing ? (
 												<div className="space-y-2.5 font-ui text-xs">
 													<div className="grid gap-2 sm:grid-cols-3">

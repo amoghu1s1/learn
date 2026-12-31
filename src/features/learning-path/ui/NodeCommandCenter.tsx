@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/client/api";
 import { Link, useRouter } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ import {
 } from "../contract.ts";
 import {
 	ARTIFACT_KIND_OPTIONS,
+	LEARNING_PATHS_CHANGED_EVENT,
 	NODE_STATUS_LABEL,
 	NODE_TYPE_LABEL,
 	formatAnchor,
@@ -37,6 +38,7 @@ import {
 	nodeTypeBadgeClass,
 	summarizeRungs,
 } from "./path-ui-helpers.ts";
+import { MISTAKES_CHANGED_EVENT } from "@/src/features/mistakes/ui/mistake-events";
 import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/reader-events";
 
 export interface NodeCommandCenterProps {
@@ -71,6 +73,14 @@ export function NodeCommandCenter({
 	>([]);
 	const [loadingAvailable, setLoadingAvailable] = useState(false);
 
+	// Attach existing reading picker
+	const [readingPickerOpen, setReadingPickerOpen] = useState(false);
+	const [readingSearch, setReadingSearch] = useState("");
+	const [availableReadings, setAvailableReadings] = useState<
+		Array<{ id: string; title: string; kind: string }>
+	>([]);
+	const [loadingAvailableReadings, setLoadingAvailableReadings] = useState(false);
+
 	// Inline "Add artifact" form
 	const [artifactOpen, setArtifactOpen] = useState(false);
 	const [artifactKind, setArtifactKind] = useState("retrieval_cue");
@@ -104,6 +114,26 @@ export function NodeCommandCenter({
 
 	useEffect(() => {
 		void loadCommandCenter();
+	}, [loadCommandCenter]);
+
+	// Live watchpoints: a mistake resolving elsewhere (either bus event)
+	// refreshes this node's unresolved set. In-flight guard coalesces the
+	// paired dispatches from notifyMistakesChanged into one refetch.
+	const refreshingRef = useRef(false);
+	useEffect(() => {
+		const onChanged = () => {
+			if (refreshingRef.current) return;
+			refreshingRef.current = true;
+			void loadCommandCenter().finally(() => {
+				refreshingRef.current = false;
+			});
+		};
+		window.addEventListener(MISTAKES_CHANGED_EVENT, onChanged);
+		window.addEventListener(LEARNING_PATHS_CHANGED_EVENT, onChanged);
+		return () => {
+			window.removeEventListener(MISTAKES_CHANGED_EVENT, onChanged);
+			window.removeEventListener(LEARNING_PATHS_CHANGED_EVENT, onChanged);
+		};
 	}, [loadCommandCenter]);
 
 	const handleStatusChange = async (status: NodeStatus) => {
@@ -244,6 +274,72 @@ export function NodeCommandCenter({
 		}
 	};
 
+	const handleToggleReadingPicker = async () => {
+		if (readingPickerOpen) {
+			setReadingPickerOpen(false);
+			return;
+		}
+		setReadingPickerOpen(true);
+		setLoadingAvailableReadings(true);
+		setError(null);
+		try {
+			const res = await apiFetch<{ items: Array<{ id: string; title: string; kind?: string }> }>(
+				"/api/readings",
+			);
+			const linkedIds = new Set((data?.readings ?? []).map((r) => r.id));
+			setAvailableReadings(
+				(res.items ?? [])
+					.filter((r) => r.id && !linkedIds.has(r.id))
+					.map((r) => ({ id: r.id, title: r.title || r.id, kind: r.kind ?? "reading" })),
+			);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not load available readings.");
+		} finally {
+			setLoadingAvailableReadings(false);
+		}
+	};
+
+	const handleAttachReading = async (readingId: string) => {
+		if (!nodeId) return;
+		setBusyAction(`attach-reading:${readingId}`);
+		setError(null);
+		try {
+			await apiFetch(
+				`/api/learning-paths/${encodeURIComponent(pathId)}/nodes/${encodeURIComponent(nodeId)}/readings`,
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ readingId }),
+				},
+			);
+			setReadingPickerOpen(false);
+			await loadCommandCenter();
+			onPathMutated();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not attach reading.");
+		} finally {
+			setBusyAction(null);
+		}
+	};
+
+	const handleDetachReading = async (readingId: string) => {
+		if (!nodeId) return;
+		setBusyAction(`detach-reading:${readingId}`);
+		setError(null);
+		try {
+			await apiFetch(
+				`/api/learning-paths/${encodeURIComponent(pathId)}/nodes/${encodeURIComponent(nodeId)}/readings/${encodeURIComponent(readingId)}`,
+				{ method: "DELETE" },
+			);
+			await loadCommandCenter();
+			onPathMutated();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not detach reading.");
+		} finally {
+			setBusyAction(null);
+		}
+	};
+
 	const handleResolvePivot = async (pivotId: string, decision: "accepted" | "dismissed") => {
 		setBusyAction(`pivot:${pivotId}`);
 		setError(null);
@@ -346,6 +442,10 @@ export function NodeCommandCenter({
 	const filteredAvailableChats = availableChats.filter((c) => {
 		const q = linkSearch.trim().toLowerCase();
 		return !q || c.title.toLowerCase().includes(q);
+	});
+	const filteredAvailableReadings = availableReadings.filter((r) => {
+		const q = readingSearch.trim().toLowerCase();
+		return !q || r.title.toLowerCase().includes(q);
 	});
 
 	return (
@@ -795,27 +895,101 @@ export function NodeCommandCenter({
 
 			{/* 8. Attached Readings */}
 			<section className="flex flex-col gap-2 border-t border-(--lh-border-subtle) pt-3">
-				<h3 className="flex items-center gap-1.5 font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
-					<BookOpenIcon className="size-3.5" />
-					Attached readings ({data.readings.length})
-				</h3>
+				<div className="flex items-center justify-between gap-2">
+					<h3 className="flex items-center gap-1.5 font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
+						<BookOpenIcon className="size-3.5" />
+						Attached readings ({data.readings.length})
+					</h3>
+					<Button
+						type="button"
+						variant="ghost"
+						size="xs"
+						disabled={busyAction !== null}
+						onClick={() => void handleToggleReadingPicker()}
+					>
+						{readingPickerOpen ? <XIcon className="size-3.5" /> : <PlusIcon className="size-3.5" />}
+						{readingPickerOpen ? "Cancel" : "Attach existing…"}
+					</Button>
+				</div>
+
+				{readingPickerOpen && (
+					<div className="flex flex-col gap-2 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) p-3">
+						<input
+							type="search"
+							value={readingSearch}
+							onChange={(e) => setReadingSearch(e.target.value)}
+							placeholder="Filter readings by title…"
+							aria-label="Filter available readings"
+							className="h-8 w-full rounded-md border border-border bg-background px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
+						/>
+						{loadingAvailableReadings ? (
+							<p className="font-ui text-xs text-muted-foreground">Loading available readings…</p>
+						) : filteredAvailableReadings.length === 0 ? (
+							<p className="font-ui text-xs text-muted-foreground">
+								{availableReadings.length === 0
+									? "No unattached readings available."
+									: "No readings match your filter."}
+							</p>
+						) : (
+							<div className="flex flex-col gap-1.5">
+								{filteredAvailableReadings.map((r) => (
+									<div key={r.id} className="flex items-center gap-2 font-ui text-xs">
+										<span className="min-w-0 flex-1 truncate font-medium text-foreground">{r.title}</span>
+										<span className="shrink-0 rounded-full border border-(--lh-border-subtle) bg-card px-2 py-0 font-mono text-xs text-muted-foreground">
+											{r.kind}
+										</span>
+										<Button
+											type="button"
+											variant="ghost"
+											size="xs"
+											disabled={busyAction !== null}
+											onClick={() => void handleAttachReading(r.id)}
+										>
+											{busyAction === `attach-reading:${r.id}` && (
+												<Loader2Icon className="size-3 animate-spin" />
+											)}
+											Attach
+										</Button>
+									</div>
+								))}
+							</div>
+						)}
+					</div>
+				)}
+
 				{data.readings.length === 0 ? (
 					<p className="font-ui text-xs text-muted-foreground">
-						No readings attached yet. Click Primer above to generate one.
+						No readings attached yet. Click Primer above to generate one, or attach an existing reading.
 					</p>
 				) : (
 					<div className="flex flex-col gap-1.5">
 						{data.readings.map((r) => (
-							<Link
+							<div
 								key={r.id}
-								href={`/readings/${encodeURIComponent(r.id)}`}
-								className="flex items-center justify-between gap-2 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2 font-ui text-xs transition-colors hover:border-(--lh-accent)"
+								className="flex items-center justify-between gap-2 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-3 py-2 font-ui text-xs"
 							>
-								<span className="truncate font-medium text-foreground">{r.title}</span>
+								<Link
+									href={`/readings/${encodeURIComponent(r.id)}`}
+									className="min-w-0 flex-1 truncate font-medium text-foreground transition-colors hover:text-primary"
+								>
+									{r.title}
+								</Link>
 								<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs text-muted-foreground">
 									{r.kind}
 								</span>
-							</Link>
+								<Button
+									type="button"
+									variant="ghost"
+									size="xs"
+									disabled={busyAction !== null}
+									onClick={() => void handleDetachReading(r.id)}
+								>
+									{busyAction === `detach-reading:${r.id}` && (
+										<Loader2Icon className="size-3 animate-spin" />
+									)}
+									Unlink
+								</Button>
+							</div>
 						))}
 					</div>
 				)}

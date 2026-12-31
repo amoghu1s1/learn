@@ -30,6 +30,8 @@ import {
 	readingStatusLabel,
 } from "./reading-events.ts";
 import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/reader-events";
+import { MISTAKES_CHANGED_EVENT } from "@/src/features/mistakes/ui/mistake-events";
+import { LEARNING_PATHS_CHANGED_EVENT } from "@/src/features/learning-path/ui/path-ui-helpers";
 
 export interface ReadingDetailViewProps {
 	readonly readingId: string;
@@ -51,6 +53,8 @@ export function ReadingDetailView({
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState(false);
+	const [markingMistake, setMarkingMistake] = useState(false);
+	const [mistakeStatusOverride, setMistakeStatusOverride] = useState<string | null>(null);
 
 	// Passage Discuss drawer state
 	const [discussOpen, setDiscussOpen] = useState(false);
@@ -139,6 +143,29 @@ export function ReadingDetailView({
 			setError(err instanceof Error ? err.message : "Could not delete reading.");
 		} finally {
 			setDeleting(false);
+		}
+	};
+
+	useEffect(() => {
+		setMistakeStatusOverride(null);
+	}, [readingId]);
+
+	const handleMarkMistakeAddressed = async () => {
+		if (!reading?.mistakeId || markingMistake) return;
+		setMarkingMistake(true);
+		setError(null);
+		try {
+			await apiFetch(`/api/mistakes/${encodeURIComponent(reading.mistakeId)}`, {
+				method: "PATCH",
+				body: JSON.stringify({ status: "dismissed" }),
+			});
+			setMistakeStatusOverride("dismissed");
+			window.dispatchEvent(new CustomEvent(MISTAKES_CHANGED_EVENT));
+			window.dispatchEvent(new CustomEvent(LEARNING_PATHS_CHANGED_EVENT));
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not mark mistake addressed.");
+		} finally {
+			setMarkingMistake(false);
 		}
 	};
 
@@ -241,6 +268,13 @@ export function ReadingDetailView({
 
 	if (!reading) return null;
 
+	const effectiveMistakeStatus = mistakeStatusOverride ?? reading.mistakeStatus ?? null;
+	const showMarkMistakeAddressed =
+		Boolean(reading.mistakeId) && effectiveMistakeStatus !== "dismissed" && effectiveMistakeStatus !== "deleted";
+	const mistakeAddressed = Boolean(reading.mistakeId) && effectiveMistakeStatus === "dismissed";
+	const backlinkChipClass =
+		"inline-flex items-center gap-1 rounded-sm border border-(--lh-border-subtle) lh-surface-sunken px-1.5 py-0.5 font-ui text-xs text-foreground transition-colors hover:bg-accent/60";
+
 	return (
 		<div className="flex min-h-0 flex-1 flex-col bg-background">
 			<div
@@ -330,6 +364,43 @@ export function ReadingDetailView({
 							<p className="font-ui text-xs text-foreground/80">
 								Optional companion reading · does not affect mastery or the Knowledge Graph
 							</p>
+							{(reading.mistakeId || (reading.pathNodeId && reading.pathId)) && (
+								<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+									{reading.mistakeId && (
+										<>
+											<Link
+												href={`/mistakes?mistake=${encodeURIComponent(reading.mistakeId)}`}
+												className={backlinkChipClass}
+											>
+												From mistake: {reading.mistakeConcept ?? reading.mistakeId}
+											</Link>
+											{showMarkMistakeAddressed && (
+												<Button
+													type="button"
+													variant="outline"
+													size="xs"
+													disabled={markingMistake}
+													onClick={() => void handleMarkMistakeAddressed()}
+												>
+													{markingMistake ? <Loader2Icon className="size-3 animate-spin" /> : null}
+													Mark mistake addressed
+												</Button>
+											)}
+											{mistakeAddressed && (
+												<span className="font-ui text-xs text-muted-foreground">Addressed</span>
+											)}
+										</>
+									)}
+									{reading.pathNodeId && reading.pathId && (
+										<Link
+											href={`/paths/${encodeURIComponent(reading.pathId)}`}
+											className={backlinkChipClass}
+										>
+											Path node: {reading.pathNodeTitle ?? reading.pathNodeId}
+										</Link>
+									)}
+								</div>
+							)}
 							<div className="flex flex-wrap items-center gap-2 pt-1.5">
 								{reading.contentMd?.trim() && (
 									<Button

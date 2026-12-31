@@ -18,6 +18,24 @@ export interface PracticeSessionMeta {
 	depth: PracticeDepth;
 	presentation: PracticePresentation;
 	verifySolutions: boolean;
+	/** Mistakes this drill targets (from ?mistakeIds=); resolved on wrap-up. */
+	mistakeIds?: string[];
+}
+
+/** Sanitize linked-mistake ids: deduped non-empty trimmed strings, max 25. */
+export function normalizeMistakeIds(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const item of value) {
+		if (typeof item !== "string") continue;
+		const id = item.trim();
+		if (!id || seen.has(id)) continue;
+		seen.add(id);
+		out.push(id);
+		if (out.length >= 25) break;
+	}
+	return out;
 }
 
 export const DEFAULT_PRACTICE_META: PracticeSessionMeta = {
@@ -55,12 +73,17 @@ export function normalizePracticeMeta(
 	const baseVerify = typeof defaults?.verifySolutions === "boolean"
 		? defaults.verifySolutions
 		: DEFAULT_PRACTICE_META.verifySolutions;
+	// An explicitly-present list wins (empty clears); omitted preserves defaults.
+	const mistakeIds = raw?.mistakeIds !== undefined
+		? normalizeMistakeIds(raw.mistakeIds)
+		: normalizeMistakeIds(defaults?.mistakeIds);
 
 	return {
 		coaching: isPracticeCoachingLevel(raw?.coaching) ? raw.coaching : baseCoaching,
 		depth: isPracticeDepth(raw?.depth) ? raw.depth : baseDepth,
 		presentation: isPracticePresentation(raw?.presentation) ? raw.presentation : basePresentation,
 		verifySolutions: typeof raw?.verifySolutions === "boolean" ? raw.verifySolutions : baseVerify,
+		...(mistakeIds.length > 0 ? { mistakeIds } : {}),
 	};
 }
 

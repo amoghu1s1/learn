@@ -12,6 +12,7 @@ import {
 	TrashIcon,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { mirrorActiveProfileKeyToLegacy, setActiveProfileId } from "@/client/profile-storage";
 
 interface Profile {
 	id: string;
@@ -78,7 +79,10 @@ export function ProfileSwitcher() {
 			const res = await fetch("/api/profiles", { cache: "no-store", signal });
 			if (!res.ok) return;
 			const next = asState(await res.json().catch(() => null));
-			if (next && next.profiles.length > 0) setState(next);
+			if (next && next.profiles.length > 0) {
+				setState(next);
+				setActiveProfileId(next.activeId);
+			}
 		} catch {
 			// Route unavailable (e.g. tests without the backend): keep the
 			// graceful "Default" fallback rather than crashing the sidebar.
@@ -130,6 +134,11 @@ export function ProfileSwitcher() {
 		}
 		const next = asState(await res.json().catch(() => null));
 		if (next) setState(next);
+		// Point profile-scoped storage at the new profile BEFORE the reload,
+		// and re-sync the legacy theme-cache mirror index.html boots from —
+		// otherwise the first paint after a switch flashes the old theme.
+		setActiveProfileId(next?.activeId || id);
+		mirrorActiveProfileKeyToLegacy("lh:theme-cache");
 		window.location.assign("/");
 		return true;
 	}, []);
@@ -227,6 +236,8 @@ export function ProfileSwitcher() {
 			const nowActiveId = next?.activeId ?? (typeof body?.activeId === "string" ? body.activeId : state.activeId);
 			if (createdId && nowActiveId === createdId) {
 				// Creation already activated it — reload cleanly like a switch.
+				setActiveProfileId(createdId);
+				mirrorActiveProfileKeyToLegacy("lh:theme-cache");
 				window.location.assign("/");
 				return;
 			}

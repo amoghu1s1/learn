@@ -108,6 +108,11 @@ export interface ReadingRecord {
 	readonly chatId: string | null;
 	readonly pathNodeId: string | null;
 	readonly mistakeId: string | null;
+	/** Read-only backlink metadata, populated by LEFT JOINs in the store (detail responses). */
+	readonly mistakeConcept?: string | null;
+	readonly mistakeStatus?: string | null;
+	readonly pathId?: string | null;
+	readonly pathNodeTitle?: string | null;
 	readonly snapshot: ReadingSnapshot;
 	readonly contentMd: string;
 	readonly errorText: string | null;
