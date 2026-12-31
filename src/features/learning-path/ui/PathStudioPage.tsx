@@ -428,7 +428,7 @@ export function PathStudioPage({ id }: { id: string }) {
 							</Button>
 						</div>
 
-						<div className="lp-dock-content min-h-0 flex-1 overflow-y-auto">
+						<div className={`lp-dock-content min-h-0 flex-1 ${rightTab === "architect" ? "overflow-hidden" : "overflow-y-auto"}`}>
 							{rightTab === "node" && (
 								<NodeCommandCenter
 									pathId={path.id}
