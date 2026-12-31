@@ -196,23 +196,59 @@ export function downloadJson(filename: string, data: unknown): void {
 	URL.revokeObjectURL(url);
 }
 
-export function summarizeRungs(rungDistribution: Readonly<Record<string, number>>): {
+export interface PracticeRungSummaryInput {
+	readonly rungDistribution?: Readonly<Record<string, number>>;
+	/** Per-item outcome counts keyed by ledger status/outcome (when the server provides them). */
+	readonly statusDistribution?: Readonly<Record<string, number>>;
+	readonly outcomeDistribution?: Readonly<Record<string, number>>;
+	readonly resolvedTargetCount?: number;
+	readonly missCount?: number;
+	readonly targetCount?: number;
+}
+
+const SOLID_KEYS = new Set(["solid", "solved"]);
+const SHAKY_KEYS = new Set(["shaky", "retest", "solvedwithhints"]);
+const MISSED_KEYS = new Set(["missed", "stuck", "surrendered", "movedon"]);
+
+/**
+ * Bucket practice outcomes strictly by ledger status/outcome — never by rung
+ * height (a higher rung means MORE hints were needed, i.e. weaker, not solid).
+ * Falls back to the server's status-derived counts (resolvedTargetCount /
+ * missCount) over the tested-rung total when no status distribution is sent.
+ */
+export function summarizeRungs(
+	input: Readonly<Record<string, number>> | PracticeRungSummaryInput,
+): {
 	solid: number;
 	shaky: number;
 	missed: number;
 	rungs: Array<{ rung: string; count: number }>;
 } {
+	const summary: PracticeRungSummaryInput =
+		"rungDistribution" in input || "statusDistribution" in input || "resolvedTargetCount" in input
+			? (input as PracticeRungSummaryInput)
+			: { rungDistribution: input as Readonly<Record<string, number>> };
+	const rungDistribution = summary.rungDistribution ?? {};
 	const order = ["R0", "R1", "R2", "R3", "R4", "R5"];
-	let solid = 0;
-	let shaky = 0;
-	let missed = 0;
-	const rungs: Array<{ rung: string; count: number }> = [];
-	for (const rung of order) {
-		const count = rungDistribution[rung] ?? 0;
-		rungs.push({ rung, count });
-		if (rung === "R4" || rung === "R5") solid += count;
-		else if (rung === "R2" || rung === "R3") shaky += count;
-		else missed += count;
+	const rungs = order.map((rung) => ({ rung, count: rungDistribution[rung] ?? 0 }));
+	const tested = rungs.reduce((sum, r) => sum + r.count, 0);
+
+	const statusDist = summary.statusDistribution ?? summary.outcomeDistribution;
+	if (statusDist) {
+		let solid = 0;
+		let shaky = 0;
+		let missed = 0;
+		for (const [key, count] of Object.entries(statusDist)) {
+			const normalized = key.toLowerCase().replace(/[^a-z]/g, "");
+			if (SOLID_KEYS.has(normalized)) solid += count;
+			else if (SHAKY_KEYS.has(normalized)) shaky += count;
+			else if (MISSED_KEYS.has(normalized)) missed += count;
+		}
+		return { solid, shaky, missed, rungs };
 	}
+
+	const solid = summary.resolvedTargetCount ?? 0;
+	const missed = summary.missCount ?? 0;
+	const shaky = Math.max(0, tested - solid - missed);
 	return { solid, shaky, missed, rungs };
 }

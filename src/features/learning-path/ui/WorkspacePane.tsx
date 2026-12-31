@@ -50,6 +50,7 @@ function isAbsoluteSourcePath(raw: string): boolean {
 export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [dragArmed, setDragArmed] = useState(false);
+	const [dropNotice, setDropNotice] = useState<string | null>(null);
 	const [uploading, setUploading] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -131,10 +132,18 @@ export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
 					fileAccess: { restricted: agent.fileAccess?.restricted ?? true, folders: nextFolders },
 				}),
 			});
-			setAccessChecks((prev) => ({
-				...prev,
-				[normalizeSourceRef(check.refId)]: { ...check, readable: true, grantFolder: null },
-			}));
+			// Re-check against the server instead of blindly assuming the grant
+			// took effect — the badge must reflect the agent's real access.
+			const refreshed = await apiFetch<{ checks: PathAccessCheck[] }>(
+				`/api/learning-paths/${encodeURIComponent(path.id)}/access-check`,
+			);
+			const map: Record<string, PathAccessCheck> = {};
+			for (const fresh of refreshed.checks ?? []) map[normalizeSourceRef(fresh.refId)] = fresh;
+			setAccessChecks(map);
+			const mine = map[normalizeSourceRef(check.refId)];
+			if (mine && !mine.readable) {
+				setError("Access grant saved, but the agent still can't read this source yet — check the folder grant in Settings.");
+			}
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not grant agent read access.");
 		} finally {
@@ -160,12 +169,31 @@ export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
 		}
 	};
 
+	const ACCEPTED_EXTENSIONS = new Set(["pdf", "md", "markdown", "txt"]);
+
+	const fileExtension = (name: string): string => {
+		const dot = name.lastIndexOf(".");
+		return dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
+	};
+
 	const handleUploadFiles = async (files: File[]) => {
 		if (files.length === 0 || uploading) return;
+		setDropNotice(null);
+		const accepted = files.filter((f) => ACCEPTED_EXTENSIONS.has(fileExtension(f.name)));
+		const rejected = files.filter((f) => !ACCEPTED_EXTENSIONS.has(fileExtension(f.name)));
+		if (rejected.length > 0) {
+			setError(
+				`Skipped ${rejected.map((f) => f.name).join(", ")} — only PDF, Markdown, or text files can be attached.`,
+			);
+		}
+		if (accepted.length === 0) return;
 		setUploading(true);
-		setError(null);
+		if (rejected.length === 0) setError(null);
 		try {
-			const uploadedPaths = await uploadAttachments(files);
+			const uploadedPaths = await uploadAttachments(accepted, {
+				query: "?extract=true&purpose=learning-path",
+				preferExtracted: true,
+			});
 			const existingRefs = new Set(path.sourceSpine.map((e) => e.refId).filter(Boolean));
 			const added: SourceSpineEntry[] = uploadedPaths
 				.filter((p) => !existingRefs.has(p))
@@ -274,6 +302,12 @@ export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
 				</div>
 			)}
 
+			{dropNotice && (
+				<div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 font-ui text-xs text-warning">
+					{dropNotice}
+				</div>
+			)}
+
 			{/* Scoped file drop strip */}
 			<div
 				onDragOver={(e) => {
@@ -288,6 +322,16 @@ export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
 				onDrop={(e) => {
 					e.preventDefault();
 					setDragArmed(false);
+					const droppedFolder = Array.from(e.dataTransfer.items ?? []).some(
+						(item) => item.webkitGetAsEntry()?.isDirectory === true,
+					);
+					if (droppedFolder) {
+						setDropNotice(
+							"Folders can't be attached directly — drop individual PDF, Markdown, or text files, or link the folder path below.",
+						);
+					} else {
+						setDropNotice(null);
+					}
 					void handleUploadFiles(Array.from(e.dataTransfer.files));
 				}}
 				className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed p-3 transition-colors ${
@@ -302,6 +346,7 @@ export function WorkspacePane({ path, onPathUpdated }: WorkspacePaneProps) {
 					ref={fileInputRef}
 					type="file"
 					multiple
+					accept=".pdf,.md,.markdown,.txt"
 					hidden
 					onChange={(e) => {
 						const files = Array.from(e.currentTarget.files ?? []);

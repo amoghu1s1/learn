@@ -139,13 +139,13 @@ describe("learning-path v5 vertical slice", () => {
 			const archTools = createLearningPathTools({ store, chatId: "arch-1", kind: "architect" });
 			assert.deepEqual(
 				Object.keys(archTools).sort(),
-				["create_learning_path", "get_path_health", "propose_pivot", "update_learning_path"],
+				["create_learning_path", "get_learning_path", "get_path_health", "list_path_readings", "list_path_sources", "propose_pivot", "read_path_source_chunk", "read_reading_chunk", "update_learning_path"],
 			);
 
 			const linkedTools = createLearningPathTools({ store, chatId: "teach-linked", kind: "teach" });
 			assert.deepEqual(
 				Object.keys(linkedTools).sort(),
-				["get_node_brief", "propose_pivot", "save_path_artifact", "set_node_status"],
+				["get_node_brief", "learning_path_log_error", "propose_pivot", "save_path_artifact", "set_node_status"],
 			);
 
 			const unlinkedTools = createLearningPathTools({ store, chatId: "teach-unlinked", kind: "teach" });
@@ -548,4 +548,195 @@ describe("learning-path v5 vertical slice", () => {
 			fs.rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
+	it("LP-A: start-chat prefills Teach/Practice title + clean opener, persists modules_json, forces unstarted + default interleaves", async () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			const app = createLearningPathRoutes({
+				getStore: () => store,
+				createLinkedChat: ({ kind, title }) => { const id = `c2_${kind}`; insertChat(db, id, title, kind); return { id, title }; },
+			});
+			store.createPath({
+				id: "lp_mod", title: "Analysis", goal: "Limits deeply",
+				modules: [{ idx: 0, title: "Limits & Continuity", goal: "Epsilon-delta fluency" }],
+				sourceSpine: [{ title: "Spivak", refId: "/x/" + "a".repeat(200) + ".md" }],
+				nodes: [
+					{ id: "m_hol", moduleIdx: 0, nodeIdx: 0, type: "holistic", title: "Map", status: "consolidated" },
+					{ id: "m_lim", moduleIdx: 0, nodeIdx: 1, type: "concept", title: "Limits" },
+					{ id: "m_con", moduleIdx: 0, nodeIdx: 2, type: "concept", title: "Continuity", interleaveIds: ["m_hol", "m_hol", "unknown_x", "m_con"] },
+				],
+			});
+			const raw = db.prepare("SELECT modules_json FROM learning_paths WHERE id='lp_mod'").get() as { modules_json: string };
+			assert.match(raw.modules_json, /Limits & Continuity/);
+			assert.equal(store.getPath("lp_mod")?.modules?.[0]?.title, "Limits & Continuity");
+			assert.equal(store.getPath("lp_mod")?.modules?.[0]?.goal, "Epsilon-delta fluency");
+			assert.equal(store.getNode("m_hol")?.status, "unstarted");
+			assert.deepEqual(store.getNode("m_lim")?.interleaveIds, ["m_hol"]);
+			assert.deepEqual(store.getNode("m_con")?.interleaveIds, ["m_hol"]);
+
+			const res = await app.request("/lp_mod/nodes/m_lim/start-chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "practice" }) });
+			assert.equal(res.status, 201);
+			const body = await res.json() as { chat: { title: string }; openingPrompt: string };
+			assert.equal(body.chat.title, "Practice: Limits");
+			assert.equal(body.openingPrompt, 'Start practice session for "Limits".');
+			assert.equal(store.getNode("m_lim")?.status, "in_progress");
+		} finally { db.close(); }
+	});
+
+	it("LP-A: pivot pending-guard, synthesized node after anchor, inserted_node_id persisted; deletePath nullifies mistakes/readings", async () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			store.createPath({ id: "lp_pv", title: "P", nodes: [
+				{ id: "pv_a", moduleIdx: 0, nodeIdx: 0, type: "concept", title: "A" },
+				{ id: "pv_b", moduleIdx: 0, nodeIdx: 1, type: "concept", title: "B" },
+			]});
+			const pivot = store.createPivot({ pathId: "lp_pv", nodeId: "pv_a", pivotType: "bridge", diagnosis: "Missing absolute-value basics" });
+			const accepted = store.resolvePivot("lp_pv", pivot.id, "accepted", true);
+			assert.ok(accepted?.insertedNode);
+			assert.match(accepted!.insertedNode!.title, /absolute-value/);
+			assert.equal(accepted!.insertedNode!.moduleIdx, 0);
+			assert.equal(accepted!.insertedNode!.nodeIdx, 1);
+			assert.equal(store.getNode("pv_b")?.nodeIdx, 2);
+			const row = db.prepare("SELECT inserted_node_id, status FROM learning_path_pivots WHERE id=?").get(pivot.id) as { inserted_node_id: string; status: string };
+			assert.equal(row.inserted_node_id, accepted!.insertedNode!.id);
+			assert.equal(store.getPath("lp_pv")?.pivots[0]?.insertedNodeId, accepted!.insertedNode!.id);
+			assert.throws(() => store.resolvePivot("lp_pv", pivot.id, "accepted", true), /already been accepted/);
+			// route surfaces 409
+			const app = createLearningPathRoutes({ getStore: () => store });
+			const r409 = await app.request(`/lp_pv/pivots/${pivot.id}/resolve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "accepted" }) });
+			assert.equal(r409.status, 409);
+
+			// delete cascade nullify
+			db.prepare(`INSERT INTO mistakes (id,status,source_kind,path_node_id,subject,concept,cause,why_happened,how_to_avoid,created_at,updated_at) VALUES ('mst_del','saved','practice','pv_a','S','C','Mix-up','W','H','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run();
+			db.prepare(`INSERT INTO readings (id,kind,title,status,path_node_id,snapshot_json,content_md,created_at,updated_at) VALUES ('rd_del','primer','R','ready','pv_a','{}','','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run();
+			assert.equal(store.deletePath("lp_pv"), true);
+			assert.equal((db.prepare("SELECT path_node_id FROM mistakes WHERE id='mst_del'").get() as {path_node_id:string|null}).path_node_id, null);
+			assert.equal((db.prepare("SELECT path_node_id FROM readings WHERE id='rd_del'").get() as {path_node_id:string|null}).path_node_id, null);
+		} finally { db.close(); }
+	});
+
+	it("LP-A: link-existing validation 409, reading steal 409/force, artifact delete, nested export-json + MD module titles", async () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			const app = createLearningPathRoutes({ getStore: () => store });
+			store.createPath({ id: "lp_link", title: "LinkPath", modules: [{ idx: 0, title: "Real Module Title", goal: "Mod goal" }], nodes: [
+				{ id: "ln_1", moduleIdx: 0, type: "concept", title: "One" },
+				{ id: "ln_2", moduleIdx: 0, type: "concept", title: "Two" },
+			]});
+			insertChat(db, "chat_teach", "T", "teach");
+			insertChat(db, "chat_other", "O", "teach");
+			store.linkChat("chat_teach", "lp_link", "ln_1");
+			// steal -> 409
+			let r = await app.request("/lp_link/nodes/ln_2/chats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: "chat_teach", kind: "teach" }) });
+			assert.equal(r.status, 409);
+			// kind mismatch -> 400
+			r = await app.request("/lp_link/nodes/ln_2/chats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: "chat_other", kind: "practice" }) });
+			assert.equal(r.status, 400);
+			// missing chat -> 404
+			r = await app.request("/lp_link/nodes/ln_2/chats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: "nope", kind: "teach" }) });
+			assert.equal(r.status, 404);
+			// ok
+			r = await app.request("/lp_link/nodes/ln_2/chats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: "chat_other", kind: "teach" }) });
+			assert.equal(r.status, 201);
+
+			// readings steal guard
+			db.prepare(`INSERT INTO readings (id,kind,title,status,path_node_id,snapshot_json,content_md,created_at,updated_at) VALUES ('rd_ln','primer','RD','ready','ln_1','{}','hi','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run();
+			r = await app.request("/lp_link/nodes/ln_2/readings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ readingId: "rd_ln" }) });
+			assert.equal(r.status, 409);
+			r = await app.request("/lp_link/nodes/ln_2/readings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ readingId: "rd_ln", force: true }) });
+			assert.equal(r.status, 201);
+
+			// artifact delete
+			const art = store.saveArtifact("lp_link", "ln_1", { kind: "retrieval_cue", title: "Cue", contentMd: "x" });
+			assert.ok(art);
+			r = await app.request(`/lp_link/artifacts/${art!.id}`, { method: "DELETE" });
+			assert.equal(r.status, 200);
+			assert.equal(store.getPath("lp_link")?.artifacts.length, 0);
+			r = await app.request(`/lp_link/artifacts/${art!.id}`, { method: "DELETE" });
+			assert.equal(r.status, 404);
+
+			// export-json nested
+			const ej = await app.request("/lp_link/export-json");
+			assert.equal(ej.status, 200);
+			const ejBody = await ej.json() as { modules: Array<{title:string; nodes: unknown[]}>; sourceSpine: unknown[] };
+			assert.equal(ejBody.modules[0]?.title, "Real Module Title");
+			assert.equal(ejBody.modules[0]?.nodes.length, 2);
+			// MD export real titles
+			const mdRes = await app.request("/lp_link/export");
+			assert.equal(mdRes.status, 200);
+			const md = await mdRes.text();
+			assert.match(md, /## Module 1: Real Module Title/);
+			assert.match(md, /Mod goal/);
+		} finally { db.close(); }
+	});
+
+	it("LP-A: architect get_learning_path + source/reading chunk tools, duplicate-create guard, unknown-node update, child log_error + watchpoints", async () => {
+		const db = setupDb();
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lh-lpa-"));
+		try {
+			const store = createSqliteLearningPathStore(db);
+			insertChat(db, "arch_lp", "Arch", "architect");
+			insertChat(db, "child_lp", "Child", "teach");
+			const srcFile = path.join(tmp, "notes.md");
+			fs.writeFileSync(srcFile, "line1\nline2\nline3\nline4\n");
+			store.createPath({
+				id: "lp_tools", title: "ToolsPath", goal: "G", architectChatId: "arch_lp",
+				sourceSpine: [{ title: "Notes", refId: srcFile }],
+				modules: [{ idx: 0, title: "Foundations" }],
+				nodes: [
+					{ id: "t_a", moduleIdx: 0, nodeIdx: 0, type: "holistic", title: "A" },
+					{ id: "t_b", moduleIdx: 0, nodeIdx: 1, type: "concept", title: "B", anchor: "Notes Ch.1" },
+				],
+			});
+			store.linkChat("child_lp", "lp_tools", "t_b");
+			db.prepare(`INSERT INTO readings (id,kind,title,status,path_node_id,snapshot_json,content_md,created_at,updated_at) VALUES ('rd_tools','primer','Tools Primer','ready','t_b','{}','r1\nr2\nr3','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run();
+			db.prepare(`INSERT INTO mistakes (id,status,source_kind,path_node_id,subject,concept,cause,why_happened,how_to_avoid,created_at,updated_at) VALUES ('mst_up','saved','teach','t_a','S','Upstream concept','Mix-up','why up','avoid up','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run();
+
+			const archTools = createLearningPathTools({ store, chatId: "arch_lp", kind: "architect" });
+			const exec = async (name: string, args: unknown) => {
+				const tool = archTools[name] as unknown as { execute: (id: string, args: unknown) => Promise<{ details: unknown; content: Array<{text:string}>; isError?: boolean }> };
+				return tool.execute("call1", args);
+			};
+			let out = await exec("get_learning_path", {});
+			let details = out.details as { path: { modules: Array<{title:string; nodes: Array<{id:string}>}>; nodes: unknown[] } };
+			assert.equal(details.path.modules[0]?.title, "Foundations");
+			assert.equal(details.path.modules[0]?.nodes[0]?.id, "t_a");
+
+			out = await exec("list_path_sources", {});
+			assert.match(JSON.stringify(out.details), /notes\.md/);
+			out = await exec("read_path_source_chunk", { refId: srcFile, offsetLines: 1, limitLines: 2 });
+			details = out.details as never;
+			assert.match((details as unknown as {text:string}).text, /line2/);
+			assert.match((details as unknown as {text:string}).text, /line3/);
+			assert.doesNotMatch((details as unknown as {text:string}).text, /line1/);
+
+			out = await exec("list_path_readings", {});
+			assert.match(JSON.stringify(out.details), /Tools Primer/);
+			out = await exec("read_reading_chunk", { readingId: "rd_tools", offsetLines: 1, limitLines: 1 });
+			assert.match((out.details as {text:string}).text, /r2/);
+
+			// duplicate create guard
+			out = await exec("create_learning_path", { title: "Dup", goal: "g", nodes: [{ type: "concept", title: "X" }] });
+			assert.equal(out.isError, true);
+			assert.match(JSON.stringify(out.details), /update_learning_path/);
+
+			// unknown node update rejected
+			out = await exec("update_learning_path", { pathId: "lp_tools", updateNodes: [{ id: "no_such", patch: { title: "Z" } }] });
+			assert.equal(out.isError, true);
+
+			// child log error + watchpoints upstream
+			const childTools = createLearningPathTools({ store, chatId: "child_lp", kind: "teach" });
+			const logTool = childTools["learning_path_log_error"] as unknown as { execute: (id: string, args: unknown) => Promise<{details: unknown}> };
+			assert.ok(logTool);
+			const logged = await logTool.execute("c1", { concept: "Sign error", cause: "Mix-up", whyHappened: "flipped", howToAvoid: "check sign first" });
+			assert.match(JSON.stringify(logged.details), /Sign error/);
+			const wps = store.collectWatchpoints("t_b", 8);
+			assert.ok(wps.some((w) => w.concept === "Upstream concept"));
+			assert.ok(wps.some((w) => w.concept === "Sign error"));
+			assert.ok(wps.find((w) => w.concept === "Sign error")?.howToAvoid.includes("sign"));
+		} finally { db.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+	});
+
 });

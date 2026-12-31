@@ -12,14 +12,21 @@ export { createSqliteLearningPathStore, type LearningPathStore, type NodeSearchR
 export {
 	CREATE_LEARNING_PATH_TOOL,
 	createLearningPathTools,
+	GET_LEARNING_PATH_TOOL,
 	GET_NODE_BRIEF_TOOL,
 	GET_PATH_HEALTH_TOOL,
+	LIST_PATH_READINGS_TOOL,
+	LIST_PATH_SOURCES_TOOL,
+	LOG_PATH_ERROR_TOOL,
 	PROPOSE_PIVOT_TOOL,
+	READ_PATH_SOURCE_CHUNK_TOOL,
+	READ_READING_CHUNK_TOOL,
 	SAVE_PATH_ARTIFACT_TOOL,
 	SET_NODE_STATUS_TOOL,
 	UPDATE_LEARNING_PATH_TOOL,
 	type LearningPathToolContext,
 } from "./tool.ts";
+export { PivotAlreadyResolvedError } from "./store.ts";
 export { createLearningPathRoutes, learningPathRoutes, type CreateLearningPathRoutesOptions } from "./routes.ts";
 
 const ARCHITECT_PROMPT = readFileSync(new URL("./prompt.md", import.meta.url), "utf8").trim();
@@ -49,7 +56,7 @@ export const learningPathServer: ServerFeature = {
 			if (!existing) return ARCHITECT_PROMPT;
 			return [
 				ARCHITECT_PROMPT,
-				`## Linked Learning Path\nRefining "${existing.title}" (id: ${existing.id}), ${existing.nodes.length} node(s). Call \`get_path_health\` before proposing pivots.`,
+				`## Linked Learning Path\nRefining "${existing.title}" (id: ${existing.id}), ${existing.nodes.length} node(s). Call \`get_learning_path\` for the full id-bearing outline and \`get_path_health\` before proposing pivots.`,
 			].join("\n\n");
 		}
 		if (kind === "teach" || kind === "practice") {
@@ -63,7 +70,8 @@ export const learningPathServer: ServerFeature = {
 				path: link.path,
 				node: link.node,
 				interleavedTitles,
-				watchpoints: cc?.unresolvedMistakes ?? [],
+				watchpoints: typeof store.collectWatchpoints === "function" ? store.collectWatchpoints(link.node.id, 8) : (cc?.unresolvedMistakes ?? []),
+				readings: cc?.readings ?? [],
 			});
 		}
 		return null;

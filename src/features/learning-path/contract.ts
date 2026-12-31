@@ -63,7 +63,7 @@ export const sourceSpineEntrySchema = Type.Object({
 	kind: Type.Optional(Type.String({ maxLength: 60 })),
 	author: Type.Optional(Type.String({ maxLength: 200 })),
 	edition: Type.Optional(Type.String({ maxLength: 120 })),
-	refId: Type.Optional(Type.String({ maxLength: 128 })),
+	refId: Type.Optional(Type.String({ maxLength: 1024 })),
 	url: Type.Optional(Type.String({ maxLength: 2000 })),
 	notes: Type.Optional(Type.String({ maxLength: 2000 })),
 });
@@ -95,6 +95,7 @@ export interface LearningPathRecord {
 	readonly title: string;
 	readonly goal: string;
 	readonly sourceSpine: SourceSpineEntry[];
+	readonly modules?: LearningPathModuleSummary[];
 	readonly architectChatId: string | null;
 	readonly createdAt: string;
 	readonly updatedAt: string;
@@ -103,7 +104,16 @@ export interface LearningPathRecord {
 export interface LearningPathModuleSummary {
 	readonly idx: number;
 	readonly title: string;
+	readonly goal?: string;
 }
+
+export const learningPathModuleSchema = Type.Object({
+	idx: Type.Optional(Type.Integer({ minimum: 0 })),
+	moduleIdx: Type.Optional(Type.Integer({ minimum: 0 })),
+	title: Type.String({ minLength: 1, maxLength: 300 }),
+	goal: Type.Optional(Type.String({ maxLength: 4000 })),
+});
+export type LearningPathModuleInput = Static<typeof learningPathModuleSchema>;
 
 export interface LearningPathNodeRecord {
 	readonly id: string;
@@ -137,6 +147,7 @@ export interface LearningPathPivotRecord {
 	readonly pivotType: PivotType | string;
 	readonly diagnosis: string;
 	readonly proposedNode: ProposedNode | null;
+	readonly insertedNodeId?: string | null;
 	readonly status: PivotStatus;
 	readonly createdAt: string;
 	readonly updatedAt: string;
@@ -161,7 +172,7 @@ export interface LearningPathListItem extends LearningPathRecord {
 	/** Distinct module indexes present in this path (read-only, derived from nodes). */
 	readonly moduleCount?: number;
 	/** Real module titles when present in path metadata/nodes (read-only, derived by the store). */
-	readonly modules?: Array<{ idx: number; title: string }> | LearningPathModuleSummary[];
+	readonly modules?: LearningPathModuleSummary[];
 	/** Total unresolved Mistakes watchpoints across this path's nodes (read-only). */
 	readonly watchpointCount?: number;
 }
@@ -172,7 +183,7 @@ export interface LearningPathDetail extends LearningPathRecord {
 	readonly artifacts: LearningPathArtifactRecord[];
 	readonly chatLinks: LearningPathChatLink[];
 	readonly moduleCount?: number;
-	readonly modules?: Array<{ idx: number; title: string }> | LearningPathModuleSummary[];
+	readonly modules?: LearningPathModuleSummary[];
 	readonly watchpointCount?: number;
 }
 
@@ -235,7 +246,7 @@ export interface PathHealthSummary {
 	readonly title: string;
 	readonly totalNodes: number;
 	readonly moduleCount?: number;
-	readonly modules?: Array<{ idx: number; title: string }> | LearningPathModuleSummary[];
+	readonly modules?: LearningPathModuleSummary[];
 	readonly watchpointCount?: number;
 	readonly statusCounts: Readonly<Record<NodeStatus, number>>;
 	readonly pendingPivotCount: number;
@@ -287,6 +298,7 @@ export const createPathInputSchema = Type.Object({
 	title: Type.String({ minLength: 1, maxLength: 300 }),
 	goal: Type.Optional(Type.String({ maxLength: 4000 })),
 	sourceSpine: Type.Optional(Type.Array(sourceSpineEntrySchema)),
+	modules: Type.Optional(Type.Array(learningPathModuleSchema)),
 	architectChatId: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()])),
 	nodes: Type.Optional(Type.Array(createNodeInputSchema)),
 });
@@ -296,6 +308,7 @@ export const updatePathInputSchema = Type.Object({
 	title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
 	goal: Type.Optional(Type.String({ maxLength: 4000 })),
 	sourceSpine: Type.Optional(Type.Array(sourceSpineEntrySchema)),
+	modules: Type.Optional(Type.Array(learningPathModuleSchema)),
 	architectChatId: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()])),
 });
 export type UpdatePathInput = Static<typeof updatePathInputSchema>;
@@ -342,6 +355,7 @@ export const createLearningPathToolSchema = Type.Object({
 	title: Type.String({ minLength: 1, maxLength: 300 }),
 	goal: Type.String({ minLength: 1, maxLength: 4000 }),
 	sourceSpine: Type.Optional(Type.Array(sourceSpineEntrySchema)),
+	modules: Type.Optional(Type.Array(learningPathModuleSchema)),
 	nodes: Type.Array(createNodeInputSchema, { minItems: 1 }),
 });
 
@@ -350,6 +364,7 @@ export const updateLearningPathToolSchema = Type.Object({
 	title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
 	goal: Type.Optional(Type.String({ maxLength: 4000 })),
 	sourceSpine: Type.Optional(Type.Array(sourceSpineEntrySchema)),
+	modules: Type.Optional(Type.Array(learningPathModuleSchema)),
 	addNodes: Type.Optional(Type.Array(createNodeInputSchema)),
 	updateNodes: Type.Optional(
 		Type.Array(
@@ -383,6 +398,48 @@ export const savePathArtifactToolSchema = Type.Object({
 	kind: Type.String({ minLength: 1, maxLength: 80 }),
 	title: Type.String({ minLength: 1, maxLength: 300 }),
 	contentMd: Type.String({ maxLength: 200_000 }),
+});
+
+export const getLearningPathToolSchema = Type.Object({
+	pathId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+	id: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+});
+export const listPathSourcesToolSchema = Type.Object({
+	pathId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+});
+export const readPathSourceChunkToolSchema = Type.Object({
+	pathId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+	refId: Type.Optional(Type.String({ minLength: 1, maxLength: 1024 })),
+	sourceId: Type.Optional(Type.String({ minLength: 1, maxLength: 1024 })),
+	filePath: Type.Optional(Type.String({ minLength: 1, maxLength: 1024 })),
+	offsetLines: Type.Optional(Type.Integer({ minimum: 0 })),
+	limitLines: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
+	offset: Type.Optional(Type.Integer({ minimum: 0 })),
+	limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })),
+});
+export const listPathReadingsToolSchema = Type.Object({
+	pathId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+});
+export const readReadingChunkToolSchema = Type.Object({
+	readingId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+	id: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+	offsetLines: Type.Optional(Type.Integer({ minimum: 0 })),
+	limitLines: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
+	offset: Type.Optional(Type.Integer({ minimum: 0 })),
+	limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })),
+});
+export const logPathErrorToolSchema = Type.Object({
+	concept: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
+	summary: Type.Optional(Type.String({ maxLength: 2000 })),
+	category: Type.Optional(Type.String({ maxLength: 128 })),
+	cause: Type.Optional(Type.String({ maxLength: 128 })),
+	whyHappened: Type.Optional(Type.String({ maxLength: 2000 })),
+	howToAvoid: Type.Optional(Type.String({ maxLength: 2000 })),
+	notes: Type.Optional(Type.String({ maxLength: 2000 })),
+	diagnosis: Type.Optional(Type.String({ maxLength: 2000 })),
+	subject: Type.Optional(Type.String({ maxLength: 128 })),
+	topic: Type.Optional(Type.String({ maxLength: 300 })),
+	problemStatement: Type.Optional(Type.String({ maxLength: 4000 })),
 });
 
 // ─── Small Type Guards ──────────────────────────────────────────────────────

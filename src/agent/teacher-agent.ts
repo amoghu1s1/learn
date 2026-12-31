@@ -342,8 +342,12 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const memory = opts.tools === undefined && opts.chatId && opts.toolToggles?.[QUERY_SESSIONS_TOOL] !== false
 		? opts.sessionMemory : undefined;
 	const evidenceTools = memory ? sessionEvidenceDefaults(kind, true).map(tool => tool.create(memory)) : [];
+	// LP-C / P1 #12: feature tools (SERVER_FEATURES extraTools — create_
+	// learning_path, propose_mistake, …) get the SAME argument heal as the
+	// built-in registries, so stringified-JSON arguments from weak models
+	// are healed before schema validation instead of failing outright.
 	const extraFeatureTools = opts.tools === undefined && opts.extraTools
-		? Object.values(opts.extraTools)
+		? Object.values(healToolRecord(opts.extraTools))
 		: [];
 	const builtinTools = [
 		...tools.map((tool) => tool.name === "read" && tool.execute === readTool.execute

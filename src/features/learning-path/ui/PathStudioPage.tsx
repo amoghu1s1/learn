@@ -105,6 +105,19 @@ export function PathStudioPage({ id }: { id: string }) {
 		? path.sourceSpine.length + 1 + path.artifacts.length
 		: 0;
 
+	const handleExportJson = async () => {
+		if (!path) return;
+		setError(null);
+		try {
+			const res = await apiFetch<Record<string, unknown>>(
+				`/api/learning-paths/${encodeURIComponent(path.id)}/export-json`,
+			);
+			downloadJson(`${slugifyFilename(path.title)}.json`, res);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not export learning path JSON.");
+		}
+	};
+
 	return (
 		<div className="flex h-dvh min-w-0 flex-col bg-background">
 			<TopBar>
@@ -155,7 +168,7 @@ export function PathStudioPage({ id }: { id: string }) {
 									variant="ghost"
 									size="xs"
 									className="text-foreground/70 hover:text-foreground"
-									onClick={() => downloadJson(`${slugifyFilename(path.title)}.json`, path)}
+									onClick={() => void handleExportJson()}
 								>
 									Export JSON
 								</Button>

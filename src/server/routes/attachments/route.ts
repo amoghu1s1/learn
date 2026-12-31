@@ -12,6 +12,7 @@ import * as path from "node:path";
 import { nanoid } from "nanoid";
 import { getActiveAttachmentsDir } from "../../../../config.ts";
 import { FormBodyLimitError, readBoundedFormData } from "../../../../lib/bounded-form-data.ts";
+import { extractDocumentToMarkdown } from "../../../server/extract-document.ts";
 
 
 const MAX_ATTACHMENT_BODY_BYTES = 50 * 1024 * 1024;
@@ -54,7 +55,19 @@ export async function POST(request: Request) {
 	}
 
 	const attachmentsRoot = path.resolve(/* turbopackIgnore: true */ getActiveAttachmentsDir());
+	// Extraction (LP-C / P0 #3): `?extract=true`, or a learning-path upload
+	// (`purpose=learning-path` in query or form) of PDF/MD/TXT, also persists
+	// a Markdown companion per file. `extractedPaths` is absent otherwise, so
+	// existing callers see exactly `{ paths }` as before.
+	const url = new URL(request.url);
+	const purpose = url.searchParams.get("purpose") ?? form.get("purpose");
+	const queryExtract = url.searchParams.get("extract");
+	const wantExtract =
+		queryExtract === "true" || queryExtract === "1" ||
+		(purpose === "learning-path" &&
+			files.some((f) => /\.(pdf|md|markdown|txt)$/i.test(f.name)));
 	const paths: string[] = [];
+	const extractedPaths: string[] = [];
 	try {
 		for (const file of files) {
 			const dir = path.join(/* turbopackIgnore: true */ attachmentsRoot, nanoid(10));
@@ -63,8 +76,16 @@ export async function POST(request: Request) {
 			const bytes = new Uint8Array(await file.arrayBuffer());
 			await fs.writeFile(/* turbopackIgnore: true */ target, bytes);
 			paths.push(target);
+			if (wantExtract) {
+				try {
+					const extracted = await extractDocumentToMarkdown(target, dir);
+					if (extracted) extractedPaths.push(extracted.markdownPath);
+				} catch {
+					// Extraction is best-effort: the upload itself already succeeded.
+				}
+			}
 		}
-		return Response.json({ paths });
+		return Response.json(wantExtract ? { paths, extractedPaths } : { paths });
 	} catch {
 		return Response.json({ error: "Could not save the uploaded files." }, { status: 500 });
 	}

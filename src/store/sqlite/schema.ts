@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export interface SqliteMigration {
 	readonly version: number;
@@ -503,6 +503,11 @@ CREATE TABLE IF NOT EXISTS reader_progress (
 );
 `;
 
+const SCHEMA_V7_SQL = `
+ALTER TABLE learning_paths ADD COLUMN modules_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE learning_path_pivots ADD COLUMN inserted_node_id TEXT;
+`;
+
 export const MIGRATIONS: readonly SqliteMigration[] = [
 	{ version: 1, name: "initial_schema_and_fts5", sql: SCHEMA_V1_SQL },
 	{ version: 2, name: "practice_meta_and_architect_kind", sql: SCHEMA_V2_SQL, disableForeignKeys: true },
@@ -510,7 +515,30 @@ export const MIGRATIONS: readonly SqliteMigration[] = [
 	{ version: 4, name: "readings_discussions_and_fts5", sql: SCHEMA_V4_SQL },
 	{ version: 5, name: "learning_paths_and_fts5", sql: SCHEMA_V5_SQL },
 	{ version: 6, name: "side_chats_and_reader_progress", sql: SCHEMA_V6_SQL },
+	{ version: 7, name: "learning_path_modules_and_pivot_inserted_node", sql: SCHEMA_V7_SQL },
 ];
+
+/** Drop `ALTER TABLE … ADD COLUMN …` statements whose column already exists (idempotent v7 re-apply). */
+function filterExistingAddColumns(db: DatabaseSync, sql: string): string {
+	const existing = (table: string): Set<string> => {
+		try {
+			const rows = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as Array<{ name: string }>;
+			return new Set(rows.map((r) => r.name));
+		} catch {
+			return new Set();
+		}
+	};
+	return sql
+		.split(";")
+		.map((stmt) => stmt.trim())
+		.filter((stmt) => {
+			const m = stmt.match(/^ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)/i);
+			if (!m) return stmt.length > 0;
+			return !existing(m[1]!).has(m[2]!);
+		})
+		.map((stmt) => `${stmt};`)
+		.join("\n");
+}
 
 /** Apply pending schema migrations in order, tracked by `PRAGMA user_version`. */
 export function applySchema(
@@ -565,7 +593,7 @@ export function applySchema(
 		try {
 			db.exec("BEGIN IMMEDIATE");
 			try {
-				db.exec(migration.sql);
+				db.exec(migration.version === 7 ? filterExistingAddColumns(db, migration.sql) : migration.sql);
 				db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(
 					migration.version,
 					new Date().toISOString(),

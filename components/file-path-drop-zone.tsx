@@ -9,18 +9,35 @@ import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
 export const FOLDER_DROP_NOTICE =
 	"Folders can't be dropped in the browser — use the paperclip → Reference folder, or paste the folder's absolute path.";
 
-export async function uploadAttachments(files: readonly File[]): Promise<string[]> {
+export interface UploadAttachmentsOptions {
+	/** Query appended to `/api/attachments`, e.g. `?extract=true&purpose=learning-path`. */
+	readonly query?: string;
+	/** When extraction ran, return each file's extracted Markdown companion in
+	 *  place of the original path (matched by directory + stem, so a failed
+	 *  extraction for one file never shifts another file's companion). */
+	readonly preferExtracted?: boolean;
+}
+
+export async function uploadAttachments(
+	files: readonly File[],
+	options?: UploadAttachmentsOptions,
+): Promise<string[]> {
 	const form = new FormData();
 	for (const file of files) form.append("files", file);
-	const res = await fetch("/api/attachments", { method: "POST", body: form });
-	const body = (await res.json().catch(() => ({}))) as { paths?: unknown; error?: unknown };
+	const res = await fetch(`/api/attachments${options?.query ?? ""}`, { method: "POST", body: form });
+	const body = (await res.json().catch(() => ({}))) as { paths?: unknown; extractedPaths?: unknown; error?: unknown };
 	if (!res.ok) {
 		throw new Error(typeof body.error === "string" ? body.error : `Could not upload files (${res.status}).`);
 	}
 	if (!Array.isArray(body.paths) || body.paths.some((p) => typeof p !== "string")) {
 		throw new Error("Server returned an invalid attachment response.");
 	}
-	return body.paths;
+	const paths = body.paths as string[];
+	if (!options?.preferExtracted || !Array.isArray(body.extractedPaths)) return paths;
+	const extracted = body.extractedPaths.filter((p): p is string => typeof p === "string");
+	const stemOf = (p: string) => p.slice(p.lastIndexOf("/") + 1).replace(/\.[^.]*$/, "");
+	const dirOf = (p: string) => p.slice(0, p.lastIndexOf("/") + 1);
+	return paths.map((p) => extracted.find((e) => dirOf(e) === dirOf(p) && stemOf(e) === stemOf(p)) ?? p);
 }
 
 /** The content area only: the sidebar is deliberately outside this zone.

@@ -43,6 +43,7 @@ interface PathRow {
 	title: string;
 	goal: string;
 	source_spine_json: string;
+	modules_json?: string | null;
 	architect_chat_id: string | null;
 	created_at: string;
 	updated_at: string;
@@ -78,6 +79,7 @@ interface PivotRow {
 	pivot_type: string;
 	diagnosis: string;
 	proposed_node_json: string | null;
+	inserted_node_id?: string | null;
 	status: PivotStatus;
 	created_at: string;
 	updated_at: string;
@@ -104,6 +106,44 @@ function parseJson<T>(raw: string | null | undefined, fallback: T): T {
 	}
 }
 
+export class PivotAlreadyResolvedError extends Error {
+	readonly code = 409;
+	readonly status = 409 as const;
+	constructor(pivotId: string, status: string) {
+		super(`Pivot "${pivotId}" has already been ${status} and cannot be resolved again.`);
+		this.name = "PivotAlreadyResolvedError";
+	}
+}
+
+function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
+	try {
+		const rows = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as Array<{ name: string }>;
+		return rows.some((r) => r.name === column);
+	} catch { return false; }
+}
+
+export function parseModulesJson(raw: string | null | undefined): LearningPathModuleSummary[] {
+	if (!raw) return [];
+	try {
+		const parsed = JSON.parse(raw) as unknown;
+		if (!Array.isArray(parsed)) return [];
+		const out: LearningPathModuleSummary[] = [];
+		parsed.forEach((item, i) => {
+			if (!item || typeof item !== "object" || Array.isArray(item)) return;
+			const rec = item as Record<string, unknown>;
+			const idx = typeof rec.idx === "number" ? rec.idx : typeof rec.moduleIdx === "number" ? rec.moduleIdx : i;
+			const title = typeof rec.title === "string" && rec.title.trim() ? rec.title.trim() : `Module ${idx + 1}`;
+			out.push({ idx, title, ...(typeof rec.goal === "string" && rec.goal.trim() ? { goal: rec.goal } : {}) });
+		});
+		return out.sort((a,b)=>a.idx-b.idx);
+	} catch { return []; }
+}
+
+export function normalizeModulesInput(mods: readonly { idx?: number; moduleIdx?: number; title: string; goal?: string }[] | undefined | null): LearningPathModuleSummary[] {
+	if (!mods) return [];
+	return mods.map((m,i)=>({ idx: m.idx ?? m.moduleIdx ?? i, title: m.title?.trim() ? m.title.trim() : `Module ${(m.idx ?? m.moduleIdx ?? i)+1}`, ...(m.goal?.trim()?{goal:m.goal}:{}) })).sort((a,b)=>a.idx-b.idx);
+}
+
 function rowToPath(row: PathRow): LearningPathRecord {
 	const spine = parseJson<unknown>(row.source_spine_json, []);
 	return {
@@ -111,6 +151,7 @@ function rowToPath(row: PathRow): LearningPathRecord {
 		title: row.title,
 		goal: row.goal,
 		sourceSpine: Array.isArray(spine) ? (spine as SourceSpineEntry[]) : [],
+		modules: parseModulesJson(row.modules_json),
 		architectChatId: row.architect_chat_id,
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
@@ -149,6 +190,7 @@ function rowToPivot(row: PivotRow): LearningPathPivotRecord {
 		pivotType: row.pivot_type,
 		diagnosis: row.diagnosis,
 		proposedNode: parseJson<ProposedNode | null>(row.proposed_node_json, null),
+		insertedNodeId: row.inserted_node_id ?? null,
 		status: row.status,
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
@@ -223,9 +265,12 @@ function moduleTitleHintsFromSpineJson(raw: string | null | undefined): Map<numb
 function buildModuleSummaries(
 	nodeLikes: ReadonlyArray<{ moduleIdx: number; anchor?: string }>,
 	titleHints: ReadonlyMap<number, string> = new Map(),
+	storedModules: readonly LearningPathModuleSummary[] = [],
+	goalHints: ReadonlyMap<number, string> = new Map(),
 ): LearningPathModuleSummary[] {
 	const idxSet = new Set<number>();
 	const anchorHints = new Map<number, string>();
+	for (const m of storedModules) idxSet.add(m.idx);
 	for (const node of nodeLikes) {
 		idxSet.add(node.moduleIdx);
 		if (anchorHints.has(node.moduleIdx) || !node.anchor) continue;
@@ -245,10 +290,12 @@ function buildModuleSummaries(
 			/* plain-text anchor carries no module title */
 		}
 	}
-	return [...idxSet].sort((a, b) => a - b).map((idx) => ({
-		idx,
-		title: titleHints.get(idx) ?? anchorHints.get(idx) ?? `Module ${idx + 1}`,
-	}));
+	const storedByIdx = new Map(storedModules.map((m) => [m.idx, m]));
+	return [...idxSet].sort((a, b) => a - b).map((idx) => {
+		const stored = storedByIdx.get(idx);
+		const goal = stored?.goal ?? goalHints.get(idx);
+		return { idx, title: stored?.title ?? titleHints.get(idx) ?? anchorHints.get(idx) ?? `Module ${idx + 1}`, ...(goal ? { goal } : {}) };
+	});
 }
 
 function unresolvedMistakeCountsByNode(
@@ -357,7 +404,13 @@ export interface LearningPathStore {
 	listNodeChats(nodeId: string): LearningPathChatLink[];
 
 	/** Attach an existing reading to a node (`readings.path_node_id = nodeId`). */
-	attachReading(readingId: string, pathId: string, nodeId: string): boolean;
+	attachReading(readingId: string, pathId: string, nodeId: string, opts?: { force?: boolean }): boolean;
+	deleteArtifact(pathId: string, artifactId: string, nodeId?: string): boolean;
+	findChat(chatId: string): { id: string; title: string; kind: string } | null;
+	getReading(readingId: string): { id: string; kind: string; title: string; status: string; pathNodeId: string | null; contentMd?: string; createdAt: string; updatedAt: string } | null;
+	listReadings(limit?: number): Array<{ id: string; kind: string; title: string; status: string; pathNodeId: string | null; updatedAt: string }>;
+	collectWatchpoints(nodeId: string, limit?: number): NodeMistakeSummary[];
+	logPathError(nodeId: string, input: { concept: string; cause?: string; whyHappened: string; howToAvoid: string; subject?: string; topic?: string | null; problemStatement?: string | null; chatId?: string | null; sourceKind?: string }, now?: string): NodeMistakeSummary | null;
 	/** Detach a reading from a node (`readings.path_node_id = NULL`). */
 	detachReading(readingId: string, pathId: string, nodeId: string): boolean;
 
@@ -390,6 +443,7 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 		input: CreateNodeInput,
 		fallbackIdx: number,
 		timestamp: string,
+		opts?: { knownIds?: ReadonlySet<string>; defaultInterleaveIds?: readonly string[] },
 	): LearningPathNodeRecord {
 		const id = input.id ?? `lpn_${randomUUID().slice(0, 12)}`;
 		const moduleIdx = input.moduleIdx ?? 0;
@@ -397,9 +451,17 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 		const goal = input.goal ?? "";
 		const anchor = input.anchor ?? "";
 		const preRead = input.preRead ?? "";
-		const interleaveIds = input.interleaveIds ?? [];
+		let interleaveIds: string[] = input.interleaveIds ? [...input.interleaveIds] : [...(opts?.defaultInterleaveIds ?? [])];
+		{
+			const seen = new Set<string>();
+			interleaveIds = interleaveIds.filter((x) => {
+				if (!x || x === id || seen.has(x)) return false;
+				if (opts?.knownIds && !opts.knownIds.has(x)) return false;
+				seen.add(x); return true;
+			});
+		}
 		const artifactConfig = input.artifactConfig ?? null;
-		const status: NodeStatus = input.status ?? "unstarted";
+		const status: NodeStatus = "unstarted";
 
 		db.prepare(
 			`INSERT INTO learning_path_nodes (
@@ -473,12 +535,17 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 			...n,
 			unresolvedMistakeCount: mistakeCounts.get(n.id) ?? 0,
 		}));
-		const spineRow = db
-			.prepare("SELECT source_spine_json FROM learning_paths WHERE id = ?")
-			.get(id) as { source_spine_json: string } | undefined;
+		let spineRow: { source_spine_json: string; modules_json?: string | null } | undefined;
+		try {
+			spineRow = db.prepare("SELECT source_spine_json, modules_json FROM learning_paths WHERE id = ?").get(id) as { source_spine_json: string; modules_json?: string | null } | undefined;
+		} catch {
+			spineRow = db.prepare("SELECT source_spine_json FROM learning_paths WHERE id = ?").get(id) as { source_spine_json: string } | undefined;
+		}
+		const storedModules = parseModulesJson(spineRow?.modules_json) .length ? parseModulesJson(spineRow?.modules_json) : (path.modules ?? []);
 		const modules = buildModuleSummaries(
 			nodes,
 			moduleTitleHintsFromSpineJson(spineRow?.source_spine_json),
+			storedModules.length ? storedModules : parseModulesJson(undefined),
 		);
 		return {
 			...path,
@@ -530,9 +597,11 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 						"SELECT module_idx, anchor FROM learning_path_nodes WHERE path_id = ? ORDER BY module_idx ASC, node_idx ASC",
 					)
 					.all(path.id) as unknown as Array<{ module_idx: number; anchor: string }>;
+				const storedMods = parseModulesJson(row.modules_json);
 				const modules = buildModuleSummaries(
 					moduleRows.map((r) => ({ moduleIdx: r.module_idx, anchor: r.anchor })),
 					moduleTitleHintsFromSpineJson(row.source_spine_json),
+					storedMods.length ? storedMods : (path.modules ?? []),
 				);
 				return {
 					...path,
@@ -557,30 +626,51 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 
 		createPath(input, now = new Date().toISOString()) {
 			const id = input.id ?? `lp_${randomUUID().slice(0, 12)}`;
+			const hasModsCol = hasColumn(db, "learning_paths", "modules_json");
 			return withTransaction(db, () => {
-				db.prepare(
-					`INSERT INTO learning_paths (
-						id, title, goal, source_spine_json, architect_chat_id, created_at, updated_at
-					) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				).run(
-					id,
-					input.title,
-					input.goal ?? "",
-					JSON.stringify(input.sourceSpine ?? []),
-					input.architectChatId ?? null,
-					now,
-					now,
-				);
-				const nodes = (input.nodes ?? []).map((n, idx) => insertNodeRow(id, n, idx, now));
-				const modules = buildModuleSummaries(
-					nodes,
-					moduleTitleHintsFromSpineJson(JSON.stringify(input.sourceSpine ?? [])),
-				);
+				const nodeInputs = input.nodes ?? [];
+				const assignedIds = nodeInputs.map((n) => n.id ?? `lpn_${randomUUID().slice(0, 12)}`);
+				const knownIds = new Set(assignedIds);
+				if (hasModsCol) {
+					db.prepare(
+						`INSERT INTO learning_paths (
+							id, title, goal, source_spine_json, modules_json, architect_chat_id, created_at, updated_at
+						) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+					).run(
+						id,
+						input.title,
+						input.goal ?? "",
+						JSON.stringify(input.sourceSpine ?? []),
+						JSON.stringify(normalizeModulesInput(input.modules).length ? normalizeModulesInput(input.modules) : []),
+						input.architectChatId ?? null,
+						now,
+						now,
+					);
+				} else {
+					db.prepare(
+						`INSERT INTO learning_paths (
+							id, title, goal, source_spine_json, architect_chat_id, created_at, updated_at
+						) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+					).run(id, input.title, input.goal ?? "", JSON.stringify(input.sourceSpine ?? []), input.architectChatId ?? null, now, now);
+				}
+				const nodes = nodeInputs.map((n, idx) => insertNodeRow(id, { ...n, id: assignedIds[idx] }, idx, now, { knownIds, defaultInterleaveIds: assignedIds.slice(0, idx).slice(-2) }));
+				let modules = normalizeModulesInput(input.modules);
+				if (!modules.length) {
+					modules = buildModuleSummaries(nodes, moduleTitleHintsFromSpineJson(JSON.stringify(input.sourceSpine ?? [])));
+					// persist derived only if caller supplied modules; keep derived in return
+					modules = modules.map((m) => ({ idx: m.idx, title: m.title }));
+				} else {
+					modules = buildModuleSummaries(nodes, moduleTitleHintsFromSpineJson(JSON.stringify(input.sourceSpine ?? [])), modules);
+				}
+				if (hasModsCol && normalizeModulesInput(input.modules).length) {
+					db.prepare("UPDATE learning_paths SET modules_json = ? WHERE id = ?").run(JSON.stringify(normalizeModulesInput(input.modules)), id);
+				}
 				return {
 					id,
 					title: input.title,
 					goal: input.goal ?? "",
 					sourceSpine: [...(input.sourceSpine ?? [])],
+					modules,
 					architectChatId: input.architectChatId ?? null,
 					createdAt: now,
 					updatedAt: now,
@@ -588,7 +678,6 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 					pivots: [],
 					artifacts: [],
 					chatLinks: [],
-					modules,
 					moduleCount: modules.length,
 					watchpointCount: 0,
 				};
@@ -603,24 +692,44 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 			const nextSpine = patch.sourceSpine ?? existing.sourceSpine;
 			const nextArchitectChatId =
 				patch.architectChatId === undefined ? existing.architectChatId : patch.architectChatId;
-			db.prepare(
-				`UPDATE learning_paths
-				 SET title = ?, goal = ?, source_spine_json = ?, architect_chat_id = ?, updated_at = ?
-				 WHERE id = ?`,
-			).run(nextTitle, nextGoal, JSON.stringify(nextSpine), nextArchitectChatId, now, id);
+			const nextModules = patch.modules !== undefined ? normalizeModulesInput(patch.modules) : (existing.modules ?? []);
+			if (hasColumn(db, "learning_paths", "modules_json")) {
+				db.prepare(
+					`UPDATE learning_paths
+					 SET title = ?, goal = ?, source_spine_json = ?, modules_json = ?, architect_chat_id = ?, updated_at = ?
+					 WHERE id = ?`,
+				).run(nextTitle, nextGoal, JSON.stringify(nextSpine), JSON.stringify(nextModules), nextArchitectChatId, now, id);
+			} else {
+				db.prepare(
+					`UPDATE learning_paths
+					 SET title = ?, goal = ?, source_spine_json = ?, architect_chat_id = ?, updated_at = ?
+					 WHERE id = ?`,
+				).run(nextTitle, nextGoal, JSON.stringify(nextSpine), nextArchitectChatId, now, id);
+			}
 			return {
 				...existing,
 				title: nextTitle,
 				goal: nextGoal,
 				sourceSpine: nextSpine,
+				modules: nextModules,
 				architectChatId: nextArchitectChatId,
 				updatedAt: now,
 			};
 		},
 
 		deletePath(id) {
-			const result = db.prepare("DELETE FROM learning_paths WHERE id = ?").run(id);
-			return Number(result.changes) > 0;
+			let deleted = false;
+			withTransaction(db, () => {
+				if (hasTable(db, "mistakes")) {
+					try { db.prepare("UPDATE mistakes SET path_node_id = NULL WHERE path_node_id IN (SELECT id FROM learning_path_nodes WHERE path_id = ?)").run(id); } catch { /* table shape variant */ }
+				}
+				if (hasTable(db, "readings")) {
+					try { db.prepare("UPDATE readings SET path_node_id = NULL WHERE path_node_id IN (SELECT id FROM learning_path_nodes WHERE path_id = ?)").run(id); } catch { /* ignore */ }
+				}
+				const result = db.prepare("DELETE FROM learning_paths WHERE id = ?").run(id);
+				deleted = Number(result.changes) > 0;
+			});
+			return deleted;
 		},
 
 		getNode,
@@ -634,7 +743,11 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 					)
 					.get(pathId, input.moduleIdx ?? 0) as { max_idx: number | null } | undefined;
 				const nextIdx = (maxRow?.max_idx ?? -1) + 1;
-				const node = insertNodeRow(pathId, input, nextIdx, now);
+				const existingRows = db.prepare("SELECT id FROM learning_path_nodes WHERE path_id = ? ORDER BY module_idx ASC, node_idx ASC, id ASC").all(pathId) as unknown as Array<{id:string}>;
+				const knownIds = new Set(existingRows.map(r=>r.id));
+				const assignedId = input.id ?? `lpn_${randomUUID().slice(0, 12)}`;
+				knownIds.add(assignedId);
+				const node = insertNodeRow(pathId, { ...input, id: assignedId }, nextIdx, now, { knownIds, defaultInterleaveIds: existingRows.slice(-2).map(r=>r.id) });
 				db.prepare("UPDATE learning_paths SET updated_at = ? WHERE id = ?").run(now, pathId);
 				return node;
 			});
@@ -753,11 +866,12 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 			return rows.map((r) => ({ chatId: r.chat_id, pathId: r.path_id, nodeId: r.node_id }));
 		},
 
-		attachReading(readingId, pathId, nodeId) {
+		attachReading(readingId, pathId, nodeId, opts?: { force?: boolean }) {
 			const node = getNode(nodeId);
 			if (!node || node.pathId !== pathId || !hasTable(db, "readings")) return false;
-			const exists = db.prepare("SELECT id FROM readings WHERE id = ?").get(readingId);
+			const exists = db.prepare("SELECT id, path_node_id FROM readings WHERE id = ?").get(readingId) as { id: string; path_node_id: string | null } | undefined;
 			if (!exists) return false;
+			if (exists.path_node_id && exists.path_node_id !== nodeId && !opts?.force) return false;
 			const result = db
 				.prepare("UPDATE readings SET path_node_id = ? WHERE id = ?")
 				.run(nodeId, readingId);
@@ -805,49 +919,134 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 		},
 
 		resolvePivot(pathId, pivotId, decision, insertProposedNode = true, now = new Date().toISOString()) {
-			const row = db
-				.prepare("SELECT * FROM learning_path_pivots WHERE id = ? AND path_id = ?")
-				.get(pivotId, pathId) as PivotRow | undefined;
-			if (!row) return null;
-			const pivot = rowToPivot(row);
 			return withTransaction(db, () => {
-				db.prepare("UPDATE learning_path_pivots SET status = ?, updated_at = ? WHERE id = ?").run(
-					decision,
-					now,
-					pivotId,
-				);
+				const row = db
+					.prepare("SELECT * FROM learning_path_pivots WHERE id = ? AND path_id = ?")
+					.get(pivotId, pathId) as PivotRow | undefined;
+				if (!row) return null;
+				if (row.status !== "pending") throw new PivotAlreadyResolvedError(pivotId, row.status);
+				const pivot = rowToPivot(row);
 				let insertedNode: LearningPathNodeRecord | null = null;
-				if (decision === "accepted" && insertProposedNode && pivot.proposedNode) {
+				if (decision === "accepted" && insertProposedNode) {
+					const anchorNode = pivot.nodeId ? getNode(pivot.nodeId) : null;
 					const prop = pivot.proposedNode;
-					const moduleIdx = prop.moduleIdx ?? 0;
-					const maxRow = db
-						.prepare(
-							"SELECT MAX(node_idx) AS max_idx FROM learning_path_nodes WHERE path_id = ? AND module_idx = ?",
-						)
-						.get(pathId, moduleIdx) as { max_idx: number | null } | undefined;
+					const moduleIdx = anchorNode ? anchorNode.moduleIdx : (prop?.moduleIdx ?? 0);
+					let insertIdx: number;
+					if (anchorNode) {
+						insertIdx = anchorNode.nodeIdx + 1;
+						db.prepare("UPDATE learning_path_nodes SET node_idx = node_idx + 1 WHERE path_id = ? AND module_idx = ? AND node_idx >= ?").run(pathId, moduleIdx, insertIdx);
+					} else {
+						const maxRow = db.prepare("SELECT MAX(node_idx) AS max_idx FROM learning_path_nodes WHERE path_id = ? AND module_idx = ?").get(pathId, moduleIdx) as { max_idx: number | null } | undefined;
+						insertIdx = (maxRow?.max_idx ?? -1) + 1;
+					}
+					const diagnosisLine = (pivot.diagnosis || "").split(/[\r\n]+/).map((s) => s.trim()).filter(Boolean)[0] ?? "";
+					const fallbackTitle = diagnosisLine ? diagnosisLine.slice(0, 120) : "Bridge repair";
+					const validTypes: string[] = ["holistic","concept","contrast","skill","checkpoint","bridge"];
+					const proposedType = prop?.type && validTypes.includes(prop.type) ? prop.type : (validTypes.includes(pivot.pivotType) ? pivot.pivotType as NodeType : "bridge");
+					const knownRows = db.prepare("SELECT id FROM learning_path_nodes WHERE path_id = ?").all(pathId) as unknown as Array<{id:string}>;
+					const knownIds = new Set(knownRows.map(r=>r.id));
 					insertedNode = insertNodeRow(
 						pathId,
 						{
 							moduleIdx,
-							nodeIdx: prop.nodeIdx ?? (maxRow?.max_idx ?? -1) + 1,
-							type: prop.type,
-							title: prop.title,
-							goal: prop.goal,
-							anchor: prop.anchor,
-							preRead: prop.preRead,
-							interleaveIds: prop.interleaveIds,
-							artifactConfig: prop.artifactConfig,
+							nodeIdx: insertIdx,
+							type: proposedType,
+							title: prop?.title ?? fallbackTitle,
+							goal: prop?.goal ?? pivot.diagnosis,
+							anchor: prop?.anchor ?? anchorNode?.anchor ?? "",
+							preRead: prop?.preRead ?? "",
+							interleaveIds: prop?.interleaveIds && prop.interleaveIds.length ? prop.interleaveIds : (anchorNode ? [anchorNode.id] : []),
+							artifactConfig: prop?.artifactConfig ?? null,
 						},
-						(maxRow?.max_idx ?? -1) + 1,
+						insertIdx,
 						now,
+						{ knownIds },
 					);
+					knownIds.add(insertedNode.id);
+				}
+				const hasInsertedCol = hasColumn(db, "learning_path_pivots", "inserted_node_id");
+				if (hasInsertedCol) {
+					db.prepare("UPDATE learning_path_pivots SET status = ?, inserted_node_id = ?, updated_at = ? WHERE id = ?").run(decision, insertedNode?.id ?? null, now, pivotId);
+				} else {
+					db.prepare("UPDATE learning_path_pivots SET status = ?, updated_at = ? WHERE id = ?").run(decision, now, pivotId);
 				}
 				db.prepare("UPDATE learning_paths SET updated_at = ? WHERE id = ?").run(now, pathId);
 				return {
-					pivot: { ...pivot, status: decision, updatedAt: now },
+					pivot: { ...pivot, status: decision, insertedNodeId: insertedNode?.id ?? null, updatedAt: now },
 					insertedNode,
 				};
 			});
+		},
+
+		deleteArtifact(pathId, artifactId, nodeId) {
+			const row = db.prepare("SELECT id, node_id FROM learning_path_artifacts WHERE id = ? AND path_id = ?").get(artifactId, pathId) as { id: string; node_id: string } | undefined;
+			if (!row) return false;
+			if (nodeId && row.node_id !== nodeId) return false;
+			const r = db.prepare("DELETE FROM learning_path_artifacts WHERE id = ?").run(artifactId);
+			return Number(r.changes) > 0;
+		},
+
+		findChat(chatId) {
+			if (!hasTable(db, "chats")) return null;
+			const row = db.prepare("SELECT id, title, kind FROM chats WHERE id = ?").get(chatId) as { id: string; title: string; kind: string } | undefined;
+			return row ?? null;
+		},
+
+		getReading(readingId) {
+			if (!hasTable(db, "readings")) return null;
+			const row = db.prepare("SELECT id, kind, title, status, path_node_id, content_md, created_at, updated_at FROM readings WHERE id = ?").get(readingId) as { id: string; kind: string; title: string; status: string; path_node_id: string | null; content_md: string; created_at: string; updated_at: string } | undefined;
+			if (!row) return null;
+			return { id: row.id, kind: row.kind, title: row.title, status: row.status, pathNodeId: row.path_node_id, contentMd: row.content_md, createdAt: row.created_at, updatedAt: row.updated_at };
+		},
+
+		listReadings(limit = 100) {
+			if (!hasTable(db, "readings")) return [];
+			const capped = Math.max(1, Math.min(500, Math.trunc(limit) || 100));
+			const rows = db.prepare("SELECT id, kind, title, status, path_node_id, updated_at FROM readings ORDER BY updated_at DESC LIMIT ?").all(capped) as unknown as Array<{ id: string; kind: string; title: string; status: string; path_node_id: string | null; updated_at: string }>;
+			return rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, status: r.status, pathNodeId: r.path_node_id, updatedAt: r.updated_at }));
+		},
+
+		collectWatchpoints(nodeId, limit = 8) {
+			const node = getNode(nodeId);
+			if (!node || !hasTable(db, "mistakes")) return [];
+			const max = Math.max(0, Math.trunc(limit));
+			if (max === 0) return [];
+			const orderedRows = db.prepare("SELECT * FROM learning_path_nodes WHERE path_id = ? ORDER BY module_idx ASC, node_idx ASC, id ASC").all(node.pathId) as unknown as NodeRow[];
+			const ordered = orderedRows.map(rowToNode);
+			const idx = ordered.findIndex((n) => n.id === nodeId);
+			if (idx === -1) return [];
+			const upstream = ordered.slice(0, idx);
+			const interleaved = node.interleaveIds.map((id) => ordered.find((n) => n.id === id)).filter((n): n is LearningPathNodeRecord => Boolean(n));
+			const seen = new Set<string>();
+			const sources: LearningPathNodeRecord[] = [];
+			for (const src of [node, ...interleaved, ...[...upstream].reverse()]) {
+				if (seen.has(src.id)) continue;
+				seen.add(src.id); sources.push(src);
+			}
+			const out: NodeMistakeSummary[] = [];
+			for (const src of sources) {
+				const rows = db.prepare(`SELECT id, status, subject, concept, cause, why_happened, how_to_avoid, topic, rung, created_at FROM mistakes WHERE path_node_id = ? AND status IN ('pending','saved') ORDER BY created_at DESC`).all(src.id) as unknown as Array<{ id: string; status: string; subject: string; concept: string; cause: string; why_happened: string; how_to_avoid: string; topic: string | null; rung: string | null; created_at: string }>;
+				for (const m of rows) {
+					out.push({ id: m.id, status: m.status, subject: m.subject, concept: m.concept, cause: m.cause, whyHappened: m.why_happened, howToAvoid: m.how_to_avoid, topic: m.topic, rung: m.rung, createdAt: m.created_at });
+					if (out.length >= max) return out;
+				}
+			}
+			return out;
+		},
+
+		logPathError(nodeId, input, now = new Date().toISOString()) {
+			const node = getNode(nodeId);
+			if (!node || !hasTable(db, "mistakes")) return null;
+			const validCauses = ["Misconception","Mix-up","Never learned","Forgot","Didn't apply","Wrong steps","Better method"];
+			const cause = input.cause && validCauses.includes(input.cause) ? input.cause : "Misconception";
+			const sourceKind = input.sourceKind === "practice" ? "practice" : input.sourceKind === "teach" ? "teach" : "manual";
+			const id = `mst_${randomUUID().slice(0, 12)}`;
+			const subject = input.subject?.trim() || "General";
+			const concept = input.concept.trim() || "Path node misunderstanding";
+			const why = input.whyHappened.trim() || concept;
+			const avoid = input.howToAvoid.trim() || "Verify quietly whether the repair held before moving on.";
+			db.prepare(`INSERT INTO mistakes (id, status, source_kind, chat_id, path_node_id, subject, concept, cause, why_happened, how_to_avoid, problem_statement, topic, rung, created_at, updated_at) VALUES (?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`).run(id, sourceKind, input.chatId ?? null, nodeId, subject, concept, cause, why, avoid, input.problemStatement ?? null, input.topic ?? null, now, now);
+			return { id, status: "pending", subject, concept, cause, whyHappened: why, howToAvoid: avoid, topic: input.topic ?? null, rung: null, createdAt: now };
 		},
 
 		saveArtifact(pathId, nodeId, input, now = new Date().toISOString()) {

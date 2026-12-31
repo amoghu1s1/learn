@@ -206,11 +206,43 @@ export function formatSourceSpine(spine: readonly SourceSpineEntry[]): string {
 		.join("; ");
 }
 
+export function formatSourceAnchor(anchor: string | Record<string, unknown> | null | undefined): string {
+	if (!anchor) return "";
+	if (typeof anchor === "string") {
+		const trimmed = anchor.trim();
+		if (!trimmed.startsWith("{")) return trimmed;
+		try {
+			return formatSourceAnchor(JSON.parse(trimmed) as Record<string, unknown>);
+		} catch {
+			return trimmed;
+		}
+	}
+	const reference = [anchor.reference, anchor.source, anchor.title, anchor.name].find(
+		(v): v is string => typeof v === "string" && v.trim().length > 0,
+	) ?? "";
+	const parts = [
+		typeof anchor.chapter === "string" && anchor.chapter.trim() ? `chapter ${anchor.chapter.trim()}` : null,
+		typeof anchor.section === "string" && anchor.section.trim() ? `section ${anchor.section.trim()}` : null,
+		typeof anchor.pages === "string" && anchor.pages.trim() ? `pages ${anchor.pages.trim()}` : null,
+	].filter(Boolean);
+	return parts.length === 0 ? reference : `${reference} — ${parts.join(", ")}`;
+}
+
+/** Crisp 1-line learner opener with ZERO private context (Twig framework.ts:444-447). */
+export function buildCleanOpener(
+	node: Pick<LearningPathNodeRecord, "title" | "type">,
+	kind: "teach" | "practice" | "teaching" | string,
+): string {
+	const safeTitle = node.title.replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim();
+	return `Start ${kind === "practice" ? "practice" : "teaching"} session for "${safeTitle}".`;
+}
+
 export interface NodeBriefInput {
 	readonly path: LearningPathRecord;
 	readonly node: LearningPathNodeRecord;
 	readonly interleavedTitles?: readonly string[];
 	readonly watchpoints?: readonly NodeMistakeSummary[];
+	readonly readings?: readonly { readonly id: string; readonly title: string; readonly kind?: string }[];
 }
 
 /**
@@ -219,7 +251,7 @@ export interface NodeBriefInput {
  * this when `learning_path_chats` links the chat).
  */
 export function buildChildBriefPrompt(input: NodeBriefInput): string {
-	const { path, node, interleavedTitles = [], watchpoints = [] } = input;
+	const { path, node, interleavedTitles = [], watchpoints = [], readings = [] } = input;
 	const guide = nodeTypeGuideFor(node.type);
 	const artifact = resolveArtifactConfig(node);
 	const artifactEntry = ARTIFACT_CATALOG.find((e) => e.type === artifact.type);
@@ -227,10 +259,15 @@ export function buildChildBriefPrompt(input: NodeBriefInput): string {
 	const lines = [
 		"## Learning Path Node Brief",
 		`Path: "${path.title}" (id: ${path.id})`,
+		`Path goal: ${path.goal || "(not specified)"}`,
+		`Source spine: ${formatSourceSpine(path.sourceSpine)}`,
 		`Node: "${node.title}" (id: ${node.id}, module ${node.moduleIdx}, index ${node.nodeIdx}, type: ${node.type}, status: ${node.status})`,
 		`Goal: ${node.goal || "(not specified)"}`,
 	];
-	if (node.anchor) lines.push(`Source anchor: ${node.anchor}`);
+	if (readings.length > 0) {
+		lines.push(`Linked readings: ${readings.map((r) => `"${r.title}" (id ${r.id}${r.kind ? `, ${r.kind}` : ""})`).join("; ")}`);
+	}
+	if (node.anchor) lines.push(`Source anchor: ${formatSourceAnchor(node.anchor)}`);
 	if (node.preRead) lines.push(`Optional pre-read: ${node.preRead}`);
 	lines.push(`Node guidance (${guide.label}): ${guide.guidance}`);
 	lines.push(`Micro-priming hook: ${guide.microPrimingHook}`);
@@ -244,12 +281,12 @@ export function buildChildBriefPrompt(input: NodeBriefInput): string {
 	}
 	if (watchpoints.length > 0) {
 		lines.push("Active mistake watchpoints (agent-only; test before telling):");
-		for (const m of watchpoints.slice(0, 6)) {
-			lines.push(`- [${m.cause}] ${m.concept}: ${m.whyHappened}`);
+		for (const m of watchpoints.slice(0, 8)) {
+			lines.push(`- [${m.cause}] ${m.concept}: ${m.whyHappened} — how to avoid: ${m.howToAvoid}`);
 		}
 	}
 	lines.push(
-		"Tools available for this linked session: `get_node_brief` (reload latest context), `set_node_status` (`unstarted` | `in_progress` | `consolidated`), `propose_pivot` (advisory only), and `save_path_artifact`.",
+		"Tools available for this linked session: `get_node_brief` (reload latest context), `set_node_status` (`unstarted` | `in_progress` | `consolidated`), `propose_pivot` (advisory only), `learning_path_log_error` (log a path-anchored mistake/watchpoint when you diagnose a misconception), and `save_path_artifact`.",
 	);
 	lines.push(
 		"Stay ungated and advisory: never claim the learner is behind, never prescribe target dates or schedules, and never silently restructure the path.",

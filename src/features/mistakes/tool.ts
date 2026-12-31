@@ -235,6 +235,27 @@ export interface MistakeToolDeps {
 	readonly chatId: string;
 	readonly kind: ChatKind;
 	readonly getMessages: () => readonly LhMessage[];
+	/** Learning-Path node linked to this chat (`learning_path_chats`), when
+	 *  the wiring supplies it. Takes precedence over the Teach gate's active
+	 *  node and fills Practice's otherwise-empty `pathNodeId`, so mistakes
+	 *  logged in a Path session surface as Watchpoints (LP-C / P0 #8). */
+	readonly getPathNodeId?: () => string | null | undefined;
+}
+
+/** Node id linked to `chatId` in `learning_path_chats`, or null when the chat
+ *  is not a Learning Path child chat (or the table is absent). */
+export function getPathNodeIdFromDb(
+	db: { prepare: import("node:sqlite").DatabaseSync["prepare"] },
+	chatId: string,
+): string | null {
+	try {
+		const row = db
+			.prepare("SELECT node_id FROM learning_path_chats WHERE chat_id = ?")
+			.get(chatId) as { node_id?: unknown } | undefined;
+		return typeof row?.node_id === "string" && row.node_id.trim() ? row.node_id : null;
+	} catch {
+		return null;
+	}
 }
 
 export function createMistakeTools(deps: MistakeToolDeps): Record<string, AgentTool<any>> {
@@ -263,7 +284,9 @@ export function createMistakeTools(deps: MistakeToolDeps): Record<string, AgentT
 					sourceKind: "practice",
 					chatId: deps.chatId,
 					originToolCallId: input.originToolCallId ?? enriched.originToolCallId ?? null,
-					pathNodeId: input.pathNodeId ?? null,
+					// LP-C / P0 #8: Practice has no quiz nodeId to fall back on —
+					// derive from the Learning Path chat link like Teach does.
+					pathNodeId: input.pathNodeId ?? deps.getPathNodeId?.() ?? null,
 					subject: input.subject ?? "General",
 					concept: input.concept,
 					cause: input.cause,
@@ -295,7 +318,7 @@ export function createMistakeTools(deps: MistakeToolDeps): Record<string, AgentT
 					sourceKind: "teach",
 					chatId: deps.chatId,
 					originToolCallId: input.originToolCallId ?? gate.originToolCallId ?? null,
-					pathNodeId: input.pathNodeId ?? gate.activeNodeId ?? null,
+					pathNodeId: input.pathNodeId ?? deps.getPathNodeId?.() ?? gate.activeNodeId ?? null,
 					subject: input.subject ?? "General",
 					concept: input.concept,
 					cause: input.cause,

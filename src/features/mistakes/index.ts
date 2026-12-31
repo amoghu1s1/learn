@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { ServerFeature } from "../server-types.ts";
 import { getDb } from "../../store/sqlite/index.ts";
 import { createSqliteMistakesStore, type MistakesStore } from "./store.ts";
-import { createMistakeTools } from "./tool.ts";
+import { createMistakeTools, getPathNodeIdFromDb } from "./tool.ts";
 import { mistakesRoutes } from "./routes.ts";
 
 export * from "./contract.ts";
@@ -44,6 +44,9 @@ export const mistakesServer: ServerFeature = {
 			chatId,
 			kind,
 			getMessages,
+			// LP-C / P0 #8: resolve the Learning Path node for this chat so
+			// Practice (and Teach) mistakes carry `pathNodeId`.
+			getPathNodeId: () => getPathNodeIdFromDb(getDb(), chatId),
 		});
 	},
 	chatPrompt: ({ kind }) => {

@@ -45,11 +45,20 @@ function collectEdges(path: LearningPathDetail): EdgeSpec[] {
 	// Also draw accepted pivot bridge edges if the pivot had a source nodeId
 	for (const pivot of path.pivots) {
 		if (pivot.status === "accepted" && pivot.nodeId && nodeSet.has(pivot.nodeId)) {
-			const proposedTitle = pivot.proposedNode?.title;
-			if (!proposedTitle) continue;
-			const inserted = path.nodes.find(
-				(n) => n.id !== pivot.nodeId && n.title === proposedTitle && n.type === "bridge",
-			);
+			const insertedNodeId = (
+				pivot as typeof pivot & { insertedNodeId?: string | null }
+			).insertedNodeId;
+			let inserted = insertedNodeId
+				? path.nodes.find((n) => n.id === insertedNodeId)
+				: undefined;
+			if (!inserted) {
+				// Legacy rows without insertedNodeId: fall back to title matching.
+				const proposedTitle = pivot.proposedNode?.title;
+				if (!proposedTitle) continue;
+				inserted = path.nodes.find(
+					(n) => n.id !== pivot.nodeId && n.title === proposedTitle && n.type === "bridge",
+				);
+			}
 			if (!inserted) continue;
 			const key = `${pivot.nodeId}->${inserted.id}`;
 			if (seen.has(key)) continue;
@@ -120,6 +129,19 @@ export function TopologyMap({
 				typeof raw.idx === "number" ? raw.idx : typeof raw.moduleIdx === "number" ? raw.moduleIdx : null;
 			if (idx !== null && typeof raw.title === "string" && raw.title.trim().length > 0) {
 				map.set(idx, raw.title);
+			}
+		}
+		return map;
+	}, [path.modules]);
+
+	const moduleGoalByIdx = useMemo(() => {
+		const map = new Map<number, string>();
+		for (const mod of path.modules ?? []) {
+			const raw = mod as unknown as { idx?: unknown; moduleIdx?: unknown; goal?: unknown };
+			const idx =
+				typeof raw.idx === "number" ? raw.idx : typeof raw.moduleIdx === "number" ? raw.moduleIdx : null;
+			if (idx !== null && typeof raw.goal === "string" && raw.goal.trim().length > 0) {
+				map.set(idx, raw.goal.trim());
 			}
 		}
 		return map;
@@ -378,6 +400,7 @@ export function TopologyMap({
 				const consolidated = mod.nodes.filter((n) => n.status === "consolidated").length;
 				const moduleTitle =
 					moduleTitleByIdx.get(mod.moduleIdx) ?? `Module ${mod.moduleIdx + 1}`;
+				const moduleGoal = moduleGoalByIdx.get(mod.moduleIdx);
 				return (
 					<section
 						key={mod.moduleIdx}
@@ -391,6 +414,9 @@ export function TopologyMap({
 								{consolidated}/{mod.nodes.length}
 							</span>
 						</header>
+						{moduleGoal && (
+							<p className="lp-module-goal font-ui text-xs text-muted-foreground">{moduleGoal}</p>
+						)}
 						<div className="lp-lane-grid">
 							{mod.nodes.map((node, rowIdx) => renderNodeCard(node, colIdx, rowIdx))}
 						</div>

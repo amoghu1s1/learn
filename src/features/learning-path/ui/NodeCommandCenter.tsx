@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiFetch } from "@/client/api";
+import { ApiError, apiFetch } from "@/client/api";
+import { stashOpeningPrompt } from "@/components/opening-prompt";
 import { Link, useRouter } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -86,6 +87,7 @@ export function NodeCommandCenter({
 	const [artifactKind, setArtifactKind] = useState("retrieval_cue");
 	const [artifactTitle, setArtifactTitle] = useState("");
 	const [artifactContent, setArtifactContent] = useState("");
+	const [confirmingDeleteArtifactId, setConfirmingDeleteArtifactId] = useState<string | null>(null);
 
 	const loadCommandCenter = useCallback(async () => {
 		if (!nodeId) {
@@ -163,7 +165,7 @@ export function NodeCommandCenter({
 		setBusyAction(`chat:${kind}`);
 		setError(null);
 		try {
-			const res = await apiFetch<{ chat: { id: string; title: string } }>(
+			const res = await apiFetch<{ chat: { id: string; title: string }; openingPrompt?: string }>(
 				`/api/learning-paths/${encodeURIComponent(pathId)}/nodes/${encodeURIComponent(nodeId)}/start-chat`,
 				{
 					method: "POST",
@@ -171,6 +173,16 @@ export function NodeCommandCenter({
 					body: JSON.stringify({ kind }),
 				},
 			);
+			const nodeTitle = data?.node.title ?? allNodes.find((n) => n.id === nodeId)?.title ?? "this node";
+			const openingPrompt =
+				res.openingPrompt?.trim() ||
+				(kind === "teach"
+					? `Begin teaching "${nodeTitle}" using the learning path context.`
+					: `Start a practice session on "${nodeTitle}" using the learning path context.`);
+			// Stash BEFORE navigating so useChatController fires the opening
+			// turn the instant /chat/:id opens — the session starts teaching
+			// (or posing practice) instead of landing on an empty composer.
+			stashOpeningPrompt(res.chat.id, openingPrompt, false);
 			onPathMutated();
 			router.push(`/chat/${encodeURIComponent(res.chat.id)}`);
 		} catch (err) {
@@ -225,7 +237,12 @@ export function NodeCommandCenter({
 			await loadCommandCenter();
 			onPathMutated();
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Could not link existing session.");
+			if (err instanceof ApiError && err.status === 409) {
+				setError("That session is already linked to this node.");
+				await loadCommandCenter();
+			} else {
+				setError(err instanceof Error ? err.message : "Could not link existing session.");
+			}
 		} finally {
 			setBusyAction(null);
 		}
@@ -261,6 +278,8 @@ export function NodeCommandCenter({
 					kind: "primer",
 					pathNodeId: data.node.id,
 					topic: data.node.title,
+					...(data.node.anchor ? { anchor: data.node.anchor } : {}),
+					...(data.node.preRead ? { preRead: data.node.preRead } : {}),
 				}),
 			});
 			await loadCommandCenter();
@@ -316,7 +335,12 @@ export function NodeCommandCenter({
 			await loadCommandCenter();
 			onPathMutated();
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Could not attach reading.");
+			if (err instanceof ApiError && err.status === 409) {
+				setError("That reading is already attached to this node.");
+				await loadCommandCenter();
+			} else {
+				setError(err instanceof Error ? err.message : "Could not attach reading.");
+			}
 		} finally {
 			setBusyAction(null);
 		}
@@ -391,6 +415,23 @@ export function NodeCommandCenter({
 			onPathMutated();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not save artifact.");
+		} finally {
+			setBusyAction(null);
+		}
+	};
+
+	const handleDeleteArtifact = async (artifactId: string) => {
+		setBusyAction(`delete-artifact:${artifactId}`);
+		setError(null);
+		try {
+			await apiFetch(`/api/learning-paths/${encodeURIComponent(pathId)}/artifacts/${encodeURIComponent(artifactId)}`, {
+				method: "DELETE",
+			});
+			setConfirmingDeleteArtifactId(null);
+			await loadCommandCenter();
+			onPathMutated();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not delete artifact.");
 		} finally {
 			setBusyAction(null);
 		}
@@ -801,7 +842,12 @@ export function NodeCommandCenter({
 				) : (
 					<div className="flex flex-col gap-2">
 						{data.practiceSummaries.map((ps) => {
-							const summary = summarizeRungs(ps.rungDistribution);
+							const summary = summarizeRungs(
+								ps as typeof ps & {
+									statusDistribution?: Readonly<Record<string, number>>;
+									outcomeDistribution?: Readonly<Record<string, number>>;
+								},
+							);
 							return (
 								<div
 									key={ps.chatId}
@@ -830,6 +876,20 @@ export function NodeCommandCenter({
 											{summary.missed} missed
 										</span>
 									</div>
+									{(typeof ps.attemptCount === "number" ||
+										typeof ps.missCount === "number" ||
+										typeof ps.resolvedTargetCount === "number") && (
+										<p className="font-mono text-xs text-muted-foreground">
+											{typeof ps.resolvedTargetCount === "number" &&
+												`${ps.resolvedTargetCount} resolved`}
+											{typeof ps.resolvedTargetCount === "number" &&
+												(typeof ps.attemptCount === "number" || typeof ps.missCount === "number") &&
+												" · "}
+											{typeof ps.attemptCount === "number" && `${ps.attemptCount} attempts`}
+											{typeof ps.attemptCount === "number" && typeof ps.missCount === "number" && " · "}
+											{typeof ps.missCount === "number" && `${ps.missCount} misses`}
+										</p>
+									)}
 									<div className="grid grid-cols-6 gap-1 text-center font-mono text-xs">
 										{summary.rungs.map((r) => (
 											<div
@@ -1092,6 +1152,28 @@ export function NodeCommandCenter({
 										<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs text-muted-foreground">
 											{a.kind}
 										</span>
+										<Button
+											type="button"
+											variant="ghost"
+											size="xs"
+											disabled={busyAction !== null}
+											onClick={() => {
+												if (confirmingDeleteArtifactId === a.id) {
+													void handleDeleteArtifact(a.id);
+												} else {
+													setConfirmingDeleteArtifactId(a.id);
+												}
+											}}
+											onBlur={() => {
+												if (confirmingDeleteArtifactId === a.id) setConfirmingDeleteArtifactId(null);
+											}}
+											className={confirmingDeleteArtifactId === a.id ? "text-destructive" : undefined}
+										>
+											{busyAction === `delete-artifact:${a.id}` && (
+												<Loader2Icon className="size-3 animate-spin" />
+											)}
+											{confirmingDeleteArtifactId === a.id ? "Confirm delete" : "Delete"}
+										</Button>
 									</div>
 								</div>
 								{a.contentMd && (

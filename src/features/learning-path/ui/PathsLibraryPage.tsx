@@ -161,7 +161,10 @@ export function PathsLibraryPage() {
 		setUploadingFiles(true);
 		setCreateError(null);
 		try {
-			const uploadedPaths = await uploadAttachments(fileList);
+			const uploadedPaths = await uploadAttachments(fileList, {
+				query: "?extract=true&purpose=learning-path",
+				preferExtracted: true,
+			});
 			const nextEntries: SourceSpineEntry[] = uploadedPaths.map((p) => ({
 				title: basenameOfPath(p),
 				kind: "file",
@@ -209,8 +212,9 @@ export function PathsLibraryPage() {
 		}
 		setCreating(true);
 		setCreateError(null);
+		let architectChatId: string | null = null;
+		let createdPathId: string | null = null;
 		try {
-			let architectChatId: string | null = null;
 			if (launchArchitect) {
 				const chatRes = await apiFetch<{ id: string }>("/api/chats", {
 					method: "POST",
@@ -232,28 +236,53 @@ export function PathsLibraryPage() {
 					architectChatId,
 				}),
 			});
+			createdPathId = created.path.id;
 			if (architectChatId && (sources.length > 0 || goal.trim())) {
-				// Fire-and-forget initial context message so the native Architect chat opens primed
-				void apiFetch("/api/chat", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						chatId: architectChatId,
-						input: {
-							type: "text",
-							text: buildArchitectOpeningPrompt(trimmedTitle, goal, sources),
-						},
-					}),
-				}).catch(() => {});
+				// Awaited (not fire-and-forget) so failures surface instead of
+				// silently opening an unprimed Architect chat.
+				try {
+					await apiFetch("/api/chat", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							chatId: architectChatId,
+							input: {
+								type: "text",
+								text: buildArchitectOpeningPrompt(trimmedTitle, goal, sources),
+							},
+						}),
+					});
+				} catch (primeErr) {
+					setError(
+						primeErr instanceof Error
+							? `Path created, but the Architect couldn't be primed: ${primeErr.message}`
+							: "Path created, but the Architect couldn't be primed.",
+					);
+				}
 			}
 			setCreateOpen(false);
 			resetCreateForm();
 			notifyLearningPathsChanged();
 			router.push(`/paths/${encodeURIComponent(created.path.id)}`);
 		} catch (err) {
-			setCreateError(
-				err instanceof Error ? err.message : "Could not create learning path.",
-			);
+			const message = err instanceof Error ? err.message : "Could not create learning path.";
+			// Path creation failed after the Architect chat was minted: clean
+			// the orphan chat up instead of leaving it in the chat list.
+			if (architectChatId && !createdPathId) {
+				try {
+					await apiFetch(`/api/chats/${encodeURIComponent(architectChatId)}`, {
+						method: "DELETE",
+					});
+				} catch (cleanupErr) {
+					setCreateError(
+						`${message} (also could not clean up the orphan Architect chat: ${
+							cleanupErr instanceof Error ? cleanupErr.message : "unknown error"
+						})`,
+					);
+					return;
+				}
+			}
+			setCreateError(message);
 		} finally {
 			setCreating(false);
 		}
@@ -262,10 +291,10 @@ export function PathsLibraryPage() {
 	const handleExportJson = async (item: LearningPathListItem) => {
 		setError(null);
 		try {
-			const res = await apiFetch<{ path: LearningPathDetail }>(
-				`/api/learning-paths/${encodeURIComponent(item.id)}`,
+			const res = await apiFetch<Record<string, unknown>>(
+				`/api/learning-paths/${encodeURIComponent(item.id)}/export-json`,
 			);
-			downloadJson(`${slugifyFilename(item.title)}.json`, res.path);
+			downloadJson(`${slugifyFilename(item.title)}.json`, res);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not export learning path JSON.");
 		}

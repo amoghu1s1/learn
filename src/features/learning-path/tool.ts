@@ -7,18 +7,27 @@
  * - Otherwise (unlinked Teach/Practice chat): `{}` (zero tool/prompt bloat).
  */
 import type { AgentTool } from "@earendil-works/pi-agent-core";
+import { readFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import type { ChatKind } from "../../core/contracts/chat.ts";
 import { invalidInputResult } from "../../agent/tool-execute.ts";
 import {
 	createLearningPathToolSchema,
+	getLearningPathToolSchema,
 	getNodeBriefToolSchema,
 	getPathHealthToolSchema,
+	listPathReadingsToolSchema,
+	listPathSourcesToolSchema,
+	logPathErrorToolSchema,
 	proposePivotToolSchema,
+	readPathSourceChunkToolSchema,
+	readReadingChunkToolSchema,
 	savePathArtifactToolSchema,
 	setNodeStatusToolSchema,
 	updateLearningPathToolSchema,
 } from "./contract.ts";
-import { buildChildBriefPrompt } from "./framework.ts";
+import { buildChildBriefPrompt, formatSourceAnchor } from "./framework.ts";
 import type { LearningPathStore } from "./store.ts";
 
 export const CREATE_LEARNING_PATH_TOOL = "create_learning_path";
@@ -28,6 +37,12 @@ export const GET_PATH_HEALTH_TOOL = "get_path_health";
 export const GET_NODE_BRIEF_TOOL = "get_node_brief";
 export const SET_NODE_STATUS_TOOL = "set_node_status";
 export const SAVE_PATH_ARTIFACT_TOOL = "save_path_artifact";
+export const GET_LEARNING_PATH_TOOL = "get_learning_path";
+export const LIST_PATH_SOURCES_TOOL = "list_path_sources";
+export const READ_PATH_SOURCE_CHUNK_TOOL = "read_path_source_chunk";
+export const LIST_PATH_READINGS_TOOL = "list_path_readings";
+export const READ_READING_CHUNK_TOOL = "read_reading_chunk";
+export const LOG_PATH_ERROR_TOOL = "learning_path_log_error";
 
 export interface LearningPathToolContext {
 	readonly store: LearningPathStore;
@@ -42,6 +57,21 @@ function jsonToolResult(details: unknown) {
 	};
 }
 
+function expandHome(p: string): string { return p.startsWith("~/") ? path.join(os.homedir(), p.slice(2)) : p; }
+function boundedLineSlice(content: string, offsetLines: number, limitLines: number) {
+	const lines = content.split(/\r?\n/);
+	const start = Math.min(Math.max(0, Math.trunc(offsetLines) || 0), lines.length);
+	const lim = Math.min(500, Math.max(1, Math.trunc(limitLines) || 200));
+	const sliceLines = lines.slice(start, start + lim);
+	let text = sliceLines.join("\n");
+	if (text.length > 24000) text = text.slice(0, 24000);
+	return { text, startLine: start, endLine: start + sliceLines.length, totalLines: lines.length, nextOffsetLines: start + sliceLines.length < lines.length ? start + sliceLines.length : null };
+}
+function resolveArchitectPathId(store: LearningPathStore, chatId: string, explicit?: string): string | undefined {
+	if (explicit) return explicit;
+	return store.getPathByArchitectChat(chatId)?.id;
+}
+
 function createArchitectTools(store: LearningPathStore, chatId: string): Record<string, AgentTool<any>> {
 	const createPathTool: AgentTool<typeof createLearningPathToolSchema> = {
 		name: CREATE_LEARNING_PATH_TOOL,
@@ -50,19 +80,25 @@ function createArchitectTools(store: LearningPathStore, chatId: string): Record<
 		parameters: createLearningPathToolSchema,
 		executionMode: "sequential",
 		execute: async (_toolCallId, input) => {
+			const owned = store.getPathByArchitectChat(chatId);
+			if (owned) {
+				return invalidInputResult(CREATE_LEARNING_PATH_TOOL, [`This Architect conversation already owns path "${owned.title}" (id "${owned.id}"). Call get_learning_path and use update_learning_path to refine it instead of creating a duplicate.`]);
+			}
 			const created = store.createPath({
 				title: input.title,
 				goal: input.goal,
 				sourceSpine: input.sourceSpine,
+				modules: input.modules,
 				architectChatId: chatId,
-				nodes: input.nodes,
+				nodes: input.nodes.map((n) => ({ ...n, status: "unstarted" as const })),
 			});
 			return jsonToolResult({
 				ok: true,
 				pathId: created.id,
 				title: created.title,
 				nodeCount: created.nodes.length,
-				nodes: created.nodes.map((n) => ({ id: n.id, moduleIdx: n.moduleIdx, nodeIdx: n.nodeIdx, type: n.type, title: n.title })),
+				modules: created.modules ?? [],
+				nodes: created.nodes.map((n) => ({ id: n.id, moduleIdx: n.moduleIdx, nodeIdx: n.nodeIdx, type: n.type, title: n.title, anchor: n.anchor, interleaveIds: n.interleaveIds, status: n.status })),
 			});
 		},
 	};
@@ -76,14 +112,19 @@ function createArchitectTools(store: LearningPathStore, chatId: string): Record<
 		execute: async (_toolCallId, input) => {
 			const existing = store.getPath(input.pathId);
 			if (!existing) return invalidInputResult(UPDATE_LEARNING_PATH_TOOL, [`Unknown pathId "${input.pathId}"`]);
-			if (input.title !== undefined || input.goal !== undefined || input.sourceSpine !== undefined) {
+			if (input.updateNodes?.length) {
+				const unknown = input.updateNodes.map((u) => u.id).filter((id) => { const n = store.getNode(id); return !n || n.pathId !== input.pathId; });
+				if (unknown.length) return invalidInputResult(UPDATE_LEARNING_PATH_TOOL, [`Unknown node id(s) for path "${input.pathId}": ${unknown.join(", ")}`]);
+			}
+			if (input.title !== undefined || input.goal !== undefined || input.sourceSpine !== undefined || input.modules !== undefined) {
 				store.updatePath(input.pathId, {
 					title: input.title,
 					goal: input.goal,
 					sourceSpine: input.sourceSpine,
+					modules: input.modules,
 				});
 			}
-			const added = (input.addNodes ?? []).map((n) => store.addNode(input.pathId, n)).filter(Boolean);
+			const added = (input.addNodes ?? []).map((n) => store.addNode(input.pathId, { ...n, status: "unstarted" as const })).filter(Boolean);
 			const updated = (input.updateNodes ?? [])
 				.map((u) => store.updateNode(u.id, u.patch))
 				.filter(Boolean);
@@ -135,11 +176,124 @@ function createArchitectTools(store: LearningPathStore, chatId: string): Record<
 		},
 	};
 
+
+	const getLearningPathTool: AgentTool<typeof getLearningPathToolSchema> = {
+		name: GET_LEARNING_PATH_TOOL,
+		label: GET_LEARNING_PATH_TOOL,
+		description: "Read the full id-bearing outline of a learning path (modules, nodes with ids/anchors/interleaves/status, sourceSpine, pivots) before refining it. Omit id to use this Architect chat's path.",
+		parameters: getLearningPathToolSchema,
+		executionMode: "sequential",
+		execute: async (_id, input) => {
+			const explicit = input.pathId ?? input.id;
+			const pathId = resolveArchitectPathId(store, chatId, explicit);
+			if (!pathId) {
+				const known = store.listPaths().map((x) => ({ id: x.id, title: x.title }));
+				return jsonToolResult({ ok: true, paths: known });
+			}
+			const detail = store.getPath(pathId);
+			if (!detail) return invalidInputResult(GET_LEARNING_PATH_TOOL, [`Unknown learning path "${pathId}"`]);
+			const modules = (detail.modules ?? []).map((m) => ({
+				idx: m.idx,
+				title: m.title,
+				...(m.goal ? { goal: m.goal } : {}),
+				nodes: detail.nodes.filter((n) => n.moduleIdx === m.idx).map((n) => ({ id: n.id, moduleIdx: n.moduleIdx, nodeIdx: n.nodeIdx, type: n.type, title: n.title, goal: n.goal, anchor: n.anchor, anchorFormatted: formatSourceAnchor(n.anchor), formattedAnchor: formatSourceAnchor(n.anchor), preRead: n.preRead, interleaveIds: n.interleaveIds, interleavesNodeIds: n.interleaveIds, artifactConfig: n.artifactConfig, status: n.status })),
+			}));
+			// modules present in nodes but not summaries
+			for (const n of detail.nodes) {
+				if (!modules.some((m) => m.idx === n.moduleIdx)) modules.push({ idx: n.moduleIdx, title: `Module ${n.moduleIdx + 1}`, nodes: detail.nodes.filter((x) => x.moduleIdx === n.moduleIdx).map((x) => ({ id: x.id, moduleIdx: x.moduleIdx, nodeIdx: x.nodeIdx, type: x.type, title: x.title, goal: x.goal, anchor: x.anchor, anchorFormatted: formatSourceAnchor(x.anchor), formattedAnchor: formatSourceAnchor(x.anchor), preRead: x.preRead, interleaveIds: x.interleaveIds, interleavesNodeIds: x.interleaveIds, artifactConfig: x.artifactConfig, status: x.status })) });
+			}
+			modules.sort((a, b) => a.idx - b.idx);
+			const outline = { id: detail.id, title: detail.title, goal: detail.goal, sourceSpine: detail.sourceSpine, modules, nodes: detail.nodes, pivots: detail.pivots, artifacts: detail.artifacts, chatLinks: detail.chatLinks, architectChatId: detail.architectChatId };
+			return jsonToolResult({ ok: true, path: outline, ...outline });
+		},
+	};
+
+	const listSourcesTool: AgentTool<typeof listPathSourcesToolSchema> = {
+		name: LIST_PATH_SOURCES_TOOL,
+		label: LIST_PATH_SOURCES_TOOL,
+		description: "List uploaded/linked .md/.txt source files in a path's sourceSpine (refId values) that can be read with read_path_source_chunk.",
+		parameters: listPathSourcesToolSchema,
+		executionMode: "sequential",
+		execute: async (_id, input) => {
+			const pathId = resolveArchitectPathId(store, chatId, input.pathId);
+			if (!pathId) {
+				// No path yet: list spine entries across known paths? Return empty with hint via error
+				return invalidInputResult(LIST_PATH_SOURCES_TOOL, ["pathId is required when this Architect chat has no learning path yet."]);
+			}
+			const detail = store.getPath(pathId);
+			if (!detail) return invalidInputResult(LIST_PATH_SOURCES_TOOL, [`Unknown pathId "${pathId}"`]);
+			const sources = detail.sourceSpine.map((e, idx) => ({ idx, title: e.title, kind: e.kind ?? null, author: e.author ?? null, edition: e.edition ?? null, refId: e.refId ?? null, sourceId: e.refId ?? null, url: e.url ?? null }));
+			return jsonToolResult({ ok: true, pathId, sources });
+		},
+	};
+
+	const readSourceChunkTool: AgentTool<typeof readPathSourceChunkToolSchema> = {
+		name: READ_PATH_SOURCE_CHUNK_TOOL,
+		label: READ_PATH_SOURCE_CHUNK_TOOL,
+		description: "Read a bounded line-range chunk (offsetLines/limitLines) from a .md/.txt file listed in the path sourceSpine by refId/sourceId.",
+		parameters: readPathSourceChunkToolSchema,
+		executionMode: "sequential",
+		execute: async (_id, input) => {
+			const pathId = resolveArchitectPathId(store, chatId, input.pathId);
+			if (!pathId) return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, ["pathId is required when this Architect chat has no learning path yet."]);
+			const detail = store.getPath(pathId);
+			if (!detail) return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, [`Unknown pathId "${pathId}"`]);
+			const ref = input.refId ?? input.sourceId ?? input.filePath;
+			if (!ref) return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, ["refId (or sourceId/filePath) is required; call list_path_sources first."]);
+			const entry = detail.sourceSpine.find((e) => e.refId === ref || e.title === ref || e.url === ref);
+			const candidate = entry?.refId ?? ref;
+			if (!/\.(md|txt)$/i.test(candidate)) return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, [`Source "${candidate}" is not a .md/.txt file that can be chunk-read.`]);
+			let content: string;
+			try { content = await readFile(expandHome(candidate), "utf8"); }
+			catch (err) { return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, [`Cannot read source "${candidate}": ${err instanceof Error ? err.message : String(err)}`]); }
+			const offsetLines = input.offsetLines ?? input.offset ?? 0;
+			const limitLines = input.limitLines ?? 200;
+			// If caller used char-style limit, still bound by lines above; char cap applied in slice
+			const chunk = boundedLineSlice(content, offsetLines, limitLines);
+			return jsonToolResult({ ok: true, pathId, refId: candidate, sourceId: candidate, title: entry?.title ?? candidate, ...chunk, offsetLines: chunk.startLine, limitLines });
+		},
+	};
+
+	const listReadingsTool: AgentTool<typeof listPathReadingsToolSchema> = {
+		name: LIST_PATH_READINGS_TOOL,
+		label: LIST_PATH_READINGS_TOOL,
+		description: "List existing Readings (id/title/kind/status) that can be anchored to a learning path node or read with read_reading_chunk.",
+		parameters: listPathReadingsToolSchema,
+		executionMode: "sequential",
+		execute: async () => {
+			const readings = typeof store.listReadings === "function" ? store.listReadings(100) : [];
+			return jsonToolResult({ ok: true, readings });
+		},
+	};
+
+	const readReadingChunkTool: AgentTool<typeof readReadingChunkToolSchema> = {
+		name: READ_READING_CHUNK_TOOL,
+		label: READ_READING_CHUNK_TOOL,
+		description: "Read a bounded line-range chunk (offsetLines/limitLines) of a Reading's markdown content by readingId.",
+		parameters: readReadingChunkToolSchema,
+		executionMode: "sequential",
+		execute: async (_id, input) => {
+			const readingId = input.readingId ?? input.id;
+			if (!readingId) return invalidInputResult(READ_READING_CHUNK_TOOL, ["readingId is required; call list_path_readings first."]);
+			const rec = typeof store.getReading === "function" ? store.getReading(readingId) : null;
+			if (!rec) return invalidInputResult(READ_READING_CHUNK_TOOL, [`Unknown reading "${readingId}"`]);
+			const offsetLines = input.offsetLines ?? input.offset ?? 0;
+			const limitLines = input.limitLines ?? 200;
+			const chunk = boundedLineSlice(rec.contentMd ?? "", offsetLines, limitLines);
+			return jsonToolResult({ ok: true, readingId: rec.id, id: rec.id, title: rec.title, kind: rec.kind, status: rec.status, pathNodeId: rec.pathNodeId, ...chunk, offsetLines: chunk.startLine, limitLines });
+		},
+	};
+
 	return {
 		[CREATE_LEARNING_PATH_TOOL]: createPathTool,
 		[UPDATE_LEARNING_PATH_TOOL]: updatePathTool,
 		[PROPOSE_PIVOT_TOOL]: proposePivotTool,
 		[GET_PATH_HEALTH_TOOL]: getHealthTool,
+		[GET_LEARNING_PATH_TOOL]: getLearningPathTool,
+		[LIST_PATH_SOURCES_TOOL]: listSourcesTool,
+		[READ_PATH_SOURCE_CHUNK_TOOL]: readSourceChunkTool,
+		[LIST_PATH_READINGS_TOOL]: listReadingsTool,
+		[READ_READING_CHUNK_TOOL]: readReadingChunkTool,
 	};
 }
 
@@ -160,18 +314,22 @@ function createChildChatTools(store: LearningPathStore, chatId: string): Record<
 			const interleavedTitles = current.node.interleaveIds
 				.map((id) => store.getNode(id)?.title)
 				.filter((t): t is string => Boolean(t));
+			const watchpoints = typeof store.collectWatchpoints === "function" ? store.collectWatchpoints(current.node.id, 8) : (cc?.unresolvedMistakes ?? []);
 			const brief = buildChildBriefPrompt({
 				path: current.path,
 				node: current.node,
 				interleavedTitles,
-				watchpoints: cc?.unresolvedMistakes ?? [],
+				watchpoints,
+				readings: cc?.readings ?? [],
 			});
 			return jsonToolResult({
 				pathId: current.path.id,
 				pathTitle: current.path.title,
 				node: current.node,
 				brief,
-				unresolvedMistakeCount: cc?.unresolvedMistakes.length ?? 0,
+				watchpoints,
+				readings: cc?.readings ?? [],
+				unresolvedMistakeCount: watchpoints.length,
 				practiceSummaryCount: cc?.practiceSummaries.length ?? 0,
 			});
 		},
@@ -231,11 +389,38 @@ function createChildChatTools(store: LearningPathStore, chatId: string): Record<
 		},
 	};
 
+
+	const logErrorTool: AgentTool<typeof logPathErrorToolSchema> = {
+		name: LOG_PATH_ERROR_TOOL,
+		label: LOG_PATH_ERROR_TOOL,
+		description: "Log a path-anchored mistake/watchpoint for the linked node (diagnosed misconception, miss, or fragile pass) so future sessions can watch for it.",
+		parameters: logPathErrorToolSchema,
+		executionMode: "sequential",
+		execute: async (_id, input) => {
+			const current = store.getChatLink(chatId);
+			if (!current) return invalidInputResult(LOG_PATH_ERROR_TOOL, ["Chat is no longer linked to a Learning Path node."]);
+			const concept = (input.concept ?? input.summary ?? "").trim();
+			const why = (input.whyHappened ?? input.diagnosis ?? input.summary ?? input.notes ?? concept).trim();
+			if (!concept && !why) return invalidInputResult(LOG_PATH_ERROR_TOOL, ["concept (or summary) and whyHappened are required."]);
+			let cause = input.cause ?? input.category ?? "Misconception";
+			const categoryMap: Record<string,string> = { misconception: "Misconception", discrimination_error: "Mix-up", prerequisite_gap: "Never learned", procedural_slip: "Wrong steps", cue_failure: "Forgot", "mix-up": "Mix-up", forgot: "Forgot" };
+			if (categoryMap[cause]) cause = categoryMap[cause]!;
+			const rec = typeof store.logPathError === "function" ? store.logPathError(current.node.id, {
+				concept: concept || why.slice(0, 120) || "Path node misunderstanding",
+				cause, whyHappened: why || concept, howToAvoid: (input.howToAvoid ?? "").trim() || "Verify quietly whether the repair held before moving on.",
+				subject: input.subject, topic: input.topic ?? null, problemStatement: input.problemStatement ?? null, chatId, sourceKind: (store.findChat?.(chatId)?.kind === "practice" ? "practice" : "teach"),
+			}) : null;
+			if (!rec) return invalidInputResult(LOG_PATH_ERROR_TOOL, ["Could not log path error for this node."]);
+			return jsonToolResult({ ok: true, mistake: rec, pathNodeId: current.node.id, nodeId: current.node.id });
+		},
+	};
+
 	return {
 		[GET_NODE_BRIEF_TOOL]: getBriefTool,
 		[SET_NODE_STATUS_TOOL]: setStatusTool,
 		[PROPOSE_PIVOT_TOOL]: proposePivotTool,
 		[SAVE_PATH_ARTIFACT_TOOL]: saveArtifactTool,
+		[LOG_PATH_ERROR_TOOL]: logErrorTool,
 	};
 }
 

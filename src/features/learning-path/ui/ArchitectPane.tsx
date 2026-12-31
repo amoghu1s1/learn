@@ -333,7 +333,10 @@ export function ArchitectPane({ path, prefillPrompt, onPrefillConsumed, onPathUp
 		setUploadStatus(`Converting ${files.map((f) => f.name).join(", ")}…`);
 		try {
 			const current = pathRef.current;
-			const uploadedPaths = await uploadAttachments(files);
+			const uploadedPaths = await uploadAttachments(files, {
+				query: "?extract=true&purpose=learning-path",
+				preferExtracted: true,
+			});
 			const entries: SourceSpineEntry[] = uploadedPaths.map((p) => ({
 				title: basenameOfPath(p),
 				kind: "file",

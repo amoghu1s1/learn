@@ -13,7 +13,8 @@ import {
 	updateNodeInputSchema,
 	updatePathInputSchema,
 } from "./contract.ts";
-import { createSqliteLearningPathStore, type LearningPathStore } from "./store.ts";
+import { buildCleanOpener, formatSourceAnchor, formatSourceSpine } from "./framework.ts";
+import { PivotAlreadyResolvedError, createSqliteLearningPathStore, type LearningPathStore } from "./store.ts";
 
 let cachedStore: { db: unknown; store: LearningPathStore } | undefined;
 
@@ -108,6 +109,39 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			}
 			return c.json({ restricted: checks.some((ch) => ch.restricted), checks }, 200);
 		})
+
+		.get("/:id/export-json", async (c) => {
+			const store = await resolveStore();
+			const path = store.getPath(c.req.param("id"));
+			if (!path) return c.json({ error: "Learning path not found" }, 404);
+			const modulesMap = new Map<number, { idx: number; title: string; goal?: string; nodes: unknown[] }>();
+			for (const n of path.nodes) {
+				const modSummary = (path.modules ?? []).find((m) => m.idx === n.moduleIdx);
+				const key = n.moduleIdx;
+				if (!modulesMap.has(key)) modulesMap.set(key, { idx: key, title: modSummary?.title ?? `Module ${key + 1}`, ...(modSummary?.goal ? { goal: modSummary.goal } : {}), nodes: [] });
+				modulesMap.get(key)!.nodes.push({ ...n, anchorFormatted: formatSourceAnchor(n.anchor), formattedAnchor: formatSourceAnchor(n.anchor), interleaves: n.interleaveIds, interleaveIds: n.interleaveIds });
+			}
+			// include stored modules with no nodes
+			for (const m of path.modules ?? []) {
+				if (!modulesMap.has(m.idx)) modulesMap.set(m.idx, { idx: m.idx, title: m.title, ...(m.goal ? { goal: m.goal } : {}), nodes: [] });
+			}
+			const modules = [...modulesMap.values()].sort((a, b) => a.idx - b.idx);
+			const body = {
+				id: path.id,
+				title: path.title,
+				goal: path.goal,
+				path: { id: path.id, title: path.title, goal: path.goal, sourceSpine: path.sourceSpine, modules: path.modules ?? modules, architectChatId: path.architectChatId, createdAt: path.createdAt, updatedAt: path.updatedAt },
+				sourceSpine: path.sourceSpine,
+				sourceSpineFormatted: formatSourceSpine(path.sourceSpine),
+				modules,
+				nodes: path.nodes.map((n) => ({ ...n, anchorFormatted: formatSourceAnchor(n.anchor), formattedAnchor: formatSourceAnchor(n.anchor) })),
+				pivots: path.pivots,
+				artifacts: path.artifacts,
+				chatLinks: path.chatLinks,
+				moduleCount: modules.length,
+			};
+			return c.json(body, 200);
+		})
 		.get("/:id/export", async (c) => {
 			const store = await resolveStore();
 			const path = store.getPath(c.req.param("id"));
@@ -164,6 +198,7 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 
 			if (path.sourceSpine.length > 0) {
 				lines.push("## Canonical Source Spine", "");
+				lines.push(`- ${formatSourceSpine(path.sourceSpine)}`);
 				for (const entry of path.sourceSpine) {
 					const ref =
 						typeof entry === "string"
@@ -171,7 +206,7 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 							: [entry.title, entry.author, entry.edition, entry.refId ?? entry.url]
 									.filter(Boolean)
 									.join(" — ");
-					if (ref.trim().length > 0) lines.push(`- ${ref.trim()}`);
+					if (ref.trim().length > 0 && !formatSourceSpine(path.sourceSpine).includes(ref.trim())) lines.push(`- ${ref.trim()}`);
 				}
 				lines.push("");
 			}
@@ -184,14 +219,19 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			}
 
 			for (const [moduleIdx, modNodes] of modules) {
-				lines.push(`## Module ${moduleIdx + 1}`, "");
+				const modSummary = (path.modules ?? []).find((m) => m.idx === moduleIdx);
+				lines.push(modSummary?.title && modSummary.title !== `Module ${moduleIdx + 1}` ? `## Module ${moduleIdx + 1}: ${modSummary.title}` : `## Module ${moduleIdx + 1}`, "");
+				if (modSummary?.goal) lines.push(modSummary.goal, "");
 				for (const node of modNodes) {
 					lines.push(`### ${node.title} (${node.type}, ${node.status})`, "");
 					if (node.goal.trim().length > 0) {
 						lines.push(`**Goal:** ${node.goal.trim()}`, "");
 					}
 					if (node.anchor.trim().length > 0) {
-						lines.push(`**Anchor:** ${node.anchor.trim()}`, "");
+						lines.push(`**Anchor:** ${formatSourceAnchor(node.anchor)}`, "");
+					}
+					if (node.interleaveIds.length > 0) {
+						lines.push(`**Interleaves:** ${node.interleaveIds.join(", ")}`, "");
 					}
 					if (node.preRead.trim().length > 0) {
 						lines.push(`**Pre-read:** ${node.preRead.trim()}`, "");
@@ -295,6 +335,16 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			if (!node || node.pathId !== c.req.param("id")) {
 				return c.json({ error: "Learning path node not found" }, 404);
 			}
+			const chat = typeof store.findChat === "function" ? store.findChat(body.chatId) : null;
+			if (typeof store.findChat === "function" && !chat) return c.json({ error: "Chat not found" }, 404);
+			if (chat && body.kind) {
+				const expected = body.kind === "teaching" ? "teach" : body.kind;
+				if (expected !== chat.kind) return c.json({ error: `Chat kind mismatch: chat is "${chat.kind}", not "${expected}"` }, 400);
+			}
+			const existingLink = store.getChatLink(body.chatId);
+			if (existingLink && (existingLink.path.id !== node.pathId || existingLink.node.id !== node.id)) {
+				return c.json({ error: "Chat is already linked to a different node", link: existingLink }, 409);
+			}
 			const link = store.linkChat(body.chatId, node.pathId, node.id);
 			return c.json({ link }, 201);
 		})
@@ -318,7 +368,8 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			if (!node || node.pathId !== c.req.param("id")) {
 				return c.json({ error: "Learning path node not found" }, 404);
 			}
-			const title = body.title ?? node.title;
+			const title = body.title ?? `${body.kind === "practice" ? "Practice" : "Teach"}: ${node.title}`;
+			const openingPrompt = buildCleanOpener(node, body.kind);
 			let chat: { id: string; title: string };
 			if (options.createLinkedChat) {
 				chat = options.createLinkedChat({ kind: body.kind, title });
@@ -338,7 +389,7 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			if (node.status === "unstarted") {
 				store.updateNode(node.id, { status: "in_progress" });
 			}
-			return c.json({ chat, link }, 201);
+			return c.json({ chat, openingPrompt, link }, 201);
 		})
 		.post("/:id/pivots/:pivotId/resolve", async (c) => {
 			const body = await c.req.json().catch(() => null);
@@ -346,14 +397,23 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 				return c.json({ error: "Invalid pivot resolution payload" }, 400);
 			}
 			const store = await resolveStore();
-			const resolved = store.resolvePivot(
-				c.req.param("id"),
-				c.req.param("pivotId"),
-				body.decision,
-				body.insertProposedNode ?? true,
-			);
-			if (!resolved) return c.json({ error: "Pivot not found" }, 404);
-			return c.json(resolved, 200);
+			try {
+				const resolved = store.resolvePivot(
+					c.req.param("id"),
+					c.req.param("pivotId"),
+					body.decision,
+					body.insertProposedNode ?? true,
+				);
+				if (!resolved) return c.json({ error: "Pivot not found" }, 404);
+				return c.json(resolved, 200);
+			} catch (err) {
+				if (err instanceof PivotAlreadyResolvedError || (err as { code?: unknown })?.code === 409) {
+					return c.json({ error: err instanceof Error ? err.message : "Pivot already resolved" }, 409);
+				}
+				// Fallback: many store doubles surface already-resolved as generic error containing status
+				if (err instanceof Error && /already been/i.test(err.message)) return c.json({ error: err.message }, 409);
+				throw err;
+			}
 		})
 		.post("/:id/nodes/:nodeId/readings", async (c) => {
 			const body = await c.req.json().catch(() => null);
@@ -369,7 +429,17 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			if (!node || node.pathId !== c.req.param("id")) {
 				return c.json({ error: "Learning path node not found" }, 404);
 			}
-			if (!store.attachReading(readingId, node.pathId, node.id)) {
+			const force: boolean = Boolean(body && typeof body === "object" && (body as { force?: unknown }).force === true);
+			if (typeof store.getReading === "function") {
+				const readingRec = store.getReading(readingId);
+				if (!readingRec) return c.json({ error: "Reading not found" }, 404);
+				if (readingRec.pathNodeId && readingRec.pathNodeId !== node.id && !force) {
+					return c.json({ error: "Reading is already attached to a different node", reading: readingRec }, 409);
+				}
+			}
+			if (!store.attachReading(readingId, node.pathId, node.id, { force })) {
+				// Distinguish already-attached (store-level guard) from missing
+				if (typeof store.getReading === "function" && store.getReading(readingId)) return c.json({ error: "Reading is already attached to a different node" }, 409);
 				return c.json({ error: "Reading not found" }, 404);
 			}
 			const cc = store.getNodeCommandCenter(node.id);
@@ -387,6 +457,18 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			}
 			const detached = store.detachReading(c.req.param("readingId"), node.pathId, node.id);
 			if (!detached) return c.json({ error: "Reading link not found" }, 404);
+			return c.json({ ok: true }, 200);
+		})
+		.delete("/:id/artifacts/:artifactId", async (c) => {
+			const store = await resolveStore();
+			const deleted = typeof store.deleteArtifact === "function" ? store.deleteArtifact(c.req.param("id"), c.req.param("artifactId")) : false;
+			if (!deleted) return c.json({ error: "Artifact not found" }, 404);
+			return c.json({ ok: true }, 200);
+		})
+		.delete("/:id/nodes/:nodeId/artifacts/:artifactId", async (c) => {
+			const store = await resolveStore();
+			const deleted = typeof store.deleteArtifact === "function" ? store.deleteArtifact(c.req.param("id"), c.req.param("artifactId"), c.req.param("nodeId")) : false;
+			if (!deleted) return c.json({ error: "Artifact not found" }, 404);
 			return c.json({ ok: true }, 200);
 		})
 		.post("/:id/nodes/:nodeId/artifacts", async (c) => {

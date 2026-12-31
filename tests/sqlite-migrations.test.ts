@@ -23,15 +23,15 @@ function migrationVersions(db: DatabaseSync): number[] {
 }
 
 describe("sqlite schema migrations", () => {
-	it("runs v1 through v6 on a fresh :memory: database and sets user_version = 6", () => {
+	it("runs v1 through v7 on a fresh :memory: database and sets user_version = 7", () => {
 		const db = new DatabaseSync(":memory:");
 		try {
 			db.exec("PRAGMA foreign_keys = ON");
 			applySchema(db);
 
-			assert.equal(SCHEMA_VERSION, 6);
-			assert.equal(userVersion(db), 6);
-			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6]);
+			assert.equal(SCHEMA_VERSION, 7);
+			assert.equal(userVersion(db), 7);
+			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6, 7]);
 			assert.ok(hasTable(db, "schema_migrations"));
 			assert.ok(hasTable(db, "chats"));
 			assert.ok(hasTable(db, "messages"));
@@ -52,11 +52,15 @@ describe("sqlite schema migrations", () => {
 			assert.ok(hasTable(db, "side_chats"));
 			assert.ok(hasTable(db, "side_chat_messages"));
 			assert.ok(hasTable(db, "reader_progress"));
+			const lpCols = (db.prepare("PRAGMA table_info(learning_paths)").all() as unknown as Array<{name:string}>).map(r=>r.name);
+			assert.ok(lpCols.includes("modules_json"));
+			const pvCols = (db.prepare("PRAGMA table_info(learning_path_pivots)").all() as unknown as Array<{name:string}>).map(r=>r.name);
+			assert.ok(pvCols.includes("inserted_node_id"));
 
 			// Re-running is a no-op.
 			applySchema(db);
-			assert.equal(userVersion(db), 6);
-			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6]);
+			assert.equal(userVersion(db), 7);
+			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6, 7]);
 		} finally {
 			db.close();
 		}
@@ -81,8 +85,8 @@ describe("sqlite schema migrations", () => {
 			});
 
 			applySchema(db);
-			assert.equal(userVersion(db), 6);
-			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6]);
+			assert.equal(userVersion(db), 7);
+			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6, 7]);
 
 			// Existing row survives with NULL practice_meta_json
 			const existing = db.prepare("SELECT id, title, kind, practice_meta_json FROM chats WHERE id = ?").get("v1-chat") as {
@@ -151,8 +155,8 @@ describe("sqlite schema migrations", () => {
 			assert.equal(userVersion(db), 0);
 			applySchema(db);
 
-			assert.equal(userVersion(db), 6);
-			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6]);
+			assert.equal(userVersion(db), 7);
+			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6, 7]);
 			const row = db.prepare("SELECT title FROM chats WHERE id = ?").get("phase3-chat") as
 				| { title: string }
 				| undefined;
@@ -172,14 +176,14 @@ describe("sqlite schema migrations", () => {
 			).run("chat-1", "Before v7", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
 
 			const v7: SqliteMigration = {
-				version: 7,
-				name: "synthetic_v7",
+				version: 8,
+				name: "synthetic_v8",
 				sql: "CREATE TABLE test_v7 (id TEXT PRIMARY KEY, note TEXT NOT NULL);",
 			};
 			applySchema(db, [...MIGRATIONS, v7]);
 
-			assert.equal(userVersion(db), 7);
-			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6, 7]);
+			assert.equal(userVersion(db), 8);
+			assert.deepEqual(migrationVersions(db), [1, 2, 3, 4, 5, 6, 7, 8]);
 			assert.ok(hasTable(db, "test_v7"));
 			const row = db.prepare("SELECT title FROM chats WHERE id = ?").get("chat-1") as
 				| { title: string }
@@ -207,7 +211,7 @@ describe("sqlite schema migrations", () => {
 					]),
 				/Invalid SQLite migration version/,
 			);
-			assert.equal(userVersion(db), 6);
+			assert.equal(userVersion(db), 7);
 			assert.equal(hasTable(db, "should_not_exist"), false);
 		} finally {
 			db.close();
