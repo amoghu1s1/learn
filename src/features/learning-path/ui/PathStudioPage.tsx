@@ -3,33 +3,27 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/client/api";
 import { TopBar } from "@/components/top-bar";
-import { SettingsCard } from "@/components/settings/controls";
 import { Link } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
 	Loader2Icon,
 	MessageSquareIcon,
-	PlusIcon,
 	SparklesIcon,
 	WaypointsIcon,
 	XIcon,
 } from "@/components/icons";
 import {
-	NODE_TYPES,
 	type LearningPathDetail,
 	type LearningPathNodeRecord,
 	type LearningPathPivotRecord,
-	type NodeType,
 } from "../contract.ts";
 import { TopologyMap, type StudioViewMode } from "./TopologyMap.tsx";
 import { NodeCommandCenter } from "./NodeCommandCenter.tsx";
 import { WorkspacePane } from "./WorkspacePane.tsx";
 import { ArchitectPane } from "./ArchitectPane.tsx";
 import {
-	NODE_TYPE_LABEL,
 	downloadJson,
-	notifyLearningPathsChanged,
 	slugifyFilename,
 } from "./path-ui-helpers.ts";
 
@@ -44,15 +38,6 @@ export function PathStudioPage({ id }: { id: string }) {
 	const [dockOpen, setDockOpen] = useState(true);
 	const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 	const [architectPrefill, setArchitectPrefill] = useState<string | null>(null);
-
-	// Inline Add Node panel
-	const [addOpen, setAddOpen] = useState(false);
-	const [nodeTitle, setNodeTitle] = useState("");
-	const [nodeType, setNodeType] = useState<NodeType>("concept");
-	const [nodeModuleIdx, setNodeModuleIdx] = useState(0);
-	const [nodeGoal, setNodeGoal] = useState("");
-	const [nodeAnchor, setNodeAnchor] = useState("");
-	const [addingNode, setAddingNode] = useState(false);
 
 	// Honor ?node=<id> when navigating back from NodeContextBanner
 	useEffect(() => {
@@ -114,45 +99,6 @@ export function PathStudioPage({ id }: { id: string }) {
 		);
 		setRightTab("architect");
 		setDockOpen(true);
-	};
-
-	const handleAddNode = async (e: React.FormEvent) => {
-		e.preventDefault();
-		if (!path || !nodeTitle.trim()) {
-			setError("Node title is required.");
-			return;
-		}
-		setAddingNode(true);
-		setError(null);
-		try {
-			const res = await apiFetch<{ node: LearningPathNodeRecord }>(
-				`/api/learning-paths/${encodeURIComponent(path.id)}/nodes`,
-				{
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						title: nodeTitle.trim(),
-						type: nodeType,
-						moduleIdx: Number.isFinite(nodeModuleIdx) ? Math.max(0, nodeModuleIdx) : 0,
-						...(nodeGoal.trim() ? { goal: nodeGoal.trim() } : {}),
-						...(nodeAnchor.trim() ? { anchor: nodeAnchor.trim() } : {}),
-					}),
-				},
-			);
-			setPath((prev) => (prev ? { ...prev, nodes: [...prev.nodes, res.node] } : prev));
-			setNodeTitle("");
-			setNodeGoal("");
-			setNodeAnchor("");
-			setAddOpen(false);
-			setSelectedNodeId(res.node.id);
-			setRightTab("node");
-			setDockOpen(true);
-			notifyLearningPathsChanged();
-		} catch (err) {
-			setError(err instanceof Error ? err.message : "Could not add node.");
-		} finally {
-			setAddingNode(false);
-		}
 	};
 
 	const workspaceItemCount = path
@@ -237,17 +183,6 @@ export function PathStudioPage({ id }: { id: string }) {
 								</Button>
 							</div>
 						)}
-						<span aria-hidden="true" className="hidden h-5 w-px bg-border sm:block" />
-						<Button
-							type="button"
-							variant={addOpen ? "ghost" : "default"}
-							size="sm"
-							className={addOpen ? undefined : "bg-primary text-primary-foreground hover:bg-primary/90"}
-							onClick={() => setAddOpen((o) => !o)}
-						>
-							{addOpen ? <XIcon className="size-3.5" /> : <PlusIcon className="size-3.5" />}
-							{addOpen ? "Cancel" : "Add node"}
-						</Button>
 					</div>
 				</header>
 
@@ -264,94 +199,6 @@ export function PathStudioPage({ id }: { id: string }) {
 						</div>
 					)}
 
-					{addOpen && (
-						<SettingsCard className="p-4">
-							<form onSubmit={(e) => void handleAddNode(e)} className="flex flex-col gap-3">
-								<h2 className="font-serif text-base font-medium text-foreground">Add node</h2>
-								<div className="grid gap-3 sm:grid-cols-3">
-									<label className="flex flex-col gap-1 sm:col-span-2">
-										<span className="font-ui text-xs font-medium text-foreground">Title</span>
-										<input
-											type="text"
-											value={nodeTitle}
-											onChange={(e) => setNodeTitle(e.target.value)}
-											placeholder="e.g. Processes vs Threads"
-											className="h-9 rounded-md border border-border bg-background px-3 font-ui text-sm text-foreground outline-none focus:border-primary"
-											autoFocus
-										/>
-									</label>
-									<label className="flex flex-col gap-1">
-										<span className="font-ui text-xs font-medium text-foreground">Type</span>
-										<select
-											value={nodeType}
-											onChange={(e) => setNodeType(e.target.value as NodeType)}
-											className="h-9 rounded-md border border-border bg-background px-2 font-ui text-sm text-foreground outline-none focus:border-primary"
-										>
-											{NODE_TYPES.map((t) => (
-												<option key={t} value={t}>
-													{NODE_TYPE_LABEL[t]}
-												</option>
-											))}
-										</select>
-									</label>
-								</div>
-								<div className="grid gap-3 sm:grid-cols-3">
-									<label className="flex flex-col gap-1">
-										<span className="font-ui text-xs font-medium text-foreground">
-											Module index
-										</span>
-										<input
-											type="number"
-											min={0}
-											value={nodeModuleIdx}
-											onChange={(e) => setNodeModuleIdx(Number(e.target.value))}
-											className="h-9 rounded-md border border-border bg-background px-3 font-ui text-sm text-foreground outline-none focus:border-primary"
-										/>
-									</label>
-									<label className="flex flex-col gap-1 sm:col-span-2">
-										<span className="font-ui text-xs font-medium text-foreground">
-											Source anchor (optional)
-										</span>
-										<input
-											type="text"
-											value={nodeAnchor}
-											onChange={(e) => setNodeAnchor(e.target.value)}
-											placeholder="e.g. OSTEP Ch. 26"
-											className="h-9 rounded-md border border-border bg-background px-3 font-ui text-sm text-foreground outline-none focus:border-primary"
-										/>
-									</label>
-								</div>
-								<label className="flex flex-col gap-1">
-									<span className="font-ui text-xs font-medium text-foreground">
-										Goal (optional)
-									</span>
-									<input
-										type="text"
-										value={nodeGoal}
-										onChange={(e) => setNodeGoal(e.target.value)}
-										placeholder="One clear learning objective for this node"
-										className="h-9 rounded-md border border-border bg-background px-3 font-ui text-sm text-foreground outline-none focus:border-primary"
-									/>
-								</label>
-								<div className="flex items-center justify-end gap-2">
-									<Button
-										type="button"
-										variant="ghost"
-										size="sm"
-										disabled={addingNode}
-										onClick={() => setAddOpen(false)}
-									>
-										Cancel
-									</Button>
-									<Button type="submit" size="sm" disabled={addingNode}>
-										{addingNode && <Loader2Icon className="size-3.5 animate-spin" />}
-										Add node
-									</Button>
-								</div>
-							</form>
-						</SettingsCard>
-					)}
-
 					{loading ? (
 						<div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-(--lh-border-subtle) bg-card py-14 font-ui text-sm text-muted-foreground">
 							<Loader2Icon className="size-4 animate-spin" />
@@ -366,14 +213,10 @@ export function PathStudioPage({ id }: { id: string }) {
 							<MessageSquareIcon className="size-5 text-muted-foreground" />
 							<h2 className="font-serif text-xl font-medium text-foreground">No nodes yet</h2>
 							<p className="max-w-lg font-ui text-sm text-muted-foreground">
-								Add nodes directly, attach source files in the Workspace tab, or use the Architect
+								Attach source files in the Workspace tab, or use the Architect
 								tab to design a source-grounded curriculum.
 							</p>
 							<div className="flex flex-wrap gap-2">
-								<Button type="button" size="sm" onClick={() => setAddOpen(true)}>
-									<PlusIcon className="size-3.5" />
-									Add node
-								</Button>
 								<Button
 									type="button"
 									variant="outline"
