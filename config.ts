@@ -17,9 +17,35 @@ export const ROOT = path.dirname(fileURLToPath(import.meta.url));
 // Mutable runtime paths are not deployment assets. Turbopack analyzes each
 // path-producing call independently, so derived paths need their own opt-out.
 // Keep ROOT/teacherPrompt traceable: read-only shipped assets still belong.
-const DATA_ROOT = process.env.LH_DATA_DIR
+export const DATA_ROOT = process.env.LH_DATA_DIR
 	? path.resolve(/* turbopackIgnore: true */ process.env.LH_DATA_DIR)
 	: path.join(/* turbopackIgnore: true */ ROOT, "data");
+
+/**
+ * The ACTIVE profile's data directory (In-App Profiles): DATA_ROOT itself
+ * for the built-in "default" profile, `DATA_ROOT/profiles/<id>` for every
+ * other profile. Mutable by design — switchProfile() retargets it and the
+ * lazy SQLite stores (which call getDb() per request) follow. AUTH_FILE
+ * above stays shared across profiles on purpose (API keys never re-enter).
+ */
+let activeProfileDir: string = DATA_ROOT;
+
+export function getActiveDataDir(): string {
+	return activeProfileDir;
+}
+
+export function getActiveAttachmentsDir(): string {
+	return path.join(/* turbopackIgnore: true */ activeProfileDir, "attachments");
+}
+
+export function setActiveProfileDir(dir: string): void {
+	activeProfileDir = path.resolve(/* turbopackIgnore: true */ dir);
+}
+
+/** Reset the active profile dir to DATA_ROOT (the default profile). */
+export function resetActiveProfileDir(): void {
+	activeProfileDir = DATA_ROOT;
+}
 
 export const PATHS = {
 	root: ROOT,

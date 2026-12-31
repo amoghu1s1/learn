@@ -10,6 +10,31 @@ import * as eventsRoute from "../../routes/events/route.ts";
 import * as ftsSearchRoute from "../../routes/fts-search/route.ts";
 import * as jobsRoute from "../../routes/jobs/route.ts";
 import * as searchRoute from "../../routes/search/route.ts";
+import {
+	ProfileError,
+	createProfile,
+	deleteProfile,
+	listProfiles,
+	renameProfile,
+	switchProfile,
+} from "../../profiles.ts";
+import type { Context } from "hono";
+
+function profileError(c: Context, err: unknown) {
+	if (err instanceof ProfileError) {
+		return c.json({ error: err.message }, err.status as 400 | 404 | 409 | 500);
+	}
+	return c.json({ error: "Profiles request failed." }, 500);
+}
+
+async function readJsonBody(c: Context): Promise<Record<string, unknown>> {
+	try {
+		const body = (await c.req.json()) as unknown;
+		return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+	} catch {
+		return {};
+	}
+}
 
 function escapeHtmlAttr(value: string): string {
 	return value
@@ -92,3 +117,49 @@ systemRoutes.post("/api/attachments", (c) => attachmentsRoute.POST(c.req.raw));
 systemRoutes.post("/api/attachments/pick-folder", (c) => pickFolderRoute.POST(c.req.raw));
 systemRoutes.get("/api/fts-search", (c) => ftsSearchRoute.GET(c.req.raw));
 systemRoutes.get("/api/search", () => searchRoute.GET());
+
+// ─── In-App Profiles ───────────────────────────────────────────────────────
+systemRoutes.get("/api/profiles", (c) => c.json(listProfiles(), 200, { "Cache-Control": "no-store" }));
+
+systemRoutes.post("/api/profiles", async (c) => {
+	try {
+		const body = await readJsonBody(c);
+		const profile = createProfile(typeof body.name === "string" ? body.name : "");
+		return c.json({ profile, ...listProfiles() }, 201);
+	} catch (err) {
+		return profileError(c, err);
+	}
+});
+
+systemRoutes.post("/api/profiles/switch", async (c) => {
+	const body = await readJsonBody(c);
+	const id = typeof body.id === "string" ? body.id : "";
+	const result = switchProfile(id);
+	if (!result.ok) {
+		const busy = "busy" in result && result.busy;
+		return c.json(
+			busy ? { ok: false, busy: true, error: result.error } : { ok: false, error: result.error },
+			busy ? 409 : 404,
+		);
+	}
+	return c.json({ ok: true, ...listProfiles() }, 200);
+});
+
+systemRoutes.patch("/api/profiles/:id", async (c) => {
+	try {
+		const body = await readJsonBody(c);
+		const profile = renameProfile(c.req.param("id"), typeof body.name === "string" ? body.name : "");
+		return c.json({ profile, ...listProfiles() }, 200);
+	} catch (err) {
+		return profileError(c, err);
+	}
+});
+
+systemRoutes.delete("/api/profiles/:id", (c) => {
+	try {
+		deleteProfile(c.req.param("id"));
+		return c.json({ ok: true, ...listProfiles() }, 200);
+	} catch (err) {
+		return profileError(c, err);
+	}
+});

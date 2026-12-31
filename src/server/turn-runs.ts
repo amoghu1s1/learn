@@ -117,6 +117,11 @@ export function runningTurn(chatId: string): PiTurnHandle | undefined {
 	return runs().get(chatId);
 }
 
+/** How many turns are live right now (profile-switch busy guard). */
+export function activeTurnCount(): number {
+	return runs().size;
+}
+
 /** The remote kill: any client (original sender, reattached viewer, future
  *  surfaces) may stop a running turn. not_running mirrors abortJob's
  *  honest 409 — there was nothing to abort, the caller refetches. */

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { PATHS } from "../../../config.ts";
+import { getActiveDataDir } from "../../../config.ts";
 import { applySchema } from "./schema.ts";
 
 const DB_GLOBAL_KEY = "__lhSqliteDb" as const;
@@ -38,10 +38,14 @@ export function openDatabase(dbPath: string): DatabaseSync {
 	return db;
 }
 
-/** Lazy singleton pointing at `<PATHS.data>/learnharness.db`. */
+/**
+ * Lazy singleton pointing at `<active-profile-dir>/learnharness.db`.
+ * The dir is dynamic (config.ts getActiveDataDir): closeDb() +
+ * setActiveProfileDir(next) retargets every lazyPerDb store on next use.
+ */
 export function getDb(): DatabaseSync {
 	if (!g[DB_GLOBAL_KEY]) {
-		g[DB_GLOBAL_KEY] = openDatabase(path.join(PATHS.data, "learnharness.db"));
+		g[DB_GLOBAL_KEY] = openDatabase(path.join(/* turbopackIgnore: true */ getActiveDataDir(), "learnharness.db"));
 	}
 	return g[DB_GLOBAL_KEY];
 }

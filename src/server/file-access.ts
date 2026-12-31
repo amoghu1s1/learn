@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { PATHS } from "../../config.ts";
+import { getActiveAttachmentsDir } from "../../config.ts";
 import type { FileAccessPolicy } from "../agent/tools/file-access.ts";
 import { readFileAccessSettings } from "../store/sqlite/index.ts";
 
@@ -18,7 +18,7 @@ export function expandFolder(folder: string, home: string = os.homedir()): strin
 /** Uploaded hybrid attachments live here and are always readable by tools
  * (read / show_image / pdf / visual) without manual allowlist friction. */
 export function attachmentsDirectory(): string {
-	return path.resolve(/* turbopackIgnore: true */ PATHS.attachments);
+	return path.resolve(/* turbopackIgnore: true */ getActiveAttachmentsDir());
 }
 
 export function fileAccessPolicy(): FileAccessPolicy {

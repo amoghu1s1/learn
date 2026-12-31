@@ -11,8 +11,12 @@ import { settingsRoutes } from "./routes/settings.ts";
 import { sttRoutes } from "./routes/stt.ts";
 import { injectBootIntoHtml, systemRoutes } from "./routes/system.ts";
 import { themesRoutes } from "./routes/themes.ts";
+import { initProfiles } from "../profiles.ts";
 
 export function createHonoApp(): Hono {
+	// Point the active profile dir at the persisted active profile before
+	// the first getDb() (idempotent reload; boot calls this once).
+	initProfiles();
 	const app = new Hono();
 
 	// Security middleware (replaces Next.js proxy.ts)

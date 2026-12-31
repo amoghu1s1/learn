@@ -10,7 +10,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { nanoid } from "nanoid";
-import { PATHS } from "../../../../config.ts";
+import { getActiveAttachmentsDir } from "../../../../config.ts";
 import { FormBodyLimitError, readBoundedFormData } from "../../../../lib/bounded-form-data.ts";
 
 
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
 		return Response.json({ error: "No files uploaded." }, { status: 400 });
 	}
 
-	const attachmentsRoot = path.resolve(/* turbopackIgnore: true */ PATHS.attachments);
+	const attachmentsRoot = path.resolve(/* turbopackIgnore: true */ getActiveAttachmentsDir());
 	const paths: string[] = [];
 	try {
 		for (const file of files) {
