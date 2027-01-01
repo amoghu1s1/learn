@@ -311,6 +311,7 @@ export const updatePathInputSchema = Type.Object({
 	sourceSpine: Type.Optional(Type.Array(sourceSpineEntrySchema)),
 	modules: Type.Optional(Type.Array(learningPathModuleSchema)),
 	architectChatId: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()])),
+	removeNodeIds: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 128 }))),
 });
 export type UpdatePathInput = Static<typeof updatePathInputSchema>;
 
@@ -367,6 +368,7 @@ export const updateLearningPathToolSchema = Type.Object({
 	sourceSpine: Type.Optional(Type.Array(sourceSpineEntrySchema)),
 	modules: Type.Optional(Type.Array(learningPathModuleSchema)),
 	addNodes: Type.Optional(Type.Array(createNodeInputSchema)),
+	removeNodeIds: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 128 }))),
 	updateNodes: Type.Optional(
 		Type.Array(
 			Type.Object({

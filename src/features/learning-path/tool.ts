@@ -119,7 +119,7 @@ function createArchitectTools(
 	const updatePathTool: AgentTool<typeof updateLearningPathToolSchema> = {
 		name: UPDATE_LEARNING_PATH_TOOL,
 		label: UPDATE_LEARNING_PATH_TOOL,
-		description: "Refine an existing Learning Path (metadata, add nodes, or patch existing nodes without deleting learner state).",
+		description: "Refine an existing Learning Path (metadata, add nodes, patch existing nodes, or remove nodes via removeNodeIds when the learner explicitly asks to delete/merge them).",
 		parameters: updateLearningPathToolSchema,
 		executionMode: "sequential",
 		execute: async (_toolCallId, input) => {
@@ -129,23 +129,40 @@ function createArchitectTools(
 				const unknown = input.updateNodes.map((u) => u.id).filter((id) => { const n = store.getNode(id); return !n || n.pathId !== input.pathId; });
 				if (unknown.length) return invalidInputResult(UPDATE_LEARNING_PATH_TOOL, [`Unknown node id(s) for path "${input.pathId}": ${unknown.join(", ")}`]);
 			}
-			if (input.title !== undefined || input.goal !== undefined || input.sourceSpine !== undefined || input.modules !== undefined) {
+			const removeNodeIds = [...new Set(input.removeNodeIds ?? [])];
+			if (removeNodeIds.length) {
+				const knownIds = new Set(existing.nodes.map((n) => n.id));
+				const unknown = removeNodeIds.filter((id) => !knownIds.has(id));
+				if (unknown.length) return invalidInputResult(UPDATE_LEARNING_PATH_TOOL, [`Unknown node id(s) for path "${input.pathId}": ${unknown.join(", ")}`]);
+				const overlap = [
+					...(input.updateNodes ?? []).map((u) => u.id),
+					...(input.addNodes ?? []).map((n) => n.id).filter((id): id is string => Boolean(id)),
+				].filter((id) => removeNodeIds.includes(id));
+				if (overlap.length) return invalidInputResult(UPDATE_LEARNING_PATH_TOOL, [`Node id(s) cannot be both removed and updated/added in one call: ${[...new Set(overlap)].join(", ")}`]);
+			}
+			if (input.title !== undefined || input.goal !== undefined || input.sourceSpine !== undefined || input.modules !== undefined || removeNodeIds.length) {
 				store.updatePath(input.pathId, {
 					title: input.title,
 					goal: input.goal,
 					sourceSpine: input.sourceSpine,
 					modules: input.modules,
+					...(removeNodeIds.length ? { removeNodeIds } : {}),
 				});
 			}
+			const removedSet = new Set(removeNodeIds);
 			const added = (input.addNodes ?? []).map((n) => store.addNode(input.pathId, { ...n, status: "unstarted" as const })).filter(Boolean);
 			const updated = (input.updateNodes ?? [])
-				.map((u) => store.updateNode(u.id, u.patch))
+				.map((u) => store.updateNode(u.id, u.patch.interleaveIds
+					? { ...u.patch, interleaveIds: u.patch.interleaveIds.filter((id) => !removedSet.has(id)) }
+					: u.patch))
 				.filter(Boolean);
 			return jsonToolResult({
 				ok: true,
 				pathId: input.pathId,
 				addedCount: added.length,
 				updatedCount: updated.length,
+				removedCount: removeNodeIds.length,
+				removedNodeIds: removeNodeIds,
 			});
 		},
 	};

@@ -928,4 +928,73 @@ describe("learning-path v5 vertical slice", () => {
 		} finally { db.close(); }
 	});
 
+	it("removeNodeIds deletes nodes, prunes interleaveIds, re-indexes nodeIdx, and cleans linked rows without FK errors", async () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			insertChat(db, "arch_rm", "Arch", "architect");
+			insertChat(db, "teach_rm", "Teach", "teach");
+			store.createPath({
+				id: "lp_rm", title: "RM", architectChatId: "arch_rm",
+				nodes: [
+					{ id: "rm_a", moduleIdx: 0, nodeIdx: 0, type: "holistic", title: "A" },
+					{ id: "rm_b", moduleIdx: 0, nodeIdx: 1, type: "concept", title: "B" },
+					{ id: "rm_c", moduleIdx: 0, nodeIdx: 2, type: "concept", title: "C", interleaveIds: ["rm_b", "rm_a"] },
+					{ id: "rm_d", moduleIdx: 1, nodeIdx: 0, type: "concept", title: "D", interleaveIds: ["rm_b"] },
+				],
+			});
+			// Linked dependents on the node being removed.
+			store.linkChat("teach_rm", "lp_rm", "rm_b");
+			db.prepare(`INSERT INTO readings (id,kind,title,status,path_node_id,snapshot_json,content_md,created_at,updated_at) VALUES ('rd_rm','primer','R','ready','rm_b','{}','','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run();
+			db.prepare(`INSERT INTO mistakes (id,status,source_kind,path_node_id,subject,concept,cause,why_happened,how_to_avoid,created_at,updated_at) VALUES ('mst_rm','saved','teach','rm_b','S','C','Mix-up','W','H','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run();
+			const pivot = store.createPivot({ pathId: "lp_rm", nodeId: "rm_b", pivotType: "bridge", diagnosis: "gap" });
+			store.saveArtifact("lp_rm", "rm_b", { kind: "note", title: "Art", contentMd: "body" });
+
+			const archTools = createLearningPathTools({ store, chatId: "arch_rm", kind: "architect" });
+			const tool = archTools["update_learning_path"] as unknown as { execute: (id: string, a: unknown) => Promise<{ details: unknown; isError?: boolean }> };
+			const out = await tool.execute("c1", { pathId: "lp_rm", removeNodeIds: ["rm_b"] });
+			assert.notEqual(out.isError, true);
+			assert.equal((out.details as { removedCount: number }).removedCount, 1);
+
+			assert.equal(store.getNode("rm_b"), null);
+			const detail = store.getPath("lp_rm");
+			assert.ok(detail);
+			assert.deepEqual(detail.nodes.map((n) => n.id), ["rm_a", "rm_c", "rm_d"]);
+			assert.deepEqual(detail.nodes.map((n) => n.nodeIdx), [0, 1, 0]);
+			assert.deepEqual(store.getNode("rm_c")?.interleaveIds, ["rm_a"]);
+			assert.deepEqual(store.getNode("rm_d")?.interleaveIds, []);
+			// Dependents cleaned without FK errors.
+			assert.equal((db.prepare("SELECT path_node_id FROM readings WHERE id='rd_rm'").get() as { path_node_id: string | null }).path_node_id, null);
+			assert.equal((db.prepare("SELECT path_node_id FROM mistakes WHERE id='mst_rm'").get() as { path_node_id: string | null }).path_node_id, null);
+			assert.equal(store.getChatLink("teach_rm"), null);
+			assert.equal(detail.chatLinks.length, 0);
+			assert.equal(detail.artifacts.length, 0);
+			assert.equal(detail.pivots.find((p) => p.id === pivot.id)?.nodeId, null);
+		} finally { db.close(); }
+	});
+
+	it("removeNodeIds with unknown id returns error cleanly and deletes nothing", async () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			insertChat(db, "arch_rm2", "Arch", "architect");
+			store.createPath({
+				id: "lp_rm2", title: "RM2", architectChatId: "arch_rm2",
+				nodes: [
+					{ id: "rm2_a", moduleIdx: 0, nodeIdx: 0, type: "concept", title: "A" },
+					{ id: "rm2_b", moduleIdx: 0, nodeIdx: 1, type: "concept", title: "B" },
+				],
+			});
+			const archTools = createLearningPathTools({ store, chatId: "arch_rm2", kind: "architect" });
+			const tool = archTools["update_learning_path"] as unknown as { execute: (id: string, a: unknown) => Promise<{ details: unknown; isError?: boolean }> };
+			const out = await tool.execute("c1", { pathId: "lp_rm2", removeNodeIds: ["rm2_a", "no_such_node"] });
+			assert.equal(out.isError, true);
+			assert.match(JSON.stringify(out.details), /no_such_node/);
+			assert.deepEqual(store.getPath("lp_rm2")?.nodes.map((n) => n.id), ["rm2_a", "rm2_b"]);
+			// Store-level validation also rejects unknown ids.
+			assert.throws(() => store.updatePath("lp_rm2", { removeNodeIds: ["no_such_node"] }), /Unknown node id/);
+			assert.deepEqual(store.getPath("lp_rm2")?.nodes.map((n) => n.id), ["rm2_a", "rm2_b"]);
+		} finally { db.close(); }
+	});
+
 });

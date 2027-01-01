@@ -699,28 +699,85 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 			const nextArchitectChatId =
 				patch.architectChatId === undefined ? existing.architectChatId : patch.architectChatId;
 			const nextModules = patch.modules !== undefined ? normalizeModulesInput(patch.modules) : (existing.modules ?? []);
-			if (hasColumn(db, "learning_paths", "modules_json")) {
-				db.prepare(
-					`UPDATE learning_paths
-					 SET title = ?, goal = ?, source_spine_json = ?, modules_json = ?, architect_chat_id = ?, updated_at = ?
-					 WHERE id = ?`,
-				).run(nextTitle, nextGoal, JSON.stringify(nextSpine), JSON.stringify(nextModules), nextArchitectChatId, now, id);
-			} else {
-				db.prepare(
-					`UPDATE learning_paths
-					 SET title = ?, goal = ?, source_spine_json = ?, architect_chat_id = ?, updated_at = ?
-					 WHERE id = ?`,
-				).run(nextTitle, nextGoal, JSON.stringify(nextSpine), nextArchitectChatId, now, id);
-			}
-			return {
-				...existing,
-				title: nextTitle,
-				goal: nextGoal,
-				sourceSpine: nextSpine,
-				modules: nextModules,
-				architectChatId: nextArchitectChatId,
-				updatedAt: now,
-			};
+			const removeNodeIds = [...new Set(patch.removeNodeIds ?? [])];
+			return withTransaction(db, () => {
+				if (removeNodeIds.length > 0) {
+					// Validate every ID exists on this path before mutating anything.
+					const rows = db
+						.prepare("SELECT id FROM learning_path_nodes WHERE path_id = ?")
+						.all(id) as unknown as Array<{ id: string }>;
+					const known = new Set(rows.map((r) => r.id));
+					const unknown = removeNodeIds.filter((n) => !known.has(n));
+					if (unknown.length > 0) {
+						throw new Error(`Unknown node id(s) for path "${id}": ${unknown.join(", ")}`);
+					}
+					const placeholders = removeNodeIds.map(() => "?").join(", ");
+					// Dependent rows: chats/artifacts FK CASCADE and pivots FK SET NULL,
+					// but readings/mistakes path_node_id has no FK — clean up explicitly
+					// so deletion works regardless of PRAGMA foreign_keys.
+					if (hasTable(db, "readings")) {
+						try { db.prepare(`UPDATE readings SET path_node_id = NULL WHERE path_node_id IN (${placeholders})`).run(...removeNodeIds); } catch { /* table shape variant */ }
+					}
+					if (hasTable(db, "mistakes")) {
+						try { db.prepare(`UPDATE mistakes SET path_node_id = NULL WHERE path_node_id IN (${placeholders})`).run(...removeNodeIds); } catch { /* table shape variant */ }
+					}
+					try { db.prepare(`DELETE FROM learning_path_chats WHERE node_id IN (${placeholders})`).run(...removeNodeIds); } catch { /* ignore */ }
+					try { db.prepare(`DELETE FROM learning_path_artifacts WHERE node_id IN (${placeholders})`).run(...removeNodeIds); } catch { /* ignore */ }
+					try { db.prepare(`UPDATE learning_path_pivots SET node_id = NULL WHERE node_id IN (${placeholders})`).run(...removeNodeIds); } catch { /* ignore */ }
+					if (hasColumn(db, "learning_path_pivots", "inserted_node_id")) {
+						try { db.prepare(`UPDATE learning_path_pivots SET inserted_node_id = NULL WHERE inserted_node_id IN (${placeholders})`).run(...removeNodeIds); } catch { /* ignore */ }
+					}
+					db.prepare(`DELETE FROM learning_path_nodes WHERE path_id = ? AND id IN (${placeholders})`).run(id, ...removeNodeIds);
+					// Prune deleted ids from survivors' interleaveIds (the only id-list
+					// field on nodes; there is no prereqIds column) and re-index nodeIdx
+					// sequentially within each module.
+					const removed = new Set(removeNodeIds);
+					const survivors = db
+						.prepare("SELECT id, module_idx, node_idx, interleave_ids_json FROM learning_path_nodes WHERE path_id = ? ORDER BY module_idx ASC, node_idx ASC, id ASC")
+						.all(id) as unknown as Array<{ id: string; module_idx: number; node_idx: number; interleave_ids_json: string }>;
+					const byModule = new Map<number, typeof survivors>();
+					for (const row of survivors) {
+						const list = byModule.get(row.module_idx) ?? [];
+						list.push(row);
+						byModule.set(row.module_idx, list);
+					}
+					for (const list of byModule.values()) {
+						list.forEach((row, idx) => {
+							const interleave = parseJson<unknown>(row.interleave_ids_json, []);
+							const pruned = Array.isArray(interleave)
+								? interleave.filter((v): v is string => typeof v === "string" && !removed.has(v))
+								: [];
+							const interleaveChanged = JSON.stringify(pruned) !== JSON.stringify(Array.isArray(interleave) ? interleave : []);
+							if (idx !== row.node_idx || interleaveChanged) {
+								db.prepare("UPDATE learning_path_nodes SET node_idx = ?, interleave_ids_json = ?, updated_at = ? WHERE id = ?")
+									.run(idx, JSON.stringify(pruned), now, row.id);
+							}
+						});
+					}
+				}
+				if (hasColumn(db, "learning_paths", "modules_json")) {
+					db.prepare(
+						`UPDATE learning_paths
+						 SET title = ?, goal = ?, source_spine_json = ?, modules_json = ?, architect_chat_id = ?, updated_at = ?
+						 WHERE id = ?`,
+					).run(nextTitle, nextGoal, JSON.stringify(nextSpine), JSON.stringify(nextModules), nextArchitectChatId, now, id);
+				} else {
+					db.prepare(
+						`UPDATE learning_paths
+						 SET title = ?, goal = ?, source_spine_json = ?, architect_chat_id = ?, updated_at = ?
+						 WHERE id = ?`,
+					).run(nextTitle, nextGoal, JSON.stringify(nextSpine), nextArchitectChatId, now, id);
+				}
+				return {
+					...existing,
+					title: nextTitle,
+					goal: nextGoal,
+					sourceSpine: nextSpine,
+					modules: nextModules,
+					architectChatId: nextArchitectChatId,
+					updatedAt: now,
+				};
+			});
 		},
 
 		deletePath(id) {
