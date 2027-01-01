@@ -25,6 +25,7 @@ import { SettingsDialogBody, SettingsDialogProvider } from "../components/settin
 import { KEYBOARD_ACTIONS } from "../src/core/index.ts";
 import { DictationLanguageSetting } from "../components/dictation-language.tsx";
 import { SettingsMenuTrigger } from "../components/settings/controls.tsx";
+import { DiscordSection, DEFAULT_DISCORD_APPLICATION_ID } from "../components/settings/discord-section.tsx";
 
 function renderToStaticMarkup(node: React.ReactNode) {
 	return renderStatic(<InteractionLayersProvider>{node}</InteractionLayersProvider>);
@@ -59,6 +60,7 @@ describe("SettingsDialog (the designed surface, SSR)", () => {
 			["appearance", "Appearance", "palette"],
 			["keyboard", "Keyboard", "keyboard"],
 			["graph", "Graph", "network"],
+			["discord", "Discord", "radio"],
 		];
 		assert.ok(document.querySelector('[data-testid="settings-nav"]')!.classList.contains("w-52"));
 		assert.ok(document.querySelector('[data-testid="settings-dialog"]')!.classList.contains("w-[920px]"), "overall dialog width is unchanged");
@@ -81,12 +83,12 @@ describe("SettingsDialog (the designed surface, SSR)", () => {
 		}
 	});
 
-	it("the dialog frame: role=dialog + the ✕ + the five-section nav, Providers first (no empty General tab)", () => {
+	it("the dialog frame: role=dialog + the ✕ + the six-section nav, Providers first (no empty General tab)", () => {
 		const html = renderToStaticMarkup(<SettingsDialogBody onClose={() => {}} />);
 		assert.ok(html.includes('role="dialog"'));
 		assert.ok(html.includes('aria-modal="true"'));
 		assert.ok(html.includes('aria-label="Close settings"'));
-		for (const id of ["keys", "agent", "appearance", "graph", "keyboard"]) {
+		for (const id of ["keys", "agent", "appearance", "graph", "discord", "keyboard"]) {
 			assert.ok(html.includes(`data-testid="settings-nav-${id}"`), id);
 		}
 		assert.ok(!html.includes('data-testid="settings-nav-general"'), "the empty General tab is gone");
@@ -360,6 +362,33 @@ describe("GraphSection — master switch + chunk budget (wave 7 + 2026-10-02)", 
 		);
 		assert.ok(tagOf(html, "input-chunk-tokens").includes('value="6000"'));
 		assert.ok(html.includes(">6000 tok</"));
+	});
+});
+
+describe("DiscordSection (thin SSR)", () => {
+	it("defaults every toggle on, shows the factory Application ID, and renders the status/reconnect row", () => {
+		const html = renderToStaticMarkup(<DiscordSection discord={undefined} onSectionChange={() => true} />);
+		assert.ok(html.includes('data-testid="discord-status-row"'));
+		assert.ok(html.includes('data-testid="discord-reconnect"'));
+		assert.ok(html.includes(">Reconnect</button>") || html.includes("Reconnect"));
+		for (const id of [
+			"toggle-enable-discord-rich-presence",
+			"toggle-show-titles",
+			"toggle-show-live-phase-progress",
+			"toggle-show-graph-stats",
+			"toggle-show-elapsed-time",
+		]) {
+			assert.ok(tagOf(html, id).includes('aria-checked="true"'), id);
+		}
+		assert.ok(tagOf(html, "input-discord-application-id").includes(`value="${DEFAULT_DISCORD_APPLICATION_ID}"`));
+		assert.ok(html.includes("Show session, learning path, and reading titles"));
+	});
+
+	it("a stored off record dims the show toggles", () => {
+		const html = renderToStaticMarkup(<DiscordSection discord={{ enabled: false, showTitle: false }} onSectionChange={() => true} />);
+		assert.ok(tagOf(html, "toggle-enable-discord-rich-presence").includes('aria-checked="false"'));
+		assert.ok(tagOf(html, "toggle-show-titles").includes('aria-checked="false"'));
+		assert.ok(html.split('data-testid="discord-row-show-title"')[1]?.includes("opacity-40"));
 	});
 });
 

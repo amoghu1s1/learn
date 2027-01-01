@@ -154,6 +154,10 @@ export async function PUT(request: Request, ctx: { params: Promise<{ section: st
 		}
 	}
 	const stored = writeSettingsRecord(next);
+	if (section === "discord") {
+		const { onDiscordSettingsUpdated } = await import("../../../../features/discord-presence/index.ts");
+		await onDiscordSettingsUpdated().catch(() => undefined);
+	}
 	// Only a successful durable write changes admission. Increasing the
 	// limit immediately drains queued requests; decreasing never cancels active work.
 	refreshWorkerRequestAdmission();

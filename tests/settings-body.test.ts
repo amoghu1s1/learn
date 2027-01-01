@@ -308,7 +308,7 @@ describe("SETTINGS_SECTIONS (the route's section map)", () => {
 		// owner q54): plugin records' host-owned extraction switches.
 		assert.deepEqual(
 			Object.keys(SETTINGS_SECTIONS),
-			["general", "chat", "agent", "appearance", "graph", "compaction", "practice", "models", "dictation", "antigravity"],
+			["general", "chat", "agent", "appearance", "graph", "compaction", "practice", "models", "dictation", "antigravity", "discord"],
 		);
 	});
 });

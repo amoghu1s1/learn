@@ -33,7 +33,7 @@ import {
 	type ReactNode,
 	type RefObject,
 } from "react";
-import { BotIcon, CheckIcon, KeyIcon, KeyboardIcon, NetworkIcon, PaletteIcon, SearchIcon, XIcon, type SvgIcon } from "@/components/icons";
+import { BotIcon, CheckIcon, KeyIcon, KeyboardIcon, NetworkIcon, PaletteIcon, RadioIcon, SearchIcon, XIcon, type SvgIcon } from "@/components/icons";
 import { HostDialog } from "@/components/host-dialog";
 import { useInteractionLayers, type CloseOutcome } from "@/components/interaction-layers";
 import {
@@ -56,6 +56,7 @@ import { KeysSection } from "./keys-section.tsx";
 import { Hint } from "@/components/ui/hint";
 import { AppearanceSection, GraphSection, StartExpandedSwitches } from "./appearance-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
+import { DiscordSection, type DiscordSettings } from "./discord-section.tsx";
 
 /** Owner (2026-09-20): hints earn their place — mechanics-explaining
  *  prose is out; only the keyboard note stays (storage location is a
@@ -66,6 +67,7 @@ const SECTIONS = [
 	{ id: "appearance", label: "Appearance", icon: PaletteIcon, group: "Interface" },
 	{ id: "keyboard", label: "Keyboard", icon: KeyboardIcon, hint: "Stored on this device", group: "Interface" },
 	{ id: "graph", label: "Graph", icon: NetworkIcon, group: "Workspace" },
+	{ id: "discord", label: "Discord", icon: RadioIcon, group: "Workspace" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -92,6 +94,7 @@ const QUICK_JUMP_ITEMS: readonly QuickJumpItem[] = [
 	{ section: "appearance", label: "Typography & dyslexia preset", keywords: "font size width line height letter spacing word spacing serif ligatures heading weight dyslexia transcript" },
 	{ section: "appearance", label: "Start expanded", keywords: "expand disclosure default thinking" },
 	{ section: "graph", label: "Graph extraction & rendering", keywords: "graph extraction rendering chunk budget tokens" },
+	{ section: "discord", label: "Discord Rich Presence", keywords: "discord presence rich rpc application id status reconnect activity" },
 	{ section: "keyboard", label: "Keyboard shortcuts", keywords: "keyboard shortcut keybind rebind chord hotkeys" },
 ];
 
@@ -339,7 +342,7 @@ export function SettingsDialogBody({
 	 *  schema mistake caught by the validation surface). */
 	const write = useCallback(
 		async (
-			section: "general" | "agent" | "models" | "appearance" | "graph" | "compaction" | "practice" | "records",
+			section: "general" | "agent" | "models" | "appearance" | "graph" | "discord" | "compaction" | "practice" | "records",
 			body: object,
 			confirms?: (stored: UserSettings) => boolean,
 		): Promise<boolean> => {
@@ -379,7 +382,7 @@ export function SettingsDialogBody({
 					// appearance saved by an earlier, still-pending section request.
 					onAppearanceChange(stored.appearance);
 				}
-				notifySettingsSaved(section);
+				notifySettingsSaved(section as unknown as Parameters<typeof notifySettingsSaved>[0]);
 				flashSaved();
 				return confirms?.(stored) ?? true;
 			} catch (error) {
@@ -647,6 +650,19 @@ export function SettingsDialogBody({
 										graph={record.graph}
 										onSectionChange={(next: GraphSettings) =>
 											write("graph", next)
+										}
+									/>
+								</SettingsSection>
+							)}
+							{active === "discord" && (
+								<SettingsSection
+									title="Discord"
+									testid="section-discord"
+								>
+									<DiscordSection
+										discord={record.discord}
+										onSectionChange={(next: DiscordSettings) =>
+											write("discord", next)
 										}
 									/>
 								</SettingsSection>

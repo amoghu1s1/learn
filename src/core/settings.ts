@@ -567,6 +567,25 @@ export interface CompactionSettings {
  *  extraction absent = on; off = no trigger, no ring, manual extract refused. */
 export type RecordsSettings = Record<string, { extraction?: boolean }>;
 
+/** Native Discord Rich Presence settings (delta section). The application
+ *  id is the Discord app whose rich-presence assets (key `logo`) Discord
+ *  renders; it is public config, never a refactor of the client secret. */
+export interface DiscordPresenceSettings {
+	enabled?: boolean;
+	applicationId?: string;
+	showTitle?: boolean;
+	showPhase?: boolean;
+	showStats?: boolean;
+	showTime?: boolean;
+}
+
+export const DEFAULT_DISCORD_APPLICATION_ID = "1588382183138005135";
+
+/** A Discord application id: 17–20 ASCII digits. */
+export function isValidDiscordApplicationId(value: unknown): value is string {
+	return typeof value === "string" && /^\d{17,20}$/.test(value);
+}
+
 /** Practice v2 default session dials (delta section). */
 export interface PracticeSettings {
 	defaultCoaching?: PracticeCoachingLevel;
@@ -593,6 +612,7 @@ export interface UserSettings {
 	records?: RecordsSettings;
 	compaction?: CompactionSettings;
 	practice?: PracticeSettings;
+	discord?: DiscordPresenceSettings;
 	[key: string]: unknown;
 }
 
@@ -633,6 +653,7 @@ export interface FactorySettings {
 	graph: Required<GraphSettings>;
 	compaction: Required<CompactionSettings>;
 	practice: Required<PracticeSettings>;
+	discord: Required<DiscordPresenceSettings>;
 }
 
 export const FACTORY_SETTINGS: FactorySettings = {
@@ -668,6 +689,14 @@ export const FACTORY_SETTINGS: FactorySettings = {
 		defaultDepth: "adaptive",
 		defaultPresentation: "auto",
 		defaultVerifySolutions: false,
+	},
+	discord: {
+		enabled: true,
+		applicationId: DEFAULT_DISCORD_APPLICATION_ID,
+		showTitle: true,
+		showPhase: true,
+		showStats: true,
+		showTime: true,
 	},
 };
 
@@ -1008,6 +1037,18 @@ function sanitizeCompaction(raw: Record<string, unknown>): CompactionSettings {
 	return out;
 }
 
+function sanitizeDiscord(raw: Record<string, unknown>): DiscordPresenceSettings {
+	const out: DiscordPresenceSettings = {};
+	const enabled = boolOrDrop(raw.enabled);
+	if (enabled !== undefined) out.enabled = enabled;
+	if (isValidDiscordApplicationId(raw.applicationId)) out.applicationId = raw.applicationId;
+	for (const key of ["showTitle", "showPhase", "showStats", "showTime"] as const) {
+		const v = boolOrDrop(raw[key]);
+		if (v !== undefined) out[key] = v;
+	}
+	return out;
+}
+
 function sanitizePractice(raw: Record<string, unknown>): PracticeSettings {
 	const out: PracticeSettings = {};
 	if (isPracticeCoachingLevel(raw.defaultCoaching)) out.defaultCoaching = raw.defaultCoaching;
@@ -1069,6 +1110,9 @@ export function sanitizeUserSettings(raw: unknown): UserSettings | null {
 	}
 	if (r.practice !== undefined && r.practice !== null && typeof r.practice === "object" && !Array.isArray(r.practice)) {
 		out.practice = sanitizePractice(r.practice as Record<string, unknown>);
+	}
+	if (r.discord !== undefined && r.discord !== null && typeof r.discord === "object" && !Array.isArray(r.discord)) {
+		out.discord = sanitizeDiscord(r.discord as Record<string, unknown>);
 	}
 	// Unknown top-level keys ride along untouched (forward-compat). One
 	// known-DEAD key is stripped instead of riding: `chat` (the old

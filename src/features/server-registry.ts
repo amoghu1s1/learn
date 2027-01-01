@@ -6,6 +6,7 @@ import { readingsServer } from "./readings/index.ts";
 import { learningPathServer } from "./learning-path/index.ts";
 import { sentenceReaderServer } from "./sentence-reader/index.ts";
 import { sideChatsServer } from "./side-chats/index.ts";
+import { discordPresenceServer } from "./discord-presence/index.ts";
 
 /**
  * Static server-side feature registry.
@@ -19,4 +20,5 @@ export const SERVER_FEATURES: readonly ServerFeature[] = [
 	learningPathServer,
 	sideChatsServer,
 	sentenceReaderServer,
+	discordPresenceServer,
 ];

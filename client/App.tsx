@@ -10,6 +10,7 @@ import { NewSession } from "@/components/new-session";
 import { ChatFromSeed } from "@/components/chat";
 import { Link } from "@/components/navigation";
 import { CommandPalette } from "@/components/command-palette";
+import { DiscordPresenceReporter } from "@/src/features/discord-presence/ui/DiscordPresenceReporter";
 import { SentenceReaderOverlay } from "@/src/features/sentence-reader/ui/SentenceReaderOverlay";
 import { LogMistakeDialog } from "@/src/features/mistakes/ui/LogMistakeDialog";
 import { FEATURE_ROUTES } from "@/src/features/client-registry";
@@ -248,6 +249,7 @@ export function App() {
 								))}
 								<Route>{() => <NotFound />}</Route>
 							</Switch>
+							<DiscordPresenceReporter />
 							<CommandPalette />
 							<SentenceReaderOverlay />
 							<LogMistakeDialog />

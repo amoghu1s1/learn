@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { createHonoApp } from "./app.ts";
+import { startDiscordPresence, stopDiscordPresence } from "../../features/discord-presence/index.ts";
 
 const hostname = process.env.HOST ?? "localhost";
 const port = Number(process.env.PORT ?? (process.env.NODE_ENV === "production" ? 3000 : 3001));
@@ -17,8 +18,13 @@ const server = serve(
 	},
 );
 
+void startDiscordPresence().catch((err) => {
+	console.error("Discord Rich Presence failed to start:", err);
+});
+
 function shutdown(signal: string) {
 	console.log(`Received ${signal}, shutting down...`);
+	void stopDiscordPresence().catch(() => undefined);
 	server.close((err) => {
 		if (err) {
 			console.error("Error during shutdown:", err);

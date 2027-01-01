@@ -36,8 +36,10 @@ import type {
 	ModelSlot,
 	RecordsSettings,
 	RoleModelOverride,
+	DiscordPresenceSettings,
 } from "../core/settings.ts";
 import {
+	isValidDiscordApplicationId,
 	BACKGROUND_MODEL_ROLES,
 	CACHE_RETENTIONS,
 	COMPACTION_THRESHOLD_FLOOR,
@@ -636,6 +638,28 @@ export function parsePracticeSettingsBody(body: unknown): SettingsBodyResult<Pra
 	return { ok: true, settings: out };
 }
 
+/** discord: native Discord Rich Presence. Strict write side: booleans only,
+ *  and applicationId must be 17–20 ASCII digits when present. Replace-whole
+ *  like every section ({} clears to factory defaults at resolution). */
+export function parseDiscordSettingsBody(body: unknown): SettingsBodyResult<DiscordPresenceSettings> {
+	const raw = asRecord(body);
+	if (!raw) return { ok: false, error: "Invalid JSON body" };
+	const settings: DiscordPresenceSettings = {};
+	for (const key of ["enabled", "showTitle", "showPhase", "showStats", "showTime"] as const) {
+		if (raw[key] !== undefined) {
+			if (typeof raw[key] !== "boolean") return { ok: false, error: `${key} must be a boolean` };
+			settings[key] = raw[key] as boolean;
+		}
+	}
+	if (raw.applicationId !== undefined) {
+		if (!isValidDiscordApplicationId(raw.applicationId)) {
+			return { ok: false, error: "applicationId must be 17-20 digits" };
+		}
+		settings.applicationId = raw.applicationId;
+	}
+	return { ok: true, settings };
+}
+
 /** The section→parser map for PUT /api/settings/[section]. The custom endpoint
  *  is NOT a section — it connects via POST /api/custom-provider. */
 export const SETTINGS_SECTIONS = {
@@ -649,6 +673,7 @@ export const SETTINGS_SECTIONS = {
 	models: parseModelsSettingsBody,
 	dictation: parseDictationSettingsBody,
 	antigravity: parseAntigravitySettingsBody,
+	discord: parseDiscordSettingsBody,
 } as const;
 
 export type SettingsSectionName = keyof typeof SETTINGS_SECTIONS;
