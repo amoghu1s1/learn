@@ -19,6 +19,7 @@ import {
 } from "../src/features/discord-presence/ipc.ts";
 import {
 	buildActivity,
+	cleanPresenceTitle,
 	fitText,
 	type ResolvedDiscordSettings,
 } from "../src/features/discord-presence/activity.ts";
@@ -189,14 +190,40 @@ describe("fitText", () => {
 	});
 });
 
+describe("cleanPresenceTitle", () => {
+	it("strips duplicate prefixes repeatably, case-insensitively", () => {
+		assert.equal(cleanPresenceTitle("Practice: How a C Program Compiles and Runs"), "How a C Program Compiles and Runs");
+		assert.equal(cleanPresenceTitle("practicing:  Practice:   Fractions"), "Fractions");
+		assert.equal(cleanPresenceTitle("Teach: Teaching: Algebra Basics"), "Algebra Basics");
+		assert.equal(cleanPresenceTitle("Learning Path: Calculus Path"), "Calculus Path");
+		assert.equal(cleanPresenceTitle("  Reading:\n Fourier   Notes "), "Fourier Notes");
+		assert.equal(cleanPresenceTitle("Architect: System Design"), "System Design");
+		assert.equal(cleanPresenceTitle("Practice:"), "");
+		assert.equal(cleanPresenceTitle(""), "");
+	});
+
+	it("shortens long subtitles and trailing parentheticals past 36 chars", () => {
+		assert.equal(cleanPresenceTitle("Modern C: Programming Fundamentals & Memory Management"), "Modern C");
+		assert.equal(
+			cleanPresenceTitle("Declarations vs. Definitions vs. Statements (and Object, Type, Value, Identifier)"),
+			"Declarations vs. Definitions vs. Statements",
+		);
+		assert.equal(cleanPresenceTitle("Teach: Declarations vs. Definitions vs. Statements (and Object, Type, Value, Identifier)"), "Declarations vs. Definitions vs. Statements");
+		assert.equal(cleanPresenceTitle("Pointers in Depth — A Long Subtitle Goes On And On"), "Pointers in Depth");
+		// Short titles keep their parenthetical / subtitle.
+		assert.equal(cleanPresenceTitle("Algebra (Basics)"), "Algebra (Basics)");
+		assert.equal(cleanPresenceTitle("Modern C: Basics"), "Modern C: Basics");
+	});
+});
+
 describe("buildActivity", () => {
 	it("teach chat: title, phase, message count", () => {
 		const a = buildActivity({
 			path: "/chat/abc", settings: baseSettings,
 			chat: { title: "Algebra Basics", kind: "teach", phase: "probe", messageCount: 12 },
 		});
-		assert.equal(a?.details, "Learning: Algebra Basics");
-		assert.equal(a?.state, "Probing · 12 messages");
+		assert.equal(a?.details, "Algebra Basics");
+		assert.equal(a?.state, "Lesson · Probing · 12 messages");
 		assert.equal(a?.assets?.large_image, "logo");
 		assert.equal(a?.assets?.large_text, "Learn");
 		assert.equal(a?.assets?.small_image, "teach");
@@ -209,7 +236,8 @@ describe("buildActivity", () => {
 			path: "/chat/abc", settings: { ...baseSettings, showTitle: false },
 			chat: { title: "Secret Lesson", kind: "teach", phase: "teach", messageCount: 3 },
 		});
-		assert.equal(a?.details, "Learning: a private lesson");
+		assert.equal(a?.details, "Private lesson");
+		assert.equal(a?.state, "Lesson · Mid-lesson · 3 messages");
 	});
 
 	it("teach chat honors showPhase/showStats toggles", () => {
@@ -220,13 +248,40 @@ describe("buildActivity", () => {
 		assert.equal(a?.state, undefined);
 	});
 
+	it("clean details + mode state: duplicate prefixes and private fallbacks", () => {
+		const dup = buildActivity({
+			path: "/chat/p1", settings: baseSettings,
+			chat: { title: "Practice: How a C Program Compiles and Runs", kind: "practice", pendingProblem: true },
+		});
+		assert.equal(dup?.details, "How a C Program Compiles and Runs");
+		assert.equal(dup?.state, "Practice · Solving a problem");
+
+		const teachDup = buildActivity({
+			path: "/chat/abc", settings: baseSettings,
+			chat: { title: "Teach: Declarations vs. Definitions vs. Statements (and Object, Type, Value, Identifier)", kind: "teach", phase: "teach" },
+		});
+		assert.equal(teachDup?.details, "Declarations vs. Definitions vs. Statements");
+		assert.equal(teachDup?.state, "Lesson · Mid-lesson");
+
+		const hidden = { ...baseSettings, showTitle: false };
+		assert.equal(buildActivity({ path: "/chat/p1", settings: hidden, chat: { title: "X", kind: "practice" } })?.details, "Private practice");
+		assert.equal(buildActivity({ path: "/paths/p1", settings: hidden, pathInfo: { title: "X", consolidated: 2, total: 42 } })?.details, "Private path");
+		assert.equal(buildActivity({ path: "/paths/p1", settings: hidden, pathInfo: { title: "X", consolidated: 2, total: 42 } })?.state, "Learning Path · 2/42 nodes");
+		assert.equal(buildActivity({ path: "/readings/r1", settings: hidden, readingTitle: "X" })?.details, "Private reading");
+		assert.equal(buildActivity({ path: "/readings/r1", settings: hidden, readingTitle: "X" })?.state, "Reading");
+		assert.equal(buildActivity({ path: "/chat/abc", settings: baseSettings, chat: { title: "", kind: "teach" } })?.details, "Private lesson");
+		// showPhase off drops the mode label from state.
+		assert.equal(buildActivity({ path: "/readings/r1", settings: { ...baseSettings, showPhase: false }, readingTitle: "Fourier Notes" })?.state, undefined);
+		assert.equal(buildActivity({ path: "/paths/p1", settings: { ...baseSettings, showPhase: false }, pathInfo: { title: "Calculus Path", consolidated: 3, total: 10 } })?.state, "3/10 nodes");
+	});
+
 	it("practice chat: pending problem and mid-practice states", () => {
 		const solving = buildActivity({
 			path: "/chat/p1", settings: baseSettings,
 			chat: { title: "Fractions", kind: "practice", pendingProblem: true, messageCount: 4 },
 		});
-		assert.equal(solving?.details, "Practicing: Fractions");
-		assert.equal(solving?.state, "Solving a problem");
+		assert.equal(solving?.details, "Fractions");
+		assert.equal(solving?.state, "Practice · Solving a problem");
 		assert.equal(solving?.assets?.small_image, "practice");
 		assert.equal(solving?.assets?.small_text, "Practice");
 
@@ -234,7 +289,7 @@ describe("buildActivity", () => {
 			path: "/chat/p1", settings: baseSettings,
 			chat: { title: "Fractions", kind: "practice", messageCount: 7 },
 		});
-		assert.equal(mid?.state, "Mid-practice · 7 messages");
+		assert.equal(mid?.state, "Practice · Mid-practice · 7 messages");
 	});
 
 	it("learning paths: detail, list, and node counts", () => {
@@ -242,8 +297,8 @@ describe("buildActivity", () => {
 			path: "/paths/path1", settings: baseSettings,
 			pathInfo: { title: "Calculus Path", consolidated: 3, total: 10 },
 		});
-		assert.equal(detail?.details, "Learning Path: Calculus Path");
-		assert.equal(detail?.state, "3/10 nodes");
+		assert.equal(detail?.details, "Calculus Path");
+		assert.equal(detail?.state, "Learning Path · 3/10 nodes");
 		assert.equal(detail?.assets?.small_text, "Learning Path");
 
 		const list = buildActivity({ path: "/paths", settings: baseSettings });
@@ -253,7 +308,8 @@ describe("buildActivity", () => {
 
 	it("readings: detail and list", () => {
 		const detail = buildActivity({ path: "/readings/r1", settings: baseSettings, readingTitle: "Fourier Notes" });
-		assert.equal(detail?.details, "Reading: Fourier Notes");
+		assert.equal(detail?.details, "Fourier Notes");
+		assert.equal(detail?.state, "Reading");
 		assert.equal(detail?.assets?.small_text, "Reading");
 
 		const list = buildActivity({ path: "/readings", settings: baseSettings });

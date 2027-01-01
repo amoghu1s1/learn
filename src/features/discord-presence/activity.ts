@@ -51,6 +51,41 @@ export function fitText(raw: string | null | undefined, max = 128): string {
 	return fitted.length >= 2 ? fitted : "";
 }
 
+const TITLE_PREFIX_RE = /^(?:teaching|teach|practicing|practice|architect|reading|learning\s+path)\s*:\s*/i;
+
+/** Clean a topic title for Discord's narrow card: collapse whitespace,
+ *  strip repeatable redundant prefixes, and — when still over 36 chars —
+ *  drop a trailing parenthetical or a long `:`/` — ` subtitle whose leading
+ *  part stands on its own. fitText(128) remains the final safety bound. */
+export function cleanPresenceTitle(raw: string): string {
+	if (!raw) return "";
+	let title = raw.replace(/\s+/g, " ").trim();
+	let prev: string;
+	do {
+		prev = title;
+		title = title.replace(TITLE_PREFIX_RE, "").trim();
+	} while (title !== prev);
+	if (title.length > 36) {
+		// Trailing parenthetical(s), e.g. "… (and Object, Type, Value, Identifier)".
+		let stripped = title;
+		let m: RegExpExecArray | null;
+		while ((m = /\s*\([^()]*\)\s*$/.exec(stripped)) && stripped.length - m[0].length >= 8) {
+			stripped = stripped.slice(0, m.index).trimEnd();
+		}
+		title = stripped;
+	}
+	if (title.length > 36) {
+		// Long subtitle after ":" or " — ", when the leading part stands alone.
+		// ("Modern C" is 8 chars — the exemplar that must survive this cut.)
+		const cuts = [title.indexOf(": "), title.indexOf(" — ")].filter((i) => i >= 8);
+		if (cuts.length) {
+			const leading = title.slice(0, Math.min(...cuts)).replace(/\s*\([^()]*\)\s*$/, "").trim();
+			if (leading.length >= 8) title = leading;
+		}
+	}
+	return fitText(title);
+}
+
 export interface ActivityChatInfo {
 	title?: string | null;
 	kind?: string | null;
@@ -109,7 +144,7 @@ function withTexts(a: DiscordActivity, details: string, state?: string): Discord
 const PHASE_LABEL: Record<string, string> = {
 	probe: "Probing",
 	plan: "Planning",
-	teach: "Teaching",
+	teach: "Mid-lesson",
 };
 
 /** Build the Discord activity for one window report, or null when away. */
@@ -131,23 +166,26 @@ export function buildActivity(input: BuildActivityInput): DiscordActivity | null
 	if (chatMatch && chatMatch[1] !== "new") {
 		const chat = input.chat;
 		if (chat?.kind === "practice") {
-			const title = settings.showTitle ? chat.title : null;
-			const details = `Practicing: ${title || "a private practice"}`;
+			const title = settings.showTitle ? cleanPresenceTitle(chat.title ?? "") : "";
+			const details = title || "Private practice";
 			let state: string | undefined;
 			if (chat.pendingProblem) {
-				state = "Solving a problem";
+				state = settings.showPhase ? "Practice · Solving a problem" : "Solving a problem";
 			} else {
 				const parts: string[] = [];
-				if (settings.showPhase) parts.push("Mid-practice");
+				if (settings.showPhase) parts.push("Practice · Mid-practice");
 				if (settings.showStats && typeof chat.messageCount === "number") parts.push(`${chat.messageCount} messages`);
 				state = parts.join(" · ") || undefined;
 			}
 			return withTexts(base(settings, input, "practice", "Practice"), details, state);
 		}
-		const title = settings.showTitle ? chat?.title : null;
-		const details = `Learning: ${title || "a private lesson"}`;
+		const title = settings.showTitle ? cleanPresenceTitle(chat?.title ?? "") : "";
+		const details = title || "Private lesson";
 		const parts: string[] = [];
-		if (settings.showPhase && chat?.phase) parts.push(PHASE_LABEL[chat.phase] ?? chat.phase);
+		if (settings.showPhase) {
+			const phaseLabel = chat?.phase ? (PHASE_LABEL[chat.phase] ?? chat.phase) : null;
+			parts.push(phaseLabel ? `Lesson · ${phaseLabel}` : "Lesson");
+		}
 		if (settings.showStats && typeof chat?.messageCount === "number") parts.push(`${chat.messageCount} messages`);
 		return withTexts(base(settings, input, "teach", "Lesson"), details, parts.join(" · ") || undefined);
 	}
@@ -159,12 +197,12 @@ export function buildActivity(input: BuildActivityInput): DiscordActivity | null
 	const pathMatch = /^\/paths\/([^/]+)$/.exec(path);
 	if (pathMatch) {
 		const info = input.pathInfo;
-		const title = settings.showTitle ? info?.title : null;
-		const details = `Learning Path: ${title || "a private path"}`;
-		const state = settings.showStats && typeof info?.total === "number"
-			? `${info.consolidated ?? 0}/${info.total} nodes`
-			: undefined;
-		return withTexts(base(settings, input, "graph", "Learning Path"), details, state);
+		const title = settings.showTitle ? cleanPresenceTitle(info?.title ?? "") : "";
+		const details = title || "Private path";
+		const parts: string[] = [];
+		if (settings.showPhase) parts.push("Learning Path");
+		if (settings.showStats && typeof info?.total === "number") parts.push(`${info.consolidated ?? 0}/${info.total} nodes`);
+		return withTexts(base(settings, input, "graph", "Learning Path"), details, parts.join(" · ") || undefined);
 	}
 	if (path === "/paths") {
 		return withTexts(base(settings, input, "graph", "Learning Paths"), "Designing a learning path");
@@ -172,8 +210,8 @@ export function buildActivity(input: BuildActivityInput): DiscordActivity | null
 
 	const readingMatch = /^\/readings\/([^/]+)$/.exec(path);
 	if (readingMatch) {
-		const title = settings.showTitle ? input.readingTitle : null;
-		return withTexts(base(settings, input, "teach", "Reading"), `Reading: ${title || "a private reading"}`);
+		const title = settings.showTitle ? cleanPresenceTitle(input.readingTitle ?? "") : "";
+		return withTexts(base(settings, input, "teach", "Reading"), title || "Private reading", settings.showPhase ? "Reading" : undefined);
 	}
 	if (path === "/readings") {
 		return withTexts(base(settings, input, "graph", "Readings"), "Browsing readings");
