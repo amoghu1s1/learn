@@ -459,3 +459,119 @@ describe("discord-presence routes (unstarted manager stays isolated)", () => {
 		await manager.stop();
 	});
 });
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function waitForStatus(
+	manager: DiscordPresenceManager,
+	want: string,
+	timeoutMs = 5_000,
+): Promise<void> {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (manager.getStatus().status === want) return;
+		await sleep(25);
+	}
+	assert.fail(`status never became ${want} (last: ${manager.getStatus().status}, err: ${manager.getStatus().lastError})`);
+}
+
+function enabledManager(socketPath: string, backoffMs: readonly number[]): DiscordPresenceManager {
+	return new DiscordPresenceManager({
+		socketPaths: [socketPath],
+		backoffMs,
+		readSettings: () => ({ enabled: true, applicationId: "1588382183138005135" }),
+	});
+}
+
+const homeReport = (seq: number) => ({
+	windowId: "w-tab", seq, path: "/", focused: true, idle: false, settingsOpen: false,
+});
+
+describe("auto-connect / auto-reconnect (no manual reconnect)", () => {
+	it("IPC: retries on its own when Discord appears later and flushes the stored activity on READY", async () => {
+		const mock = new MockDiscord();
+		const client = new DiscordIpcClient({
+			applicationId: "1588382183138005135",
+			socketPaths: [mock.socketPath],
+			backoffMs: [50, 50],
+		});
+		try {
+			// Discord not listening yet: first attempt fails, retry is scheduled.
+			await client.connect().catch(() => undefined);
+			assert.equal(client.status, "disconnected");
+			client.setActivity({ details: "Exploring knowledge graph" });
+
+			await mock.listen();
+			// No further connect() call — the scheduled retry must find Discord.
+			const frame = await mock.waitFor(
+				(f) => f.op === IPC_OP.FRAME && f.payload.cmd === "SET_ACTIVITY",
+			);
+			const args = frame.payload.args as { activity?: DiscordActivity };
+			assert.equal(args.activity?.details, "Exploring knowledge graph");
+			assert.equal(client.status, "ready");
+		} finally {
+			await client.stop().catch(() => undefined);
+			await mock.close().catch(() => undefined);
+		}
+	});
+
+	it("manager: start() connects on its own and pushes current activity as soon as READY lands", async () => {
+		const mock = new MockDiscord();
+		await mock.listen();
+		const manager = enabledManager(mock.socketPath, [50, 50]);
+		try {
+			manager.report(homeReport(1));
+			await manager.start(); // no reconnect() call anywhere below
+			await waitForStatus(manager, "ready");
+			const frame = await mock.waitFor(
+				(f) => f.op === IPC_OP.FRAME && f.payload.cmd === "SET_ACTIVITY"
+					&& (f.payload.args as { activity?: { details?: string } })?.activity?.details === "Exploring knowledge graph",
+			);
+			assert.ok(frame, "activity flushed on ready without manual reconnect");
+		} finally {
+			await manager.stop().catch(() => undefined);
+			await mock.close().catch(() => undefined);
+		}
+	});
+
+	it("manager: when Discord appears later, backoff retry connects without reconnect()", async () => {
+		const mock = new MockDiscord();
+		const manager = enabledManager(mock.socketPath, [50, 50]);
+		try {
+			manager.report(homeReport(1));
+			await manager.start();
+			await sleep(120); // a couple of failed attempts + scheduled retries
+			assert.notEqual(manager.getStatus().status, "ready");
+			await mock.listen();
+			await waitForStatus(manager, "ready");
+			await mock.waitFor(
+				(f) => f.op === IPC_OP.FRAME && f.payload.cmd === "SET_ACTIVITY"
+					&& (f.payload.args as { activity?: { details?: string } })?.activity?.details === "Exploring knowledge graph",
+			);
+		} finally {
+			await manager.stop().catch(() => undefined);
+			await mock.close().catch(() => undefined);
+		}
+	});
+
+	it("manager: a POST /report while disconnected kicks an immediate (rate-limited) connect", async () => {
+		const mock = new MockDiscord();
+		// Backoff wedged at 60s: only the report-kick can connect promptly.
+		const manager = enabledManager(mock.socketPath, [60_000]);
+		try {
+			await manager.start();
+			manager.report(homeReport(1));
+			await mock.listen();
+			await sleep(1_100); // past CONNECT_KICK_MIN_MS
+			manager.report(homeReport(2));
+			await waitForStatus(manager, "ready");
+			await mock.waitFor(
+				(f) => f.op === IPC_OP.FRAME && f.payload.cmd === "SET_ACTIVITY"
+					&& (f.payload.args as { activity?: { details?: string } })?.activity?.details === "Exploring knowledge graph",
+			);
+		} finally {
+			await manager.stop().catch(() => undefined);
+			await mock.close().catch(() => undefined);
+		}
+	});
+});

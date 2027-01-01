@@ -19,6 +19,9 @@ export const IPC_OP = { HANDSHAKE: 0, FRAME: 1, CLOSE: 2, PING: 3, PONG: 4 } as 
 export const MAX_FRAME_BYTES = 1024 * 1024;
 export const READY_TIMEOUT_MS = 10_000;
 export const INVALID_ID_CLOSE_CODE = 4000;
+/** Snappy reconnect cadence: retry soon after boot/Discord launch, then
+ *  settle at a 15s ceiling — never stop while the client is live. */
+export const DISCORD_RECONNECT_BACKOFF_MS: readonly number[] = [3_000, 5_000, 10_000, 15_000];
 
 export type DiscordIpcStatus = "disconnected" | "connecting" | "ready" | "invalid-id" | "disabled";
 
@@ -91,6 +94,10 @@ export interface DiscordIpcClientOptions {
 	/** Injected socket paths (unit tests). Defaults to discovery. */
 	socketPaths?: string[];
 	readyTimeoutMs?: number;
+	/** Reconnect delay cadence (tests inject short delays). */
+	backoffMs?: readonly number[];
+	/** Called once the client reaches `ready` (manager flushes activity). */
+	onReady?: () => void;
 }
 
 export class DiscordIpcClient {
@@ -105,7 +112,9 @@ export class DiscordIpcClient {
 	#buffer = Buffer.alloc(0);
 	#stopped = true;
 	#invalidId = false;
-	#backoffMs = 5_000;
+	readonly #backoffDelays: readonly number[];
+	#backoffIndex = 0;
+	readonly #onReady: (() => void) | undefined;
 	#reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 	#readyResolve: (() => void) | null = null;
 	#readyReject: ((err: Error) => void) | null = null;
@@ -117,6 +126,8 @@ export class DiscordIpcClient {
 		this.#applicationId = opts.applicationId;
 		this.#socketPaths = opts.socketPaths;
 		this.#readyTimeoutMs = opts.readyTimeoutMs ?? READY_TIMEOUT_MS;
+		this.#backoffDelays = opts.backoffMs?.length ? opts.backoffMs : DISCORD_RECONNECT_BACKOFF_MS;
+		this.#onReady = opts.onReady;
 	}
 
 	get applicationId(): string {
@@ -148,8 +159,9 @@ export class DiscordIpcClient {
 				this.status = "ready";
 				this.lastError = null;
 				this.connectedSince = Date.now();
-				this.#backoffMs = 5_000;
+				this.#backoffIndex = 0;
 				if (this.#currentActivity) this.#pushActivity(this.#currentActivity);
+				try { this.#onReady?.(); } catch { /* manager flush is best-effort */ }
 				return;
 			} catch (err) {
 				lastErr = err instanceof Error ? err : new Error(String(err));
@@ -286,8 +298,8 @@ export class DiscordIpcClient {
 
 	#scheduleReconnect(): void {
 		if (this.#stopped || this.#invalidId || this.#reconnectTimer) return;
-		const delay = this.#backoffMs;
-		this.#backoffMs = Math.min(this.#backoffMs * 2, 60_000);
+		const delay = this.#backoffDelays[Math.min(this.#backoffIndex, this.#backoffDelays.length - 1)] ?? 15_000;
+		this.#backoffIndex = Math.min(this.#backoffIndex + 1, this.#backoffDelays.length - 1);
 		this.#reconnectTimer = setTimeout(() => {
 			this.#reconnectTimer = null;
 			if (this.#stopped || this.#invalidId) return;
@@ -334,7 +346,7 @@ export class DiscordIpcClient {
 	/** Drop the socket and reconnect immediately (backoff reset). */
 	async forceReconnect(): Promise<void> {
 		this.#clearReconnect();
-		this.#backoffMs = 5_000;
+		this.#backoffIndex = 0;
 		this.#invalidId = false;
 		this.#teardownSocket();
 		this.connectedSince = null;

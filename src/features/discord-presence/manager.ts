@@ -118,7 +118,12 @@ export interface DiscordPresenceDeps {
 	socketPaths?: string[];
 	readSettings?: () => DiscordPresenceSettings | undefined;
 	now?: () => number;
+	/** Reconnect cadence forwarded to the IPC client (tests inject short delays). */
+	backoffMs?: readonly number[];
 }
+
+/** Min gap between report-driven connect kicks while disconnected. */
+export const CONNECT_KICK_MIN_MS = 1_000;
 
 const PUSH_EVENTS = new Set(["turn-started", "turn-settled", "chats-changed", "record-changed", "compaction-changed", "activity-changed"]);
 
@@ -133,6 +138,7 @@ export class DiscordPresenceManager {
 	#lastSentAt = 0;
 	#currentActivity: DiscordActivity | null = null;
 	#graphCache: { at: number; ideas: number; connections: number } | null = null;
+	#lastConnectKickAt = 0;
 	readonly #deps: DiscordPresenceDeps;
 	readonly #now: () => number;
 
@@ -159,8 +165,16 @@ export class DiscordPresenceManager {
 			this.#client = new DiscordIpcClient({
 				applicationId: settings.applicationId,
 				socketPaths: this.#deps.socketPaths,
+				backoffMs: this.#deps.backoffMs,
+				// Flush the current activity the moment Discord becomes ready,
+				// without waiting for the next report/event.
+				onReady: () => {
+					this.#lastSentJson = undefined;
+					this.pushNow(true);
+				},
 			});
 			if (old) void old.stop().catch(() => undefined);
+			this.#lastConnectKickAt = this.#now();
 			void this.#client.connect().catch(() => undefined);
 		}
 		return this.#client;
@@ -222,8 +236,25 @@ export class DiscordPresenceManager {
 
 	report(report: WindowReport): boolean {
 		const applied = this.registry.upsert(report);
-		if (applied) this.schedulePush();
+		if (applied) {
+			this.#kickConnectIfDisconnected();
+			this.schedulePush();
+		}
 		return applied;
+	}
+
+	/** A live window report while disconnected kicks a connect attempt
+	 *  right away (rate-limited) instead of waiting out the backoff —
+	 *  this is what makes Discord opening later just work. */
+	#kickConnectIfDisconnected(): void {
+		const settings = this.#settings();
+		if (!this.#started || !settings.enabled) return;
+		const client = this.#client ?? this.#ensureClient(settings);
+		if (client.status !== "disconnected") return;
+		const now = this.#now();
+		if (now - this.#lastConnectKickAt < CONNECT_KICK_MIN_MS) return;
+		this.#lastConnectKickAt = now;
+		void client.connect().catch(() => undefined);
 	}
 
 	schedulePush(): void {

@@ -47,6 +47,7 @@ export function DiscordPresenceReporter() {
 		let lastPointerMoveAt = 0;
 		let lastSentKey: string | null = null;
 		let lastSentAt = 0;
+		let sendInFlight = false;
 		let disposed = false;
 
 		const snapshot = (closing = false): ReportPayload => ({
@@ -64,23 +65,33 @@ export function DiscordPresenceReporter() {
 		const stateKey = (p: ReportPayload) =>
 			[p.path, p.focused, p.idle, p.settingsOpen].join("|");
 
-		const report = (closing = false) => {
+		const report = (closing = false, force = false) => {
 			if (disposed && !closing) return;
+			if (!closing && sendInFlight) return;
 			const payload = snapshot(closing);
-			if (!closing) {
-				const key = stateKey(payload);
-				const now = Date.now();
-				if (key === lastSentKey && now - lastSentAt < HEARTBEAT_MS) return;
-				lastSentKey = key;
-				lastSentAt = now;
-			}
+			const key = closing ? null : stateKey(payload);
+			if (!closing && !force && key === lastSentKey && Date.now() - lastSentAt < HEARTBEAT_MS) return;
+			// Only mark sent once the server actually accepted the report:
+			// a failed POST (e.g. mid-restart) leaves the key unset so the
+			// next 2s poll retries instead of waiting out the 30s heartbeat.
+			if (!closing) sendInFlight = true;
 			void fetch(REPORT_URL, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify(payload),
 				keepalive: true,
+			}).then((res) => {
+				if (!closing) {
+					sendInFlight = false;
+					if (res.ok) {
+						lastSentKey = key;
+						lastSentAt = Date.now();
+					}
+				}
 			}).catch(() => {
-				// Silent by design: presence is best-effort.
+				// Silent by design: presence is best-effort. lastSentKey stays
+				// unset, so the next poll retries immediately.
+				if (!closing) sendInFlight = false;
 			});
 		};
 
@@ -107,7 +118,9 @@ export function DiscordPresenceReporter() {
 
 		const onActivity = () => markActivity();
 		const onPointerMove = () => markActivity(true);
-		const onVisibilityOrFocus = () => report();
+		// Visibility/focus/popstate bypass the dedupe: after a server restart
+		// (or tab refocus) the server must hear from us now, not in ≤30s.
+		const onVisibilityOrFocus = () => report(false, true);
 
 		const activityEvents: Array<[string, (e: Event) => void]> = [
 			["pointerdown", onActivity],
