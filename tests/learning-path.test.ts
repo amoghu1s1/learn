@@ -12,6 +12,7 @@ import {
 	createSqliteLearningPathStore,
 } from "../src/features/learning-path/index.ts";
 import { importLegacyFeatures } from "../scripts/import-legacy-features.ts";
+import { summarizeRungs } from "../src/features/learning-path/ui/path-ui-helpers.ts";
 
 function setupDb(): DatabaseSync {
 	const db = new DatabaseSync(":memory:");
@@ -765,6 +766,54 @@ describe("learning-path v5 vertical slice", () => {
 			const spineLines = md.split("\n").filter((l) => l.includes("OSTEP"));
 			assert.equal(spineLines.length, 1, `expected one spine line, got: ${spineLines.join(" | ")}`);
 			assert.equal(md.split("/books/ostep.pdf").length - 1, 1);
+		} finally { db.close(); }
+	});
+
+	it("Practice mastery repro: per-conclude rungs + explicit statusDistribution (2 solid · 1 shaky · 0 missed)", () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			store.createPath({
+				id: "lp_repro",
+				title: "Repro",
+				nodes: [{ id: "n_repro", type: "concept", title: "Repro Node" }],
+			});
+			insertChat(db, "prac-repro", "Repro Practice", "practice");
+			store.linkChat("prac-repro", "lp_repro", "n_repro");
+			const seq: Array<{ topic: string; tool: string; outcome: string; rung: string | null }> = [
+				{ topic: "Errors", tool: "problem", outcome: "solved", rung: "R1" },
+				{ topic: "Errors", tool: "problem", outcome: "solvedWithHints", rung: "R2" },
+				{ topic: "Quadratics", tool: "problem", outcome: "solved", rung: null },
+				{ topic: "Quadratics", tool: "problem", outcome: "solved", rung: null },
+				{ topic: "Rings", tool: "coding_question", outcome: "solved", rung: null },
+			];
+			const msgs: Array<{ id: string; role: string; payload: unknown }> = [];
+			seq.forEach((s, i) => {
+				const pid = `rp${i}`;
+				const cid = `rc${i}`;
+				const push = (role: string, payload: Record<string, unknown>) => {
+					const id = `rm${msgs.length}`;
+					msgs.push({ id, role, payload: { id, ...payload } });
+				};
+				push("assistant", { role: "assistant", content: [{ type: "toolCall", id: pid, name: s.tool, arguments: { statement: `Q${i}`, topic: s.topic, mode: "recall", modelSolution: "S" } }] });
+				push("toolResult", { role: "toolResult", toolCallId: pid, toolName: s.tool, isError: false, content: [{ type: "text", text: "ok" }] });
+				push("assistant", { role: "assistant", content: [{ type: "toolCall", id: cid, name: "conclude", arguments: { outcome: s.outcome, rung: s.rung, verdict: "v", retest: false } }] });
+				push("toolResult", { role: "toolResult", toolCallId: cid, toolName: "conclude", isError: false, content: [{ type: "text", text: "ok" }] });
+			});
+			const insertMsg = db.prepare(
+				"INSERT INTO messages (id, chat_id, seq, branch_id, role, text_content, payload_json, created_at) VALUES (?, 'prac-repro', ?, 'main', ?, '', ?, '2026-01-01T00:00:00.000Z')",
+			);
+			msgs.forEach((m, idx) => insertMsg.run(m.id, idx, m.role, JSON.stringify(m.payload)));
+			const summary = store.getNodeCommandCenter("n_repro")?.practiceSummaries[0];
+			assert.ok(summary);
+			assert.equal(summary.attemptCount, 5);
+			assert.equal(summary.targetCount, 3);
+			assert.deepEqual(summary.rungDistribution, { R0: 3, R1: 1, R2: 1 });
+			assert.deepEqual(summary.statusDistribution, { solid: 2, shaky: 1, missed: 0 });
+			const r = summarizeRungs(summary);
+			assert.deepEqual({ solid: r.solid, shaky: r.shaky, missed: r.missed }, { solid: 2, shaky: 1, missed: 0 });
+			const fallback = summarizeRungs({ rungDistribution: { R2: 1 }, resolvedTargetCount: 2, missCount: 0, targetCount: 3 });
+			assert.deepEqual({ solid: fallback.solid, shaky: fallback.shaky, missed: fallback.missed }, { solid: 2, shaky: 1, missed: 0 });
 		} finally { db.close(); }
 	});
 

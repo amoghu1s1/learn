@@ -13,6 +13,7 @@ import {
 	parseReaderPrefs,
 	READER_DYSLEXIA_PRESET,
 	splitReaderUnits,
+	stripLeadingFrontmatter,
 } from "../src/features/sentence-reader/parser.ts";
 import { createReaderProgressRoutes } from "../src/features/sentence-reader/routes.ts";
 import { deriveReaderCapabilities } from "../src/features/sentence-reader/ui/reader-events.ts";
@@ -109,6 +110,47 @@ describe("sentence-reader parser", () => {
 		assert.equal(units.length, 2);
 		assert.equal(units[0]!.markdown, "**First sentence.**");
 		assert.equal(units[1]!.markdown, "**Second sentence.**");
+	});
+
+	it("strips leading YAML frontmatter but keeps mid-document --- thematic breaks", () => {
+		const fm = [
+			"---",
+			'id: "5caeddb8-3a51-47e8-9d95-64dbc87c83d3"',
+			"kind: session_artifact",
+			'title: "How a C Program Becomes Execution — Relational Map"',
+			'addedAt: "2026-12-27T02:37:14.534Z"',
+			"links:",
+			"  - to: c7688ac2-a8c2-466a-a8d0-2b5a96d605a5",
+			"    rel: produced_by",
+			"---",
+			"",
+			"# Relational Map",
+			"",
+			"First real sentence.",
+			"",
+			"---",
+			"",
+			"After the break.",
+			"",
+		].join("\n");
+		assert.equal(stripLeadingFrontmatter(fm).startsWith("# Relational Map"), true);
+		const units = splitReaderUnits(fm);
+		const joined = units.map((u) => u.markdown).join("\n");
+		assert.ok(!joined.includes("session_artifact"), "frontmatter kind must not leak");
+		assert.ok(!joined.includes("produced_by"), "frontmatter links must not leak");
+		assert.ok(!/^id:/m.test(joined), "frontmatter id must not leak");
+		assert.match(units[0]!.markdown, /^# Relational Map/);
+		assert.ok(units.some((u) => u.markdown.includes("First real sentence.")));
+		assert.ok(units.some((u) => u.kind === "rule"), "mid-document --- stays a rule unit");
+		assert.ok(units.some((u) => u.markdown.includes("After the break.")));
+
+		// No frontmatter at index 0 / no kv block: untouched (leading rule preserved).
+		const plain = "---\n\nA leading rule, not frontmatter.\n\nSecond sentence.\n";
+		assert.equal(stripLeadingFrontmatter(plain), plain);
+		const plainUnits = splitReaderUnits(plain);
+		assert.equal(plainUnits[0]!.kind, "rule");
+		// CRLF frontmatter also strips.
+		assert.equal(stripLeadingFrontmatter("---\r\nid: x\r\n---\r\nBody."), "Body.");
 	});
 
 	it("cycles spotlight modes and parses reader prefs safely", () => {

@@ -197,6 +197,7 @@ export interface NodePracticeSummary {
 	readonly chatId: string;
 	readonly title: string;
 	readonly rungDistribution: Readonly<Record<string, number>>;
+	readonly statusDistribution?: { solid: number; shaky: number; missed: number };
 	readonly targetCount: number;
 	readonly resolvedTargetCount: number;
 	readonly attemptCount: number;

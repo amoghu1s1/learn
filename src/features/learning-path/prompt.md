@@ -37,6 +37,8 @@ Recommend artifacts matched to the node type:
 - `retrieval_cue` (skill): crystallizes atomic hooks and heuristics after comprehension.
 - `none`: valid choice for conversation-only study.
 
+An artifact's content must be the actual study reference, map, cheatsheet, code, derivation, or cue itself — the material the learner will re-read. NEVER save a meta-summary or completion-confirmation sentence as an artifact (e.g. `"Saved X after doing Y"`, `"Saved relational map …; all nodes verified."`). Such one-line status sentences are not artifacts; the `save_path_artifact` tool rejects them. To confirm completion, say so in chat and/or update node status — do not store the confirmation as a `note` artifact.
+
 ## Principle 7: Ungated epistemic progression & zero pacing
 Nodes use three ungated states: `unstarted`, `in_progress`, `consolidated`. Learners may open any node in any order; never lock or hide nodes.
 Order strictly by conceptual dependency — never attach numeric grades, scores, streaks, target dates, study schedules, or countdown pressure. Never tell the learner they are behind or must catch up.

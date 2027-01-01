@@ -42,6 +42,7 @@ import {
 import { mistakeHref } from "@/src/core";
 import { MISTAKES_CHANGED_EVENT } from "@/src/features/mistakes/ui/mistake-events";
 import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/reader-events";
+import { stripLeadingFrontmatter } from "@/src/features/sentence-reader/parser.ts";
 
 export interface NodeCommandCenterProps {
 	readonly pathId: string;
@@ -1179,7 +1180,7 @@ export function NodeCommandCenter({
 														sourceKind: "path_artifact",
 														sourceId: a.id,
 														title: a.title,
-														markdown: a.contentMd,
+														markdown: stripLeadingFrontmatter(a.contentMd),
 													})
 												}
 												className="inline-flex items-center gap-1 rounded border border-border bg-card px-1.5 py-0.5 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
@@ -1217,7 +1218,7 @@ export function NodeCommandCenter({
 								</div>
 								{a.contentMd && (
 									<p className="line-clamp-3 whitespace-pre-wrap font-ui text-xs text-muted-foreground">
-										{a.contentMd}
+										{stripLeadingFrontmatter(a.contentMd)}
 									</p>
 								)}
 							</div>

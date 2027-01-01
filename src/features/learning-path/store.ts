@@ -353,13 +353,14 @@ function summarizePracticeChat(
 
 	const ledger = foldPracticeLedger(messages);
 	const items = ledger.targets.length > 0 ? ledger.targets : ledger.topics;
-	const rungDistribution: Record<string, number> = {};
+	// Per-conclude tally from the fold (R0 = clean solve; R1+R2 on one topic both kept).
+	const rungDistribution: Record<string, number> = { ...(ledger.rungDistribution ?? {}) };
+	const statusDistribution = { solid: 0, shaky: 0, missed: 0 };
 	let resolvedTargetCount = 0;
 	let missCount = 0;
 	for (const item of items) {
-		if (item.highestRung !== null) {
-			const key = `R${item.highestRung}`;
-			rungDistribution[key] = (rungDistribution[key] ?? 0) + 1;
+		if (item.status === "solid" || item.status === "shaky" || item.status === "missed") {
+			statusDistribution[item.status] += 1;
 		}
 		if (item.status === "solid") resolvedTargetCount += 1;
 		if (item.status === "missed") missCount += 1;
@@ -368,6 +369,7 @@ function summarizePracticeChat(
 		chatId,
 		title,
 		rungDistribution,
+		statusDistribution,
 		targetCount: items.length,
 		resolvedTargetCount,
 		attemptCount: ledger.problemsAttempted,

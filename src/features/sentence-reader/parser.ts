@@ -529,6 +529,25 @@ export function extractSvgSource(markdown: string): string | null {
 	return inner || null;
 }
 
+/**
+ * Strip leading YAML frontmatter (only at index 0, only when the block between
+ * the `---` fences consists of key-value lines / indented continuations), so
+ * imported artifacts never leak raw `id:`/`kind:`/`links:` metadata as prose.
+ * Mid-document `---` thematic breaks are never touched.
+ */
+export function stripLeadingFrontmatter(markdown: string): string {
+	const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(markdown);
+	if (!match) return markdown;
+	const lines = (match[1] ?? "").split(/\r?\n/).filter((l) => l.trim() !== "");
+	if (lines.length === 0) return markdown;
+	const isKvLine = (l: string) => /^[A-Za-z0-9_-]+\s*:/.test(l);
+	const isFrontmatterLine = (l: string) =>
+		isKvLine(l) || /^\s+-(\s|$)/.test(l) || /^\s+\S/.test(l);
+	if (!lines.some((l) => isKvLine(l) && !/^\s/.test(l))) return markdown;
+	if (!lines.every(isFrontmatterLine)) return markdown;
+	return markdown.slice(match[0].length).replace(/^(?:\r?\n)+/, "");
+}
+
 /** The reveal steps of a Markdown passage. */
 export function splitReaderUnits(markdown: string): ReaderUnit[] {
 	const units: ReaderUnit[] = [];
@@ -547,7 +566,7 @@ export function splitReaderUnits(markdown: string): ReaderUnit[] {
 		);
 	};
 
-	for (const block of splitBlocks(markdown)) {
+	for (const block of splitBlocks(stripLeadingFrontmatter(markdown))) {
 		if (block.atomic) {
 			resetList();
 			units.push({

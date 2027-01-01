@@ -213,8 +213,9 @@ const MISSED_KEYS = new Set(["missed", "stuck", "surrendered", "movedon"]);
 /**
  * Bucket practice outcomes strictly by ledger status/outcome — never by rung
  * height (a higher rung means MORE hints were needed, i.e. weaker, not solid).
- * Falls back to the server's status-derived counts (resolvedTargetCount /
- * missCount) over the tested-rung total when no status distribution is sent.
+ * Uses the server's explicit `statusDistribution` directly when present;
+ * otherwise falls back to resolvedTargetCount / missCount over `targetCount`
+ * (per-topic denominator — rung totals are per-conclude and can exceed it).
  */
 export function summarizeRungs(
 	input: Readonly<Record<string, number>> | PracticeRungSummaryInput,
@@ -249,6 +250,7 @@ export function summarizeRungs(
 
 	const solid = summary.resolvedTargetCount ?? 0;
 	const missed = summary.missCount ?? 0;
-	const shaky = Math.max(0, tested - solid - missed);
+	const denominator = summary.targetCount ?? tested;
+	const shaky = Math.max(0, denominator - solid - missed);
 	return { solid, shaky, missed, rungs };
 }

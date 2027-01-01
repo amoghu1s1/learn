@@ -28,6 +28,7 @@ import {
 	updateLearningPathToolSchema,
 } from "./contract.ts";
 import { buildChildBriefPrompt, formatSourceAnchor } from "./framework.ts";
+import { stripLeadingFrontmatter } from "../sentence-reader/parser.ts";
 import type { LearningPathStore } from "./store.ts";
 
 export const CREATE_LEARNING_PATH_TOOL = "create_learning_path";
@@ -48,6 +49,19 @@ export interface LearningPathToolContext {
 	readonly store: LearningPathStore;
 	readonly chatId: string;
 	readonly kind: ChatKind;
+}
+
+/**
+ * True for a one-paragraph completion/meta-summary sentence ("Saved X after
+ * doing Y.") rather than the actual study artifact content. Such sentences
+ * must never be persisted as artifacts.
+ */
+export function isMetaSummaryArtifactContent(contentMd: string): boolean {
+	const body = stripLeadingFrontmatter(contentMd).trim();
+	if (!body) return false;
+	if (/\n\s*\n/.test(body)) return false;
+	if (/^#{1,6}\s/m.test(body) || body.includes("```") || /^\s*[-*+]\s/m.test(body)) return false;
+	return /^saved\b/i.test(body);
 }
 
 function jsonToolResult(details: unknown) {
@@ -373,12 +387,15 @@ function createChildChatTools(store: LearningPathStore, chatId: string): Record<
 	const saveArtifactTool: AgentTool<typeof savePathArtifactToolSchema> = {
 		name: SAVE_PATH_ARTIFACT_TOOL,
 		label: SAVE_PATH_ARTIFACT_TOOL,
-		description: "Save a generative artifact (code, relational map, encoding note, derivation trace, retrieval cue) to the linked Learning Path node.",
+		description: "Save a generative artifact (code, relational map, encoding note, derivation trace, retrieval cue) to the linked Learning Path node. contentMd must be the actual study artifact itself — never a one-line meta-summary/completion sentence such as \"Saved X after doing Y.\" (rejected).",
 		parameters: savePathArtifactToolSchema,
 		executionMode: "sequential",
 		execute: async (_toolCallId, input) => {
 			const current = store.getChatLink(chatId);
 			if (!current) return invalidInputResult(SAVE_PATH_ARTIFACT_TOOL, ["Chat is no longer linked to a Learning Path node."]);
+			if (isMetaSummaryArtifactContent(input.contentMd ?? "")) {
+				return invalidInputResult(SAVE_PATH_ARTIFACT_TOOL, ["contentMd looks like a one-line completion/meta-summary (\"Saved …\") rather than an artifact. Save the actual study reference/map/cheatsheet/code itself; do not save status or completion sentences as artifacts."]);
+			}
 			const artifact = store.saveArtifact(current.path.id, current.node.id, {
 				kind: input.kind,
 				title: input.title,

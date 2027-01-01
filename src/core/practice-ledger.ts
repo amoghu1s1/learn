@@ -48,12 +48,19 @@ export interface ActivePracticeCounters {
 	hints: number;
 }
 
+/** Coding poses are folded here only (not added to NATIVE_PRACTICE_POSE_TOOLS,
+ *  whose other callers keep their current vocabulary). `coding_problem` is the
+ *  legacy spelling; canonical `coding_question` aliases it 1-to-1. */
+const CODING_POSE_TOOLS: ReadonlySet<string> = new Set(["coding_problem", "coding_question"]);
+
 export interface PracticeLedger {
 	problemsAttempted: number;
 	problemsSolved: number;
 	problemsWithHints: number;
 	problemsRevealed: number;
 	problemsVoided: number;
+	/** Per-conclude rung counts: R1–R5 from `conclude.rung`, R0 for clean solves. */
+	rungDistribution: Record<string, number>;
 	targets: TargetPracticeState[];
 	topics: TargetPracticeState[];
 	retestQueue: PracticeRetestItem[];
@@ -125,6 +132,7 @@ export function foldPracticeLedger(messages: readonly LhMessage[]): PracticeLedg
 	let problemsWithHints = 0;
 	let problemsRevealed = 0;
 	let problemsVoided = 0;
+	const rungDistribution: Record<string, number> = {};
 	let retestQueue: PracticeRetestItem[] = [];
 
 	let activePose: {
@@ -180,9 +188,13 @@ export function foldPracticeLedger(messages: readonly LhMessage[]): PracticeLedg
 		for (let bi = 0; bi < assistant.content.length; bi++) {
 			const block = assistant.content[bi]!;
 			if (block.type !== "toolCall") continue;
-			if (cleanIds.has(block.id) && isPracticePoseTool(block.name)) {
+			if (cleanIds.has(block.id) && (isPracticePoseTool(block.name) || CODING_POSE_TOOLS.has(block.name))) {
 				const args = (block.arguments ?? {}) as Record<string, unknown>;
-				const targets = normalizeTargets(args.target);
+				// Coding poses may carry target(s)/nodeId (teach shape) instead of `target`.
+				let targets = normalizeTargets(args.target);
+				if (targets.length === 0) targets = normalizeTargets(args.targets);
+				if (targets.length === 0 && typeof args.target === "string" && args.target.trim()) targets = [args.target.trim()];
+				if (targets.length === 0 && typeof args.nodeId === "string" && args.nodeId.trim()) targets = [args.nodeId.trim()];
 				const topic = typeof args.topic === "string" && args.topic.trim().length > 0 ? args.topic.trim() : undefined;
 				for (const tid of targets) ensureTarget(tid);
 				if (targets.length === 0 && topic) ensureTopic(topic);
@@ -192,7 +204,8 @@ export function foldPracticeLedger(messages: readonly LhMessage[]): PracticeLedg
 					mode: normalizeMode(args.mode),
 					...(topic ? { topic } : {}),
 					targets,
-					statement: typeof args.statement === "string" ? args.statement : "",
+					statement:
+						typeof args.statement === "string" ? args.statement : typeof args.question === "string" ? args.question : "",
 					attempts: 0,
 					hints: 0,
 				};
@@ -217,6 +230,11 @@ export function foldPracticeLedger(messages: readonly LhMessage[]): PracticeLedg
 				if (outcome === "solved") problemsSolved += 1;
 				else if (outcome === "solvedWithHints") problemsWithHints += 1;
 				else if (outcome === "surrendered" || outcome === "movedOn") problemsRevealed += 1;
+
+				// Per-conclude rung tally (before the pose check so orphan concludes still count):
+				// explicit rung wins; a clean solve with no rung is R0.
+				const rungKey = rung !== null ? `R${rung}` : outcome === "solved" ? "R0" : null;
+				if (rungKey) rungDistribution[rungKey] = (rungDistribution[rungKey] ?? 0) + 1;
 
 				if (!pose) continue;
 
@@ -319,6 +337,7 @@ export function foldPracticeLedger(messages: readonly LhMessage[]): PracticeLedg
 		problemsWithHints,
 		problemsRevealed,
 		problemsVoided,
+		rungDistribution,
 		targets: targetOrder.map((id) => targetMap.get(id)!),
 		topics: topicOrder.map((key) => topicMap.get(key)!),
 		retestQueue,

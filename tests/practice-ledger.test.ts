@@ -214,4 +214,56 @@ describe("foldPracticeLedger & formatPracticeLedgerForPrompt", () => {
 		assert.match(formatted, /Topics status:/);
 		assert.match(formatted, /Errors and approximations \(Unit IV\): solid/);
 	});
+
+	it("folds coding_problem and coding_question poses into solid topics/targets", () => {
+		const messages: LhMessage[] = [
+			...poseCall("cp1", "coding_problem", { statement: "Sort it", topic: "Sorting", mode: "composition", modelSolution: "S", payload: { language: "python" } }),
+			...concludeCall("cc1", { outcome: "solved", verdict: "Clean", rung: null, missClass: null, retest: false }),
+			...poseCall("cq1", "coding_question", { statement: "Reverse it", topic: "Strings", mode: "composition", modelSolution: "S", payload: { language: "python" } }),
+			...concludeCall("cc2", { outcome: "solved", verdict: "Clean", rung: null, missClass: null, retest: false }),
+			...poseCall("cq2", "coding_question", { statement: "Write loop", target: ["t_code"], mode: "composition", modelSolution: "S", payload: { language: "python" } }),
+			...concludeCall("cc3", { outcome: "solved", verdict: "Clean", rung: "R1", missClass: null, retest: false }),
+		];
+		const ledger = foldPracticeLedger(messages);
+		assert.equal(ledger.problemsAttempted, 3);
+		const sorting = ledger.topics.find((t) => t.name === "Sorting")!;
+		assert.equal(sorting.status, "solid");
+		assert.equal(sorting.attempts, 1);
+		assert.equal(ledger.topics.find((t) => t.name === "Strings")?.status, "solid");
+		const coded = ledger.targets.find((t) => t.id === "t_code")!;
+		assert.equal(coded.status, "solid");
+		assert.equal(coded.attempts, 1);
+		assert.deepEqual(ledger.rungDistribution, { R0: 2, R1: 1 });
+	});
+
+	it("tallies per-conclude rungDistribution: R0 clean solves, R1 and R2 on same topic both kept", () => {
+		const seq: Array<[string, string, Record<string, unknown>]> = [
+			["p1", "Errors", { outcome: "solved", rung: "R1" }],
+			["p2", "Errors", { outcome: "solvedWithHints", rung: "R2" }],
+			["p3", "Quadratics", { outcome: "solved", rung: null }],
+			["p4", "Quadratics", { outcome: "solved", rung: null }],
+			["p5", "Rings", { outcome: "solved", rung: null }],
+		];
+		const messages: LhMessage[] = seq.flatMap(([pid, topic, concl], i) => [
+			...poseCall(pid, i === 4 ? "coding_question" : "problem", { statement: `Q${i}`, topic, mode: "recall", modelSolution: "S" }),
+			...concludeCall(`c${i}`, { verdict: "v", missClass: null, retest: false, ...concl }),
+		]);
+		const ledger = foldPracticeLedger(messages);
+		assert.equal(ledger.problemsAttempted, 5);
+		assert.deepEqual(ledger.rungDistribution, { R0: 3, R1: 1, R2: 1 });
+		assert.equal(Object.values(ledger.rungDistribution).reduce((a, b) => a + b, 0), 5);
+		// Same-topic attempts: Errors took R1 then R2, ends shaky (not erased).
+		const errors = ledger.topics.find((t) => t.name === "Errors")!;
+		assert.equal(errors.attempts, 2);
+		assert.equal(errors.highestRung, 2);
+		assert.equal(errors.status, "shaky");
+		assert.equal(ledger.topics.filter((t) => t.status === "solid").length, 2);
+
+		// Single clean solve yields exactly R0: 1.
+		const single = foldPracticeLedger([
+			...poseCall("ps", "problem", { statement: "Only", topic: "Solo", mode: "recall", modelSolution: "S" }),
+			...concludeCall("cs", { outcome: "solved", verdict: "Clean", rung: null, missClass: null, retest: false }),
+		]);
+		assert.deepEqual(single.rungDistribution, { R0: 1 });
+	});
 });
