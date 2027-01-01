@@ -23,7 +23,7 @@ export function expandFolder(folder: string, home: string = os.homedir()): strin
 /** Uploaded hybrid attachments live here and are always readable by tools
  * (read / show_image / pdf / visual) without manual allowlist friction. */
 export function attachmentsDirectory(): string {
-	return path.resolve(/* turbopackIgnore: true */ getActiveAttachmentsDir());
+	return path.resolve(getActiveAttachmentsDir());
 }
 
 export function fileAccessPolicy(): FileAccessPolicy {
@@ -32,7 +32,7 @@ export function fileAccessPolicy(): FileAccessPolicy {
 	const folders = result.settings.folders.map((folder) => expandFolder(folder));
 	if (result.settings.restricted) {
 		const attachmentsDir = attachmentsDirectory();
-		if (fs.existsSync(/* turbopackIgnore: true */ attachmentsDir) && !folders.includes(attachmentsDir)) {
+		if (fs.existsSync(attachmentsDir) && !folders.includes(attachmentsDir)) {
 			folders.push(attachmentsDir);
 		}
 	}

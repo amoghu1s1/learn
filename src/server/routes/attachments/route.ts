@@ -54,7 +54,7 @@ export async function POST(request: Request) {
 		return Response.json({ error: "No files uploaded." }, { status: 400 });
 	}
 
-	const attachmentsRoot = path.resolve(/* turbopackIgnore: true */ getActiveAttachmentsDir());
+	const attachmentsRoot = path.resolve(getActiveAttachmentsDir());
 	// Extraction (LP-C / P0 #3): `?extract=true`, or a learning-path upload
 	// (`purpose=learning-path` in query or form) of PDF/MD/TXT, also persists
 	// a Markdown companion per file. `extractedPaths` is absent otherwise, so
@@ -71,11 +71,11 @@ export async function POST(request: Request) {
 	const extractionWarnings: string[] = [];
 	try {
 		for (const file of files) {
-			const dir = path.join(/* turbopackIgnore: true */ attachmentsRoot, nanoid(10));
-			const target = path.join(/* turbopackIgnore: true */ dir, sanitizeFilename(file.name));
-			await fs.mkdir(/* turbopackIgnore: true */ dir, { recursive: true });
+			const dir = path.join(attachmentsRoot, nanoid(10));
+			const target = path.join(dir, sanitizeFilename(file.name));
+			await fs.mkdir(dir, { recursive: true });
 			const bytes = new Uint8Array(await file.arrayBuffer());
-			await fs.writeFile(/* turbopackIgnore: true */ target, bytes);
+			await fs.writeFile(target, bytes);
 			paths.push(target);
 			if (wantExtract) {
 				const extractable = /\.(pdf|md|markdown|txt)$/i.test(file.name);

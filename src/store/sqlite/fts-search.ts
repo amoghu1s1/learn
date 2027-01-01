@@ -355,13 +355,16 @@ export function searchSqliteFts(
 			score: number;
 		}[];
 		for (const row of rows) {
+			const snippet = sanitizeFtsSnippet(row.snippet);
+			// Drop frontmatter-only ghost matches where stripping YAML frontmatter removed all highlights.
+			if (!snippet.includes("<mark>")) continue;
 			results.push({
 				source: "reading",
 				id: row.reading_id,
 				title: row.title,
 				subtitle: row.kind,
 				href: `/readings/${row.reading_id}`,
-				snippet: sanitizeFtsSnippet(row.snippet),
+				snippet,
 				score: row.score,
 			});
 		}
@@ -398,7 +401,7 @@ export function searchSqliteFts(
 				pathId: row.path_id,
 				title: row.title,
 				...(row.path_title ? { subtitle: row.path_title } : row.goal ? { subtitle: row.goal } : {}),
-				href: `/paths/${row.path_id}`,
+				href: `/paths/${row.path_id}?node=${encodeURIComponent(row.node_id)}`,
 				snippet: sanitizeFtsSnippet(row.snippet),
 				score: row.score,
 			});

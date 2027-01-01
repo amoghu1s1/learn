@@ -57,7 +57,7 @@ export function graphCosts(): GraphCostSummary {
  *  carries it; the DELETE response returns it) to know clusters/layout
  *  must refetch — the "graph changed underneath me" signal. */
 export function graphRevision(): number {
-	const dbPath = path.join(/* turbopackIgnore: true */ PATHS.data, "learnharness.db");
+	const dbPath = path.join(PATHS.data, "learnharness.db");
 	let revision = 0;
 	for (const file of [
 		dbPath,

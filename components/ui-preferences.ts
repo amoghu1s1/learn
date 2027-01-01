@@ -8,10 +8,19 @@ export interface UIPreference {
 	write(raw: string): void | Promise<void>;
 }
 
+import { getActiveProfileId, profileStorageKey } from "@/client/profile-storage";
+
 export function uiPreference(document: Document, key: UIPreferenceKey): UIPreference {
 	const win = document.defaultView;
 	return {
-		read: () => win?.localStorage.getItem(key) ?? null,
-		write: raw => win?.localStorage.setItem(key, raw),
+		read: () => {
+			const storage = win?.localStorage;
+			if (!storage) return null;
+			const profileId = getActiveProfileId();
+			const scoped = storage.getItem(profileStorageKey(key, profileId));
+			if (scoped !== null) return scoped;
+			return profileId === "default" ? storage.getItem(key) : null;
+		},
+		write: raw => win?.localStorage.setItem(profileStorageKey(key), raw),
 	};
 }

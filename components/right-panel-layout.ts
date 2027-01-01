@@ -5,6 +5,7 @@ import {
 	parseViewKey, PREFIX, readViews, RIGHT_PANEL_LAYOUT_KEY, savedView, SUFFIX, totalBytes, writeViews,
 } from "../lib/right-panel-layout-codec.cjs";
 import type { PanelIdentity, PanelLayout, PanelViewKey, SavedView, Views } from "../lib/right-panel-layout-codec.cjs";
+import { getActiveProfileId, profileStorageKey } from "@/client/profile-storage";
 import { uiPreference } from "./ui-preferences";
 import type { UIPreference } from "./ui-preferences";
 
@@ -148,7 +149,11 @@ export function rightPanelLayouts(document: Document): PanelLayoutStore {
 	if (!store) {
 		let legacyWidth: number | undefined;
 		try {
-			const width = Number(document.defaultView?.localStorage.getItem(LEGACY_WIDTH_KEY));
+			const storage = document.defaultView?.localStorage;
+			const profileId = getActiveProfileId();
+			const raw = storage?.getItem(profileStorageKey(LEGACY_WIDTH_KEY, profileId))
+				?? (profileId === "default" ? storage?.getItem(LEGACY_WIDTH_KEY) : null);
+			const width = Number(raw);
 			if (isWidth(width)) legacyWidth = width;
 		} catch { /* Optional preference. */ }
 		store = createPanelLayoutStore(uiPreference(document, RIGHT_PANEL_LAYOUT_KEY), legacyWidth);

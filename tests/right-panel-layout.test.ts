@@ -66,7 +66,7 @@ test("one synchronous store per document, separate view layouts, stable snapshot
 	assert.deepEqual(store.get(pluginView), layout([c, a]));
 	assert.deepEqual(store.get(anotherPluginView), empty);
 	assert.equal(browser.writes.length, 5, "reads do not write even when recency changes");
-	assert(browser.writes.every(([key]) => key === KEY));
+	assert(browser.writes.every(([key]) => key === `learn:default:${KEY}`));
 	assert.equal(browser.storage.getItem(LEGACY_WIDTH), "345.5");
 	store.update(HOME, old => ({ ...old }));
 	assert.equal(store.get(HOME), home, "equivalent mutation retains snapshot identity");

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { profileStorageGet, profileStorageRemove, profileStorageSet } from "@/client/profile-storage";
 
 export const CARD_COLLAPSE_STORAGE_PREFIX = "lh:card-collapse:";
 
@@ -8,7 +9,7 @@ function readStoredOverrides(chatId: string): Map<string, boolean> {
 	const map = new Map<string, boolean>();
 	if (typeof window === "undefined") return map;
 	try {
-		const raw = window.localStorage?.getItem(`${CARD_COLLAPSE_STORAGE_PREFIX}${chatId}`);
+		const raw = profileStorageGet(`${CARD_COLLAPSE_STORAGE_PREFIX}${chatId}`);
 		if (!raw) return map;
 		const parsed = JSON.parse(raw) as unknown;
 		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return map;
@@ -26,9 +27,9 @@ function writeStoredOverrides(chatId: string, overrides: ReadonlyMap<string, boo
 	try {
 		const key = `${CARD_COLLAPSE_STORAGE_PREFIX}${chatId}`;
 		if (overrides.size === 0) {
-			window.localStorage?.removeItem(key);
+			profileStorageRemove(key);
 		} else {
-			window.localStorage?.setItem(key, JSON.stringify(Object.fromEntries(overrides)));
+			profileStorageSet(key, JSON.stringify(Object.fromEntries(overrides)));
 		}
 	} catch {
 		// Storage quota or unavailable: keep in-memory state.

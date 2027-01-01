@@ -14,6 +14,7 @@ import { DiscordPresenceReporter } from "@/src/features/discord-presence/ui/Disc
 import { SentenceReaderOverlay } from "@/src/features/sentence-reader/ui/SentenceReaderOverlay";
 import { LogMistakeDialog } from "@/src/features/mistakes/ui/LogMistakeDialog";
 import { FEATURE_ROUTES } from "@/src/features/client-registry";
+import { mirrorActiveProfileKeyToLegacy, setActiveProfileId } from "./profile-storage";
 import type { AppearanceSettings, ChatKind, PracticeSessionMeta, Theme } from "@/src/core";
 
 export interface ThemeBoot {
@@ -23,6 +24,7 @@ export interface ThemeBoot {
 }
 
 export interface BootData {
+	activeProfileId?: string;
 	themeBoot: ThemeBoot;
 	configured: boolean;
 	rendering: boolean;
@@ -184,6 +186,10 @@ export function App() {
 
 	useEffect(() => {
 		if (boot) {
+			if (boot.activeProfileId) {
+				setActiveProfileId(boot.activeProfileId);
+				mirrorActiveProfileKeyToLegacy("lh:theme-cache");
+			}
 			applyThemeBoot(boot.themeBoot);
 			return;
 		}
@@ -195,6 +201,10 @@ export function App() {
 			})
 			.then((data) => {
 				if (cancelled) return;
+				if (data.activeProfileId) {
+					setActiveProfileId(data.activeProfileId);
+					mirrorActiveProfileKeyToLegacy("lh:theme-cache");
+				}
 				applyThemeBoot(data.themeBoot);
 				setBoot(data);
 			})

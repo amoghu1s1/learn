@@ -4,6 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { stripLeadingFrontmatter } from "../sentence-reader/parser.ts";
 import { buildSafeFtsQuery } from "../../store/sqlite/fts-search.ts";
 import {
 	deepFreezeSnapshot,
@@ -281,7 +282,7 @@ export function createSqliteReadingsStore(db: DatabaseSync): ReadingsStore {
 				input.pathNodeId ?? null,
 				input.mistakeId ?? null,
 				JSON.stringify(frozen),
-				input.contentMd ?? "",
+				stripLeadingFrontmatter(input.contentMd ?? ""),
 				input.errorText ?? null,
 				now,
 				now,
@@ -340,7 +341,7 @@ export function createSqliteReadingsStore(db: DatabaseSync): ReadingsStore {
 
 			const nextTitle = patch.title !== undefined ? patch.title.trim() : existing.title;
 			const nextStatus = patch.status ?? existing.status;
-			const nextContentMd = patch.contentMd !== undefined ? patch.contentMd : existing.content_md;
+			const nextContentMd = patch.contentMd !== undefined ? stripLeadingFrontmatter(patch.contentMd) : existing.content_md;
 			const nextErrorText = patch.errorText !== undefined ? patch.errorText : existing.error_text;
 
 			db.prepare(

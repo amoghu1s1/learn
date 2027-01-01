@@ -37,7 +37,7 @@ export interface TeachCheckGateResult {
 	readonly activeNodeId?: string;
 }
 
-const TEACH_GRADED_TOOLS = new Set(["quiz", "explain", "probe", "recall", "mcq", "mcq_batch"]);
+const TEACH_GRADED_TOOLS = new Set(["quiz", "explain", "coding_question", "coding_problem", "probe", "recall"]);
 
 function findToolCallArgs(
 	messages: readonly LhMessage[],
@@ -87,7 +87,7 @@ export function evaluateStrictTeachBar(messages: readonly LhMessage[]): TeachChe
 			return {
 				allowed: false,
 				reason:
-					"propose_mistake is blocked on diagnostic probe turns. Only post-teaching graded checks (quiz/explain) can propose mistakes.",
+					"propose_mistake is blocked on diagnostic probe turns. Only post-teaching graded checks (quiz/explain/coding_question) can propose mistakes.",
 			};
 		}
 
@@ -100,7 +100,12 @@ export function evaluateStrictTeachBar(messages: readonly LhMessage[]): TeachChe
 			};
 		}
 
-		if (res.toolName === "quiz" || res.toolName === "explain") {
+		if (
+			res.toolName === "quiz" ||
+			res.toolName === "explain" ||
+			res.toolName === "coding_question" ||
+			res.toolName === "coding_problem"
+		) {
 			const nodeId = typeof callArgs.nodeId === "string" && callArgs.nodeId.trim() ? callArgs.nodeId.trim() : undefined;
 			return {
 				allowed: true,
@@ -111,14 +116,14 @@ export function evaluateStrictTeachBar(messages: readonly LhMessage[]): TeachChe
 
 		return {
 			allowed: false,
-			reason: `propose_mistake requires a post-teaching quiz or explain check (found "${res.toolName}").`,
+			reason: `propose_mistake requires a post-teaching quiz, explain, or coding_question check (found "${res.toolName}").`,
 		};
 	}
 
 	return {
 		allowed: false,
 		reason:
-			"propose_mistake is blocked because no post-teaching graded check (quiz/explain) has been answered yet in this session.",
+			"propose_mistake is blocked because no post-teaching graded check (quiz/explain/coding_question) has been answered yet in this session.",
 	};
 }
 

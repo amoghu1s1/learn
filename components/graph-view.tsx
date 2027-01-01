@@ -1517,6 +1517,31 @@ export function GraphView({
 		setSelected((sel) => (sel && visibleIds.has(sel.node.id) ? sel : null));
 	}, [visibleIds, filtering, isEmpty]);
 
+	// Deep-link support for /?node=<id> (e.g. Ctrl+P graph_node search hits).
+	useEffect(() => {
+		if (!snapshot || typeof window === "undefined") return;
+		const search = window.location?.search;
+		if (!search) return;
+		const params = new URLSearchParams(search);
+		const nodeId = params.get("node");
+		if (!nodeId) return;
+		const node = snapshot.nodes.find((n) => n.id === nodeId);
+		if (!node) return;
+		setSelected({
+			node,
+			sourceIds: snapshot.nodeSessions[node.id] ?? [],
+			anchor: {
+				x: Math.round(window.innerWidth / 2),
+				y: Math.round(window.innerHeight / 2),
+			},
+		});
+		params.delete("node");
+		const query = params.toString();
+		try {
+			window.history?.replaceState(window.history?.state, "", `${window.location.pathname ?? ""}${query ? `?${query}` : ""}${window.location.hash ?? ""}`);
+		} catch {}
+	}, [snapshot]);
+
 	// Selection ring + 1-hop neighborhood focus.
 	useEffect(() => {
 		rendererRef.current?.setSelectedId(selected?.node.id ?? null);

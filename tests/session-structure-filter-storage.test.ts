@@ -10,7 +10,8 @@ function browser(storage = new Map<string, string>(), override: Partial<Pick<Sto
 	const localStorage = { getItem: (name: string) => storage.get(name) ?? null, setItem: (name: string, value: string) => { storage.set(name, value); }, ...override };
 	return { storage, document: { defaultView: { localStorage } } as unknown as Document };
 }
-const saved = (storage: Map<string, string>) => Object.fromEntries(readStructureFilters(storage.get(key) ?? null)!);
+const scopedKey = `learn:default:${key}`;
+const saved = (storage: Map<string, string>) => Object.fromEntries(readStructureFilters(storage.get(scopedKey) ?? storage.get(key) ?? null)!);
 
 test("an untouched session follows the defaults and saves nothing", () => {
 	const { document, storage } = browser();
@@ -124,5 +125,5 @@ test("the saved value is bounded, dropping the least recently changed sessions",
 	storage.set(key, writeStructureFilters(sessions));
 	rememberStructureFilters(document, "chat_2", demos);
 	rememberStructureFilters(document, "new", prose);
-	assert.equal(readStructureFilters(storage.get(key)!)!.has("chat_2"), true, "changing a session protects it from eviction");
+	assert.equal(readStructureFilters(storage.get(scopedKey)!)!.has("chat_2"), true, "changing a session protects it from eviction");
 });

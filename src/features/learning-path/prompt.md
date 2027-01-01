@@ -18,7 +18,7 @@ Call `list_path_sources` and `list_path_readings` at the start of a new path whe
 Place `holistic` nodes at module starts and `contrast` nodes wherever ideas share surface features—proactively during design, never waiting for confusion.
 
 ## Principle 3: Conservative, advisory-only adaptation
-Keep paths stable and legible. Never silently reorder, delete, or rename existing nodes. When evidence from `get_path_health` shows recurring misses or prerequisite gaps, record an advisory suggestion with `propose_pivot` so the learner can accept or dismiss it. Advisory pivot suggestions are recorded by child Teaching/Practice sessions and decided by the learner; do not attempt to log errors or pivots yourself in the Architect chat unless explicitly refining via `update_learning_path`.
+Keep paths stable and legible. Never silently reorder, delete, or rename existing nodes. When evidence from `get_path_health` shows recurring misses or prerequisite gaps, record an advisory suggestion with `propose_pivot` so the learner can accept or dismiss it — or refine the path directly with `update_learning_path` when the learner explicitly asks. Child Teaching/Practice sessions log errors and session-level pivots from live evidence; do not attempt to log errors from the Architect chat.
 
 ## Principle 4: Self-directed light pre-reading & loose micro-priming
 Give dense nodes a brief optional `preRead` pointer (skimming an overview or introduction). Never require orientation sessions before studying.

@@ -23,14 +23,14 @@ import type { CaptureClipboardSubmission } from "./submission-adapters";
 import type { ChatKind, TurnUsage } from "@/src/core";
 import { MenuShell } from "@/components/menu-shell";
 import { GRAPH_RECORD_ID, kindCatalog, kindsForRecord, type HomeRecord } from "@/components/session-kind-catalog";
+import { profileStorageGet, profileStorageSet } from "@/client/profile-storage";
 
 /** Home's shown record, persisted client-side (stage C, owner C2). */
 const HOME_RECORD_KEY = "lh:home-record";
 const noHomeRecordSubscription = () => () => {};
 const homeRecordOnServer = () => undefined;
 function readHomeRecord(): string {
-	try { return window.localStorage?.getItem(HOME_RECORD_KEY) || GRAPH_RECORD_ID; }
-	catch { return GRAPH_RECORD_ID; }
+	return profileStorageGet(HOME_RECORD_KEY) || GRAPH_RECORD_ID;
 }
 
 const RECORD_SLOT = "min-w-0 max-w-[min(16rem,35%)] shrink-0";
@@ -200,7 +200,7 @@ export function Home({
 	const storedRecord = pickedRecord ?? initialRecord;
 	const pickRecord = useCallback((id: string) => {
 		setPickedRecord(id);
-		try { window.localStorage?.setItem(HOME_RECORD_KEY, id); } catch { /* in-memory only */ }
+		profileStorageSet(HOME_RECORD_KEY, id);
 	}, []);
 	const homeRecords = kindsCatalog.homeRecords;
 	const selected = homeRecords.find((entry) => entry.id === storedRecord);

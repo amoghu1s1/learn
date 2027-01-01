@@ -152,7 +152,9 @@ describe("Phase 7E — Unified 5-table FTS5 search & Study Sheet export", () => 
 		assert.ok(mistakeHit, "expected a mistake hit");
 		assert.equal(mistakeHit.href, `/mistakes?mistake=${mistakeHit.id}`);
 		assert.equal(results.find((r) => r.source === "reading")?.href, "/readings/read_1");
-		assert.equal(results.find((r) => r.source === "path_node")?.href, "/paths/lp_signals");
+		const pathNodeHit = results.find((r) => r.source === "path_node");
+		assert.ok(pathNodeHit, "expected a path_node hit");
+		assert.equal(pathNodeHit.href, `/paths/lp_signals?node=${encodeURIComponent(pathNodeHit.id)}`);
 
 		db.close();
 	});

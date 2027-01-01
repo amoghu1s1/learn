@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { ServerFeature } from "../server-types.ts";
-import { getDb } from "../../store/sqlite/index.ts";
+import { chatStore, getDb } from "../../store/sqlite/index.ts";
 import { buildChildBriefPrompt } from "./framework.ts";
 import { createLearningPathRoutes, learningPathRoutes } from "./routes.ts";
 import { createSqliteLearningPathStore, type LearningPathStore } from "./store.ts";
@@ -47,7 +47,12 @@ export const learningPathServer: ServerFeature = {
 		app.route("/api/learning-paths", learningPathRoutes);
 	},
 	chatTools: ({ chatId, kind }) => {
-		return createLearningPathTools({ store: getStore(), chatId, kind });
+		return createLearningPathTools({
+			store: getStore(),
+			chatId,
+			kind,
+			getChatMessages: () => chatStore.getChat(chatId)?.messages ?? [],
+		});
 	},
 	chatPrompt: ({ chatId, kind }) => {
 		const store = getStore();

@@ -125,7 +125,12 @@ export function turnEntryPoints(messages: readonly LhMessage[], view: readonly L
 					source = next; visible = false;
 				}
 			}
-			visible ||= (part.type === "text" && !!part.text?.trim()) || part.type === "tool-problem" ||
+			visible ||= (part.type === "text" && !!part.text?.trim()) ||
+				part.type === "tool-problem" ||
+				part.type === "tool-practice_check" ||
+				part.type === "tool-practice_match" ||
+				part.type === "tool-coding_question" ||
+				part.type === "tool-coding_problem" ||
 				(part.type.startsWith("tool-") && (QUESTION_TOOLS as readonly string[]).includes(part.type.slice(5)));
 		}
 		if (source && visible && !source.startsWith("c_")) entries.set(parts.length, source);

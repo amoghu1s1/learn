@@ -1,4 +1,8 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { serve } from "@hono/node-server";
+
+// Node's 250 ms per-address default abandons slow IPv4 connects on DNS64 networks with no IPv6 route.
+setDefaultAutoSelectFamilyAttemptTimeout(2000);
 import { createHonoApp } from "./app.ts";
 import { startDiscordPresence, stopDiscordPresence } from "../../features/discord-presence/index.ts";
 

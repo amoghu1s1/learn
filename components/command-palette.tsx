@@ -222,7 +222,7 @@ function ftsResultToPaletteItem(r: FtsResultPayload): PaletteItem {
 					: r.source === "reading"
 						? `/readings/${r.id}`
 						: r.source === "path_node" && r.pathId
-							? `/paths/${r.pathId}`
+							? `/paths/${r.pathId}?node=${encodeURIComponent(r.id)}`
 							: r.chatId
 								? `/chat/${r.chatId}`
 								: "/");

@@ -8,10 +8,13 @@
  */
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { readFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import type { ChatKind } from "../../core/contracts/chat.ts";
+import type { LhMessage } from "../../core/native-messages.ts";
 import { invalidInputResult } from "../../agent/tool-execute.ts";
+import { resolvePolicy, type FileAccessPolicy } from "../../agent/tools/file-access.ts";
+import { resolveSourcePath } from "../../agent/tools/fs-shared.ts";
+import { fileAccessPolicy } from "../../server/file-access.ts";
+import { evaluateStrictTeachBar } from "../mistakes/tool.ts";
 import {
 	createLearningPathToolSchema,
 	getLearningPathToolSchema,
@@ -51,6 +54,10 @@ export interface LearningPathToolContext {
 	readonly store: LearningPathStore;
 	readonly chatId: string;
 	readonly kind: ChatKind;
+	/** Optional live message reader for enforcing the strict Teach bar on child error logging. */
+	readonly getChatMessages?: () => readonly LhMessage[];
+	/** Optional file-access policy override (tests); defaults to server fileAccessPolicy(). */
+	readonly getFileAccessPolicy?: () => FileAccessPolicy;
 }
 
 function jsonToolResult(details: unknown) {
@@ -60,7 +67,6 @@ function jsonToolResult(details: unknown) {
 	};
 }
 
-function expandHome(p: string): string { return p.startsWith("~/") ? path.join(os.homedir(), p.slice(2)) : p; }
 function boundedLineSlice(content: string, offsetLines: number, limitLines: number) {
 	const lines = content.split(/\r?\n/);
 	const start = Math.min(Math.max(0, Math.trunc(offsetLines) || 0), lines.length);
@@ -75,7 +81,11 @@ function resolveArchitectPathId(store: LearningPathStore, chatId: string, explic
 	return store.getPathByArchitectChat(chatId)?.id;
 }
 
-function createArchitectTools(store: LearningPathStore, chatId: string): Record<string, AgentTool<any>> {
+function createArchitectTools(
+	store: LearningPathStore,
+	chatId: string,
+	getFileAccessPolicy: () => FileAccessPolicy = fileAccessPolicy,
+): Record<string, AgentTool<any>> {
 	const createPathTool: AgentTool<typeof createLearningPathToolSchema> = {
 		name: CREATE_LEARNING_PATH_TOOL,
 		label: CREATE_LEARNING_PATH_TOOL,
@@ -241,13 +251,26 @@ function createArchitectTools(store: LearningPathStore, chatId: string): Record<
 			if (!pathId) return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, ["pathId is required when this Architect chat has no learning path yet."]);
 			const detail = store.getPath(pathId);
 			if (!detail) return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, [`Unknown pathId "${pathId}"`]);
-			const ref = input.refId ?? input.sourceId ?? input.filePath;
-			if (!ref) return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, ["refId (or sourceId/filePath) is required; call list_path_sources first."]);
-			const entry = detail.sourceSpine.find((e) => e.refId === ref || e.title === ref || e.url === ref);
-			const candidate = entry?.refId ?? ref;
+			const rawRef = input.refId ?? input.sourceId ?? input.filePath;
+			if (!rawRef) return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, ["refId (or sourceId/filePath) is required; call list_path_sources first."]);
+			const cleanRef = rawRef.trim().replace(/`/g, "");
+			const entry = detail.sourceSpine.find((e) => {
+				const eRef = e.refId?.trim().replace(/`/g, "");
+				return eRef === cleanRef || e.title === rawRef || e.url === rawRef;
+			});
+			if (!entry?.refId) {
+				return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, [`Source "${rawRef}" is not listed in this learning path's sourceSpine; call list_path_sources first.`]);
+			}
+			const candidate = entry.refId.trim().replace(/`/g, "");
 			if (!/\.(md|txt)$/i.test(candidate)) return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, [`Source "${candidate}" is not a .md/.txt file that can be chunk-read.`]);
+			let checkedPath: string;
+			try {
+				checkedPath = resolveSourcePath(candidate, resolvePolicy(getFileAccessPolicy()));
+			} catch (err) {
+				return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, [err instanceof Error ? err.message : String(err)]);
+			}
 			let content: string;
-			try { content = await readFile(expandHome(candidate), "utf8"); }
+			try { content = await readFile(checkedPath, "utf8"); }
 			catch (err) { return invalidInputResult(READ_PATH_SOURCE_CHUNK_TOOL, [`Cannot read source "${candidate}": ${err instanceof Error ? err.message : String(err)}`]); }
 			const offsetLines = input.offsetLines ?? input.offset ?? 0;
 			const limitLines = input.limitLines ?? 200;
@@ -300,7 +323,12 @@ function createArchitectTools(store: LearningPathStore, chatId: string): Record<
 	};
 }
 
-function createChildChatTools(store: LearningPathStore, chatId: string): Record<string, AgentTool<any>> {
+function createChildChatTools(
+	store: LearningPathStore,
+	chatId: string,
+	kind: ChatKind,
+	getChatMessages?: () => readonly LhMessage[],
+): Record<string, AgentTool<any>> {
 	const link = store.getChatLink(chatId);
 	if (!link) return {};
 
@@ -405,6 +433,12 @@ function createChildChatTools(store: LearningPathStore, chatId: string): Record<
 		execute: async (_id, input) => {
 			const current = store.getChatLink(chatId);
 			if (!current) return invalidInputResult(LOG_PATH_ERROR_TOOL, ["Chat is no longer linked to a Learning Path node."]);
+			if (kind === "teach" && getChatMessages) {
+				const gate = evaluateStrictTeachBar(getChatMessages());
+				if (!gate.allowed) {
+					return invalidInputResult(LOG_PATH_ERROR_TOOL, [gate.reason ?? "learning_path_log_error refused by strict Teach bar."]);
+				}
+			}
 			const concept = (input.concept ?? input.summary ?? "").trim();
 			const why = (input.whyHappened ?? input.diagnosis ?? input.summary ?? input.notes ?? concept).trim();
 			if (!concept && !why) return invalidInputResult(LOG_PATH_ERROR_TOOL, ["concept (or summary) and whyHappened are required."]);
@@ -432,10 +466,10 @@ function createChildChatTools(store: LearningPathStore, chatId: string): Record<
 
 export function createLearningPathTools(ctx: LearningPathToolContext): Record<string, AgentTool<any>> {
 	if (ctx.kind === "architect") {
-		return createArchitectTools(ctx.store, ctx.chatId);
+		return createArchitectTools(ctx.store, ctx.chatId, ctx.getFileAccessPolicy);
 	}
 	if (ctx.kind === "teach" || ctx.kind === "practice") {
-		return createChildChatTools(ctx.store, ctx.chatId);
+		return createChildChatTools(ctx.store, ctx.chatId, ctx.kind, ctx.getChatMessages);
 	}
 	return {};
 }

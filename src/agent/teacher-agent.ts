@@ -75,13 +75,6 @@ import { usageWasAdmitted, type SubscriptionRequestCycle } from "./subscription-
 export type SessionKindPhase = "prober" | "teacher" | "practice" | "free" | "architect";
 export type AgentKind = SessionKindPhase;
 
-/** Reserve conversation builtins even when role/mechanics/settings gates hide them.
- * New builtin names must join this catalog; actual turn tools are reserved too. */
-export const CONVERSATION_TOOL_NAMES = Object.freeze([
-	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, QUERY_SESSIONS_TOOL, GREP_SESSIONS_TOOL, "probe_done", "read", "ls", "find", "grep",
-	"plan_init", "list_sessions", "list_propositions", "problem", "conclude", "coding_question", sendToUserTool.name,
-] as const);
-
 const SESSION_EVIDENCE_DEFAULTS = [
 	{ name: QUERY_SESSIONS_TOOL, create: (memory: SessionMemory) => createQuerySessionsTool(memory.query) },
 	{ name: GREP_SESSIONS_TOOL, create: (memory: SessionMemory) => createGrepSessionsTool(memory.grep) },

@@ -48,7 +48,9 @@ function escapeHtmlAttr(value: string): string {
 export function readBootPayload() {
 	const themeBoot = readThemeBoot();
 	const record = readSettingsRecord();
+	const activeProfileId = listProfiles().activeId;
 	return {
+		activeProfileId,
 		themeBoot,
 		configured: slotsConfigured(record?.models),
 		rendering: resolveSettings(record ?? null).graph.rendering,

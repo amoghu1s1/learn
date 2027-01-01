@@ -315,7 +315,14 @@ function isPlaceholderResultTool(name: string): boolean {
 	// answered card would leak `payload.modelSolution` before the learner
 	// answers. The practice coding pose's ack is the same details-null
 	// placeholder, so it stays input-available for its card/dock too.
-	return (QUESTION_TOOLS as readonly string[]).includes(name) || name === "problem" || name === "coding_question" || name === "coding_problem";
+	return (
+		(QUESTION_TOOLS as readonly string[]).includes(name) ||
+		name === "problem" ||
+		name === "practice_check" ||
+		name === "practice_match" ||
+		name === "coding_question" ||
+		name === "coding_problem"
+	);
 }
 
 /** A tool call block → its view part, with the live execution layer.
