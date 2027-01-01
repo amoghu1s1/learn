@@ -307,13 +307,16 @@ function unresolvedMistakeCountsByNode(
 	const placeholders = nodeIds.map(() => "?").join(", ");
 	const rows = db
 		.prepare(
-			`SELECT path_node_id, COUNT(*) AS cnt FROM mistakes
-			 WHERE path_node_id IN (${placeholders}) AND status IN ('pending', 'saved')
-			 GROUP BY path_node_id`,
+			`SELECT COALESCE(m.path_node_id, lpc.node_id) AS eff_node_id, COUNT(*) AS cnt FROM mistakes m
+			 LEFT JOIN learning_path_chats lpc ON lpc.chat_id = m.chat_id
+			 WHERE (m.path_node_id IN (${placeholders})
+				 OR (m.path_node_id IS NULL AND lpc.node_id IN (${placeholders})))
+			   AND m.status IN ('pending', 'saved')
+			 GROUP BY eff_node_id`,
 		)
-		.all(...nodeIds) as unknown as Array<{ path_node_id: string | null; cnt: number }>;
+		.all(...nodeIds, ...nodeIds) as unknown as Array<{ eff_node_id: string | null; cnt: number }>;
 	for (const row of rows) {
-		if (row.path_node_id) counts.set(row.path_node_id, Number(row.cnt));
+		if (row.eff_node_id) counts.set(row.eff_node_id, Number(row.cnt));
 	}
 	return counts;
 }
@@ -323,8 +326,9 @@ function countWatchpointsForPath(db: DatabaseSync, pathId: string): number {
 	const row = db
 		.prepare(
 			`SELECT COUNT(*) AS cnt FROM mistakes m
-			 JOIN learning_path_nodes n ON n.id = m.path_node_id
-			 WHERE n.path_id = ? AND m.status IN ('pending', 'saved')`,
+			 LEFT JOIN learning_path_nodes n ON n.id = m.path_node_id
+			 LEFT JOIN learning_path_chats lpc ON lpc.chat_id = m.chat_id
+			 WHERE COALESCE(n.path_id, lpc.path_id) = ? AND m.status IN ('pending', 'saved')`,
 		)
 		.get(pathId) as { cnt: number } | undefined;
 	return Number(row?.cnt ?? 0);
@@ -352,18 +356,18 @@ function summarizePracticeChat(
 	}
 
 	const ledger = foldPracticeLedger(messages);
-	const items = ledger.targets.length > 0 ? ledger.targets : ledger.topics;
+	// Union target + topic work (mixed sessions carry both); exclude
+	// `untested` graph-context picks so they never inflate denominators.
+	const items = [...ledger.targets, ...ledger.topics].filter((i) => i.status !== "untested");
 	// Per-conclude tally from the fold (R0 = clean solve; R1+R2 on one topic both kept).
 	const rungDistribution: Record<string, number> = { ...(ledger.rungDistribution ?? {}) };
 	const statusDistribution = { solid: 0, shaky: 0, missed: 0 };
 	let resolvedTargetCount = 0;
-	let missCount = 0;
 	for (const item of items) {
 		if (item.status === "solid" || item.status === "shaky" || item.status === "missed") {
 			statusDistribution[item.status] += 1;
 		}
 		if (item.status === "solid") resolvedTargetCount += 1;
-		if (item.status === "missed") missCount += 1;
 	}
 	return {
 		chatId,
@@ -373,7 +377,7 @@ function summarizePracticeChat(
 		targetCount: items.length,
 		resolvedTargetCount,
 		attemptCount: ledger.problemsAttempted,
-		missCount: Math.max(missCount, ledger.problemsRevealed),
+		missCount: statusDistribution.missed,
 		retestQueueCount: ledger.retestQueue.length,
 	};
 }
@@ -556,7 +560,7 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 			artifacts: artifactRows.map(rowToArtifact),
 			chatLinks: linkRows.map((r) => ({ chatId: r.chat_id, pathId: r.path_id, nodeId: r.node_id })),
 			modules,
-			moduleCount: modules.length,
+			moduleCount: new Set(nodes.map((n) => n.moduleIdx)).size,
 			watchpointCount: nodes.reduce((acc, n) => acc + (n.unresolvedMistakeCount ?? 0), 0),
 		};
 	}
@@ -611,7 +615,7 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 					statusCounts,
 					pendingPivotCount: Number(pivotRow?.cnt ?? 0),
 					modules,
-					moduleCount: modules.length,
+					moduleCount: new Set(moduleRows.map((r) => r.module_idx)).size,
 					watchpointCount: countWatchpointsForPath(db, path.id),
 				};
 			});
@@ -680,7 +684,7 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 					pivots: [],
 					artifacts: [],
 					chatLinks: [],
-					moduleCount: modules.length,
+					moduleCount: new Set(nodes.map((n) => n.moduleIdx)).size,
 					watchpointCount: 0,
 				};
 			});
@@ -1027,7 +1031,7 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 			}
 			const out: NodeMistakeSummary[] = [];
 			for (const src of sources) {
-				const rows = db.prepare(`SELECT id, status, subject, concept, cause, why_happened, how_to_avoid, topic, rung, created_at FROM mistakes WHERE path_node_id = ? AND status IN ('pending','saved') ORDER BY created_at DESC`).all(src.id) as unknown as Array<{ id: string; status: string; subject: string; concept: string; cause: string; why_happened: string; how_to_avoid: string; topic: string | null; rung: string | null; created_at: string }>;
+				const rows = db.prepare(`SELECT id, status, subject, concept, cause, why_happened, how_to_avoid, topic, rung, created_at FROM mistakes WHERE (path_node_id = ? OR (path_node_id IS NULL AND chat_id IN (SELECT chat_id FROM learning_path_chats WHERE node_id = ?))) AND status IN ('pending','saved') ORDER BY created_at DESC`).all(src.id, src.id) as unknown as Array<{ id: string; status: string; subject: string; concept: string; cause: string; why_happened: string; how_to_avoid: string; topic: string | null; rung: string | null; created_at: string }>;
 				for (const m of rows) {
 					out.push({ id: m.id, status: m.status, subject: m.subject, concept: m.concept, cause: m.cause, whyHappened: m.why_happened, howToAvoid: m.how_to_avoid, topic: m.topic, rung: m.rung, createdAt: m.created_at });
 					if (out.length >= max) return out;
@@ -1114,10 +1118,10 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 							.prepare(
 								`SELECT id, status, subject, concept, cause, why_happened, how_to_avoid, topic, rung, created_at
 								 FROM mistakes
-								 WHERE path_node_id = ? AND status IN ('pending', 'saved')
+								 WHERE (path_node_id = ? OR (path_node_id IS NULL AND chat_id IN (SELECT chat_id FROM learning_path_chats WHERE node_id = ?))) AND status IN ('pending', 'saved')
 								 ORDER BY created_at DESC`,
 							)
-							.all(nodeId) as unknown as Array<{
+							.all(nodeId, nodeId) as unknown as Array<{
 							id: string;
 							status: string;
 							subject: string;
@@ -1149,7 +1153,7 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 							.prepare(
 								`SELECT id, kind, title, status, created_at
 								 FROM readings
-								 WHERE path_node_id = ?
+								 WHERE path_node_id = ? AND status != 'failed'
 								 ORDER BY created_at DESC`,
 							)
 							.all(nodeId) as unknown as Array<{
@@ -1237,12 +1241,13 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 				const placeholders = nodeIds.map(() => "?").join(", ");
 				const mRows = db
 					.prepare(
-						`SELECT path_node_id, cause, COUNT(*) AS cnt
-						 FROM mistakes
-						 WHERE path_node_id IN (${placeholders}) AND status IN ('pending', 'saved')
-						 GROUP BY path_node_id, cause`,
+						`SELECT COALESCE(m.path_node_id, lpc.node_id) AS path_node_id, m.cause, COUNT(*) AS cnt
+						 FROM mistakes m
+						 LEFT JOIN learning_path_chats lpc ON lpc.chat_id = m.chat_id
+						 WHERE (m.path_node_id IN (${placeholders}) OR (m.path_node_id IS NULL AND lpc.node_id IN (${placeholders}))) AND m.status IN ('pending', 'saved')
+						 GROUP BY path_node_id, m.cause`,
 					)
-					.all(...nodeIds) as unknown as Array<{
+					.all(...nodeIds, ...nodeIds) as unknown as Array<{
 					path_node_id: string | null;
 					cause: string;
 					cnt: number;
@@ -1271,7 +1276,7 @@ export function createSqliteLearningPathStore(db: DatabaseSync): LearningPathSto
 				title: detail.title,
 				totalNodes: detail.nodes.length,
 				modules: detail.modules ?? [],
-				moduleCount: detail.moduleCount ?? new Set(detail.nodes.map((n) => n.moduleIdx)).size,
+				moduleCount: new Set(detail.nodes.map((n) => n.moduleIdx)).size,
 				watchpointCount:
 					detail.watchpointCount ??
 					[...nodeBucket.values()].reduce((acc, b) => acc + b.count, 0),

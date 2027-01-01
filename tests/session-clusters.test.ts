@@ -192,7 +192,7 @@ describe("graphSnapshot birth-session clusters", () => {
 // ─── the prober data seam ───────────────────────────────────────────────────
 
 describe("graphSessionIndex (the prober's session list)", () => {
-	it("birth counts, chat/file kinds, recency order, deleted records fall back honestly", () => {
+	it("birth counts, chat/file kinds, recency order, deleted records are omitted (not faked as files)", () => {
 		const nodes = [
 			node("a", "A", [pt("chat1")]),
 			node("b", "B", [pt("chat1")]),
@@ -224,15 +224,7 @@ describe("graphSessionIndex (the prober's session list)", () => {
 				updatedAt: "2026-09-21T00:00:00.000Z",
 				propositions: 3,
 			},
-			{
-				id: "gone",
-				name: "gone",
-				kind: "file",
-				createdAt: null,
-				updatedAt: null,
-				propositions: 1,
-			},
-		], "most recent first; the undatable record sinks and names itself by id");
+		], "most recent first; a deleted birth record (no chat, no notes source) is omitted, not faked as a file");
 	});
 });
 

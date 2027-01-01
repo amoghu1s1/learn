@@ -107,6 +107,25 @@ export class WindowRegistry {
 	}
 }
 
+/**
+ * Count real, live chains: premises present and every member node alive.
+ * This is the same law the graph snapshot applies, so presence stats
+ * agree with the chain table / minimal home instead of counting
+ * singletons and dangling chains.
+ */
+export function countLiveChains(
+	nodes: ReadonlyArray<Pick<{ id: string }, "id">>,
+	chains: ReadonlyArray<Pick<{ premises: string[]; conclusion: string }, "premises" | "conclusion">>,
+): number {
+	const live = new Set(nodes.map((n) => n.id));
+	return chains.filter(
+		(chain) =>
+			chain.premises.length > 0 &&
+			live.has(chain.conclusion) &&
+			chain.premises.every((premise) => live.has(premise)),
+	).length;
+}
+
 export interface DiscordPresenceStatus {
 	status: DiscordIpcStatus;
 	activity: DiscordActivity | null;
@@ -303,7 +322,7 @@ export class DiscordPresenceManager {
 		}
 		try {
 			const g = getGraph(stores.graphStore);
-			this.#graphCache = { at: now, ideas: g.nodes.length, connections: g.chains.length };
+			this.#graphCache = { at: now, ideas: g.nodes.length, connections: countLiveChains(g.nodes, g.chains) };
 		} catch {
 			this.#graphCache = { at: now, ideas: 0, connections: 0 };
 		}

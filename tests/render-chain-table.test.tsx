@@ -450,7 +450,7 @@ describe("ChainTableBody — the floating selection bar (never shifts layout)", 
 
 	it("a premise WITHOUT its conclusion derives as the singleton it becomes", () => {
 		const html = render({ selectMode: true, selection: new Set(["a", "d"]) });
-		assert.ok(html.includes("2 nodes → 2 chains"), "no follows-edge survives inside the selection");
+		assert.ok(html.includes("2 nodes → 0 chains"), "no follows-edge survives inside the selection; singletons are not real chains");
 	});
 });
 

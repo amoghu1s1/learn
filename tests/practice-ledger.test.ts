@@ -236,6 +236,37 @@ describe("foldPracticeLedger & formatPracticeLedgerForPrompt", () => {
 		assert.deepEqual(ledger.rungDistribution, { R0: 2, R1: 1 });
 	});
 
+	it("dedupes retest queue by (topic, sorted targets), keeps targetNames in step on partial clear, and tracks topic+target together", () => {
+		const messages: LhMessage[] = [
+			newGraphContextMessage([{ id: "t1", name: "Group order", statement: "s" }, { id: "t2", name: "Cosets", statement: "s" }], []),
+			// Two shaky solves, same topic+targets, both retest:true.
+			...poseCall("p1", "problem", { statement: "First shaky", topic: "Mixed", target: ["t1", "t2"], mode: "composition", modelSolution: "S" }),
+			...concludeCall("c1", { outcome: "solvedWithHints", verdict: "Shaky", rung: "R2", missClass: "cue", retest: true }),
+			...poseCall("p2", "coding_question", { statement: "Second shaky", topic: "mixed", target: ["t2", "t1"], mode: "recall", modelSolution: "S", payload: { language: "python" } }),
+			...concludeCall("c2", { outcome: "solvedWithHints", verdict: "Shaky again", rung: "R3", missClass: "cue", retest: true }),
+		];
+		const ledger = foldPracticeLedger(messages);
+		assert.equal(ledger.retestQueue.length, 1, "same (topic, target-set) updates the open retest instead of duplicating");
+		assert.equal(ledger.retestQueue[0]!.problemCallId, "p2", "the entry is updated to the latest problem");
+		assert.equal(ledger.retestQueue[0]!.statement, "Second shaky");
+		assert.deepEqual([...ledger.retestQueue[0]!.targets].sort(), ["t1", "t2"]);
+		// Topic state tracked alongside targets (no split-brain).
+		const topic = ledger.topics.find((t) => t.name.toLowerCase() === "mixed")!;
+		assert.ok(topic, "topic row exists even though targets were present");
+		assert.equal(topic.attempts, 2);
+		assert.equal(ledger.targets.find((t) => t.id === "t1")!.attempts, 2);
+
+		// Partial clear: solving t1 alone shrinks targets AND targetNames.
+		messages.push(
+			...poseCall("p3", "problem", { statement: "Retest t1", target: ["t1"], mode: "recall", modelSolution: "S" }),
+			...concludeCall("c3", { outcome: "solved", verdict: "Clean", rung: null, missClass: null, retest: false }),
+		);
+		const after = foldPracticeLedger(messages);
+		assert.equal(after.retestQueue.length, 1);
+		assert.deepEqual(after.retestQueue[0]!.targets, ["t2"]);
+		assert.deepEqual(after.retestQueue[0]!.targetNames, ["Cosets"], "targetNames move with targets on partial clear");
+	});
+
 	it("tallies per-conclude rungDistribution: R0 clean solves, R1 and R2 on same topic both kept", () => {
 		const seq: Array<[string, string, Record<string, unknown>]> = [
 			["p1", "Errors", { outcome: "solved", rung: "R1" }],

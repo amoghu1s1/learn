@@ -33,6 +33,11 @@ import { jobTools, type JobToolContext } from "./jobs.ts";
 import { proberGraphTools, type GraphToolContext } from "./graph.ts";
 import { createShowImageTool } from "./show-image.ts";
 import { activeProblemOf, type LhMessage } from "../../core/native-messages.ts";
+import {
+	CODING_QUESTION_TOOL_NAME,
+	codingProblemToolParameters,
+	problemDefinition,
+} from "../../features/coding-questions/contract.ts";
 import { concludeResult, invalidInputResult, problemResult, toToolResult } from "../tool-execute.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
 import type { PracticeVerificationRequest, PracticeVerificationResult } from "../subagents/practice-verifier.ts";
@@ -77,7 +82,7 @@ export interface PracticeGate {
 export function createPracticeGate(ctx: PracticeToolContext): PracticeGate {
 	const record = ctx.chatStore.getChat(ctx.chatId);
 	return {
-		problemActive: record ? activeProblemOf(record.messages) !== null : false,
+		problemActive: record ? activeProblemOf(record.messages, false, record.kind ?? "practice") !== null : false,
 		concludedThisTurn: false,
 		verificationRetries: 0,
 		verifyProblem: ctx.verifyProblem,
@@ -198,6 +203,43 @@ export function problemTool(
 				"problem",
 				verifyProblem,
 				{ toolName: "problem", statement: input.statement, modelSolution: input.modelSolution },
+				signal,
+			),
+	};
+}
+
+// ─── coding_question: code-writing pose (practice shape) ────────────────────
+
+/**
+ * The practice-shaped `coding_question` pose the practice prompt instructs
+ * (`practiceInstructions` in features/coding-questions/contract.ts). Same
+ * tool NAME as Teach's question tool, different parameter shape: the host's
+ * common practice fields (statement/mode/target/topic/modelSolution) plus
+ * `payload:{language,starterCode?,tests}` — `modelSolution` rides the
+ * top-level field and is revealed by `conclude`, never before. Gated and
+ * admitted exactly like `problem` (PracticeGate + problemResult ack).
+ */
+export function practiceCodingQuestionTool(
+	gate: PracticeGate,
+	graphNodes?: PracticeToolContext["graphNodes"],
+	verifyProblem?: PracticeToolContext["verifyProblem"],
+): AgentTool<typeof codingProblemToolParameters> {
+	return {
+		name: CODING_QUESTION_TOOL_NAME,
+		label: CODING_QUESTION_TOOL_NAME,
+		description: problemDefinition.tool.description,
+		parameters: codingProblemToolParameters,
+		executionMode: "sequential",
+		prepareArguments: (args: unknown) =>
+			normalizePoseTargets(healEncodedArguments(args, codingProblemToolParameters), graphNodes) as never,
+		execute: async (_toolCallId, input, signal) =>
+			maybeVerifyAndAdmit(
+				gate,
+				input,
+				graphNodes,
+				CODING_QUESTION_TOOL_NAME,
+				verifyProblem,
+				{ toolName: CODING_QUESTION_TOOL_NAME, statement: input.statement, modelSolution: input.modelSolution },
 				signal,
 			),
 	};
@@ -458,6 +500,7 @@ export function practiceTools(
 	const jobs = ctx.jobs ? jobTools(ctx.jobs) : null;
 	return healToolRecord({
 		problem: problemTool(gate, ctx.graphNodes, ctx.verifyProblem),
+		coding_question: practiceCodingQuestionTool(gate, ctx.graphNodes, ctx.verifyProblem),
 		practice_check: practiceCheckTool(gate, ctx.graphNodes, ctx.verifyProblem),
 		practice_match: practiceMatchTool(gate, ctx.graphNodes, ctx.verifyProblem),
 		conclude: concludeTool(gate),

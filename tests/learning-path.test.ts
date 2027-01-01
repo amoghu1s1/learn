@@ -12,7 +12,8 @@ import {
 	createSqliteLearningPathStore,
 } from "../src/features/learning-path/index.ts";
 import { importLegacyFeatures } from "../scripts/import-legacy-features.ts";
-import { summarizeRungs } from "../src/features/learning-path/ui/path-ui-helpers.ts";
+import { formatAnchor, stripMarkdownForPreview, summarizeRungs } from "../src/features/learning-path/ui/path-ui-helpers.ts";
+import { formatSourceAnchor } from "../src/features/learning-path/framework.ts";
 
 function setupDb(): DatabaseSync {
 	const db = new DatabaseSync(":memory:");
@@ -814,6 +815,116 @@ describe("learning-path v5 vertical slice", () => {
 			assert.deepEqual({ solid: r.solid, shaky: r.shaky, missed: r.missed }, { solid: 2, shaky: 1, missed: 0 });
 			const fallback = summarizeRungs({ rungDistribution: { R2: 1 }, resolvedTargetCount: 2, missCount: 0, targetCount: 3 });
 			assert.deepEqual({ solid: fallback.solid, shaky: fallback.shaky, missed: fallback.missed }, { solid: 2, shaky: 1, missed: 0 });
+		} finally { db.close(); }
+	});
+
+	it("Fix-B: mixed target+topic practice unions, excludes untested graph picks, missCount=statusDistribution.missed", () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			store.createPath({ id: "lp_mix", title: "Mix", nodes: [{ id: "n_mix", type: "concept", title: "Mix Node" }] });
+			insertChat(db, "prac-mix", "Mix Practice", "practice");
+			store.linkChat("prac-mix", "lp_mix", "n_mix");
+			const msgs: unknown[] = [
+				{ id: "mx0", role: "custom", customType: "graph-context", details: { propositions: [{ id: "t_graph", name: "Graph Pick" }] } },
+			];
+			const pose = (i: number, args: Record<string, unknown>, outcome: string) => {
+				msgs.push(
+					{ id: `mxp${i}`, role: "assistant", content: [{ type: "toolCall", id: `mp${i}`, name: "problem", arguments: args }] },
+					{ id: `mxr${i}`, role: "toolResult", toolCallId: `mp${i}`, toolName: "problem", isError: false, content: [{ type: "text", text: "ok" }] },
+					{ id: `mxc${i}`, role: "assistant", content: [{ type: "toolCall", id: `mc${i}`, name: "conclude", arguments: { outcome, rung: null, verdict: "v", retest: false } }] },
+					{ id: `mxcr${i}`, role: "toolResult", toolCallId: `mc${i}`, toolName: "conclude", isError: false, content: [{ type: "text", text: "ok" }] },
+				);
+			};
+			pose(1, { statement: "Q1", targets: ["t_miss"], mode: "recall" }, "surrendered");
+			pose(2, { statement: "Q2", targets: ["t_miss"], mode: "recall" }, "movedOn");
+			pose(3, { statement: "Q3", topic: "Quadratics", mode: "recall" }, "solved");
+			const insertMsg = db.prepare("INSERT INTO messages (id, chat_id, seq, branch_id, role, text_content, payload_json, created_at) VALUES (?, 'prac-mix', ?, 'main', ?, '', ?, '2026-01-01T00:00:00.000Z')");
+			msgs.forEach((m, idx) => { const p = m as { id: string; role: string }; insertMsg.run(p.id, idx, p.role, JSON.stringify(m)); });
+			const summary = store.getNodeCommandCenter("n_mix")?.practiceSummaries[0];
+			assert.ok(summary);
+			assert.deepEqual(summary.statusDistribution, { solid: 1, shaky: 0, missed: 1 });
+			assert.equal(summary.targetCount, 2);
+			assert.equal(summary.missCount, 1);
+			assert.equal(summary.resolvedTargetCount, 1);
+		} finally { db.close(); }
+	});
+
+	it("Fix-B: chatId-only mistakes count as watchpoints everywhere; moduleCount=distinct node modules; failed readings excluded", () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			store.createPath({ id: "lp_fixb", title: "FixB", modules: [{ idx: 0, title: "M0" }, { idx: 1, title: "M1 empty" }, { idx: 2, title: "M2 empty" }], nodes: [
+				{ id: "fb_1", moduleIdx: 0, nodeIdx: 0, type: "concept", title: "One" },
+				{ id: "fb_2", moduleIdx: 0, nodeIdx: 1, type: "concept", title: "Two" },
+			]});
+			assert.equal(store.getPath("lp_fixb")?.moduleCount, 1);
+			assert.equal(store.listPaths().find((p) => p.id === "lp_fixb")?.moduleCount, 1);
+			assert.equal(store.getPathHealth("lp_fixb")?.moduleCount, 1);
+			insertChat(db, "fb_chat", "Linked", "teach");
+			store.linkChat("fb_chat", "lp_fixb", "fb_1");
+			db.prepare(`INSERT INTO mistakes (id,status,source_kind,chat_id,path_node_id,subject,concept,cause,why_happened,how_to_avoid,created_at,updated_at) VALUES ('mst_fb','pending','teach','fb_chat',NULL,'S','Chat-only concept','Mix-up','why','avoid','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run();
+			assert.equal(store.getNode("fb_1")?.unresolvedMistakeCount, 1);
+			assert.ok(store.collectWatchpoints("fb_1", 8).some((w) => w.concept === "Chat-only concept"));
+			assert.equal(store.getNodeCommandCenter("fb_1")?.unresolvedMistakes.length, 1);
+			assert.equal(store.getPathHealth("lp_fixb")?.mistakesByCause["Mix-up"], 1);
+			assert.equal(store.getPathHealth("lp_fixb")?.mistakesByNode[0]?.nodeId, "fb_1");
+			assert.equal(store.listPaths().find((p) => p.id === "lp_fixb")?.watchpointCount, 1);
+			assert.equal(store.getPath("lp_fixb")?.watchpointCount, 1);
+			db.prepare(`INSERT INTO readings (id,kind,title,status,path_node_id,snapshot_json,content_md,created_at,updated_at) VALUES ('rd_fb_failed','primer','Failed','failed','fb_1','{}','','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run();
+			db.prepare(`INSERT INTO readings (id,kind,title,status,path_node_id,snapshot_json,content_md,created_at,updated_at) VALUES ('rd_fb_ready','primer','Ready','ready','fb_1','{}','','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run();
+			assert.deepEqual(store.getNodeCommandCenter("fb_1")?.readings.map((r) => r.id), ["rd_fb_ready"]);
+		} finally { db.close(); }
+	});
+
+	it("Fix-B: link-chat rejects architect without kind + transitions unstarted; HTTP meta-artifact 400", async () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			const app = createLearningPathRoutes({ getStore: () => store });
+			store.createPath({ id: "lp_fb2", title: "FB2", nodes: [{ id: "fb_n", type: "concept", title: "Node" }] });
+			insertChat(db, "fb_arch", "Arch", "architect");
+			insertChat(db, "fb_teach", "Teach", "teach");
+			let r = await app.request("/lp_fb2/nodes/fb_n/chats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: "fb_arch" }) });
+			assert.equal(r.status, 400);
+			r = await app.request("/lp_fb2/nodes/fb_n/chats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: "fb_teach" }) });
+			assert.equal(r.status, 201);
+			assert.equal(store.getNode("fb_n")?.status, "in_progress");
+			r = await app.request("/lp_fb2/nodes/fb_n/artifacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "note", title: "Bad", contentMd: "Saved something after doing it." }) });
+			assert.equal(r.status, 400);
+			r = await app.request("/lp_fb2/nodes/fb_n/artifacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "note", title: "Good", contentMd: "# Real\n\n- point" }) });
+			assert.equal(r.status, 201);
+		} finally { db.close(); }
+	});
+
+	it("Fix-B: anchors never fall back to raw JSON; preview strip removes md/svg/links/math; read_reading_chunk strips frontmatter; brief count uncapped", async () => {
+		assert.equal(formatAnchor('{"unknown":1}'), "");
+		assert.equal(formatAnchor("[1,2]"), "");
+		assert.equal(formatAnchor("Spivak Ch. 5"), "Spivak Ch. 5");
+		assert.equal(formatSourceAnchor('{"unknown":1}'), "");
+		assert.equal(formatSourceAnchor("[1,2]"), "");
+		assert.equal(formatSourceAnchor("Spivak Ch. 5"), "Spivak Ch. 5");
+		const cleaned = stripMarkdownForPreview('# Head $x+1$ <svg><circle/></svg> [link](http://e) **bold**');
+		assert.ok(!cleaned.includes("#")); assert.ok(!cleaned.includes("$")); assert.ok(!cleaned.includes("svg")); assert.ok(!cleaned.includes("http")); assert.match(cleaned, /x\+1/);
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			insertChat(db, "fb_arch2", "Arch", "architect");
+			insertChat(db, "fb_child", "Child", "teach");
+			store.createPath({ id: "lp_fb3", title: "FB3", architectChatId: "fb_arch2", nodes: [{ id: "fb3_n", type: "concept", title: "N" }] });
+			store.linkChat("fb_child", "lp_fb3", "fb3_n");
+			db.prepare(`INSERT INTO readings (id,kind,title,status,path_node_id,snapshot_json,content_md,created_at,updated_at) VALUES ('rd_fm','primer','FM','ready','fb3_n','{}',?, '2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run("---\nid: secret-id\nkind: session_artifact\n---\n# Title\n\nBody line\n");
+			for (let i = 0; i < 10; i++) db.prepare(`INSERT INTO mistakes (id,status,source_kind,path_node_id,subject,concept,cause,why_happened,how_to_avoid,created_at,updated_at) VALUES (?,?,?,?,'S',?,'Mix-up','w','h','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run(`mst_fb3_${i}`, "pending", "teach", "fb3_n", `Concept ${i}`);
+			const archTools = createLearningPathTools({ store, chatId: "fb_arch2", kind: "architect" });
+			const readTool = archTools["read_reading_chunk"] as unknown as { execute: (id: string, a: unknown) => Promise<{ details: { text: string } }> };
+			const chunk = await readTool.execute("c", { readingId: "rd_fm" });
+			assert.doesNotMatch(chunk.details.text, /session_artifact|secret-id/);
+			assert.match(chunk.details.text, /Body line/);
+			const childTools = createLearningPathTools({ store, chatId: "fb_child", kind: "teach" });
+			const briefTool = childTools["get_node_brief"] as unknown as { execute: (id: string, a: unknown) => Promise<{ details: { unresolvedMistakeCount: number; watchpoints: unknown[] } }> };
+			const brief = await briefTool.execute("c", {});
+			assert.equal(brief.details.watchpoints.length, 8);
+			assert.equal(brief.details.unresolvedMistakeCount, 10);
 		} finally { db.close(); }
 	});
 

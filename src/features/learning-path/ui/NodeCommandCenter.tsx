@@ -37,8 +37,10 @@ import {
 	formatAnchor,
 	formatRelativeDate,
 	nodeTypeBadgeClass,
+	stripMarkdownForPreview,
 	summarizeRungs,
 } from "./path-ui-helpers.ts";
+import { isMetaSummaryArtifactContent } from "../framework.ts";
 import { mistakeHref } from "@/src/core";
 import { MISTAKES_CHANGED_EVENT } from "@/src/features/mistakes/ui/mistake-events";
 import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/reader-events";
@@ -972,14 +974,14 @@ export function NodeCommandCenter({
 							>
 								<div className="flex items-center justify-between gap-2">
 									<span className="truncate font-ui text-xs font-medium text-foreground">
-										{m.concept}
+										{stripMarkdownForPreview(m.concept)}
 									</span>
 									<span className="shrink-0 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0 font-mono text-xs text-destructive">
 										{m.cause}
 									</span>
 								</div>
 								<p className="line-clamp-2 font-ui text-xs text-muted-foreground">
-									{m.howToAvoid || m.whyHappened}
+									{stripMarkdownForPreview(m.howToAvoid || m.whyHappened)}
 								</p>
 							</Link>
 						))}
@@ -992,7 +994,7 @@ export function NodeCommandCenter({
 				<div className="flex items-center justify-between gap-2">
 					<h3 className="flex items-center gap-1.5 font-ui text-xs font-bold uppercase tracking-wide text-muted-foreground">
 						<BookOpenIcon className="size-3.5" />
-						Attached readings ({data.readings.length})
+						Attached readings ({data.readings.filter((r) => r.status !== "failed").length})
 					</h3>
 					<Button
 						type="button"
@@ -1077,6 +1079,11 @@ export function NodeCommandCenter({
 								<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs text-muted-foreground">
 									{r.kind}
 								</span>
+								{r.status !== "ready" && (
+									<span className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-2 py-0 font-mono text-xs text-warning">
+										{r.status}
+									</span>
+								)}
 								<Button
 									type="button"
 									variant="ghost"
@@ -1189,6 +1196,11 @@ export function NodeCommandCenter({
 												Read
 											</button>
 										)}
+										{isMetaSummaryArtifactContent(a.contentMd) && (
+											<span className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-2 py-0 font-mono text-xs text-warning">
+												Legacy meta-summary
+											</span>
+										)}
 										<span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0 font-mono text-xs text-muted-foreground">
 											{a.kind}
 										</span>
@@ -1218,7 +1230,9 @@ export function NodeCommandCenter({
 								</div>
 								{a.contentMd && (
 									<p className="line-clamp-3 whitespace-pre-wrap font-ui text-xs text-muted-foreground">
-										{stripLeadingFrontmatter(a.contentMd)}
+										{isMetaSummaryArtifactContent(a.contentMd)
+											? "Saved as a completion note — not study content."
+											: stripMarkdownForPreview(stripLeadingFrontmatter(a.contentMd))}
 									</p>
 								)}
 							</div>

@@ -30,9 +30,11 @@ const LEARNING_PATH_TOOLS = new Set([
 	"update_learning_path",
 	"propose_pivot",
 	"get_path_health",
-	"get_node_brief",
-	"set_node_status",
-	"save_path_artifact",
+	"get_learning_path",
+	"list_path_sources",
+	"read_path_source_chunk",
+	"list_path_readings",
+	"read_reading_chunk",
 ]);
 
 interface RawChatMessage {
@@ -493,7 +495,7 @@ export function ArchitectPane({ path, prefillPrompt, onPrefillConsumed, onPathUp
 
 	const renderMessage = (msg: RawChatMessage, key: string, isLive: boolean) => {
 		if (msg.role === "user") {
-			const text = extractText(msg.content);
+			const text = extractText(msg.content).replace(/^\[Learning Path:[^\]]*\]\s*\n?/, "");
 			if (!text.trim()) return null;
 			return (
 				<article key={key} className="flex flex-col items-end gap-1">
@@ -541,7 +543,8 @@ export function ArchitectPane({ path, prefillPrompt, onPrefillConsumed, onPathUp
 		);
 	};
 
-	const statusLabel = chatId ? `${streaming ? "streaming" : "idle"} · ${messages.length + liveMessages.length} msg` : "idle · 0 msg";
+	const visibleCount = visibleMessages.length + liveMessages.filter((m) => m.role === "user" || m.role === "assistant").length;
+	const statusLabel = chatId ? `${streaming ? "streaming" : "idle"} · ${visibleCount} msg` : "idle · 0 msg";
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col gap-3">

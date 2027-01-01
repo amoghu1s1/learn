@@ -39,6 +39,18 @@ function asSourceKind(raw: string | undefined): MistakeSourceKind | undefined {
 	return raw && (MISTAKE_SOURCE_KINDS as readonly string[]).includes(raw) ? (raw as MistakeSourceKind) : undefined;
 }
 
+/** Strip the raw `Source: ... [Jump to message](/chat/...)` suffix logged
+ *  into problemStatement, returning clean text + the chat href (if any). */
+export function cleanMistakeProvenance(text: string): { text: string; href: string | null } {
+	const linkMatch = text.match(/\[Jump to message\]\(([^)\s]+)\)/) ?? text.match(/(\/chat\/[^\s)]+)/);
+	const href = linkMatch ? linkMatch[1]! : null;
+	const cleaned = text
+		.replace(/\n+\s*Source:\s*[^\n]*$/u, "")
+		.replace(/\s*Source:\s*(?:side chat thread\s*\S+\s*·\s*)?(?:message\s*\S+\s*·\s*)?\[Jump to message\]\([^)]+\)\s*$/u, "")
+		.trim();
+	return { text: cleaned, href };
+}
+
 export const mistakesRoutes = new Hono()
 	.get("/", async (c) => {
 		const store = await getMistakesStore();
@@ -78,7 +90,7 @@ export const mistakesRoutes = new Hono()
 	})
 	.get("/subjects", async (c) => {
 		const store = await getMistakesStore();
-		return c.json({ subjects: store.listSubjects() }, 200);
+		return c.json({ subjects: store.listSubjects(asStatus(c.req.query("status"))) }, 200);
 	})
 	.get("/export", async (c) => {
 		const store = await getMistakesStore();
@@ -114,10 +126,12 @@ export const mistakesRoutes = new Hono()
 					for (const m of mistakes) {
 						lines.push(`- **${m.concept}**`);
 						if (m.problemStatement && m.problemStatement.trim().length > 0) {
-							lines.push(`  - *Problem:* ${m.problemStatement.trim()}`);
+							const problem = cleanMistakeProvenance(m.problemStatement);
+							if (problem.text) lines.push(`  - *Problem:* ${problem.text}`);
+							if (problem.href) lines.push(`  - *Source:* [Jump to message](${problem.href})`);
 						}
-						lines.push(`  - *Why it happened:* ${m.whyHappened}`);
-						lines.push(`  - *How to avoid:* ${m.howToAvoid}`);
+						lines.push(`  - *Why it happened:* ${cleanMistakeProvenance(m.whyHappened).text}`);
+						lines.push(`  - *How to avoid:* ${cleanMistakeProvenance(m.howToAvoid).text}`);
 					}
 					lines.push("");
 				}

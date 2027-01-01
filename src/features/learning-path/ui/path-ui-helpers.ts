@@ -105,14 +105,15 @@ function anchorStringField(obj: Record<string, unknown>, ...keys: string[]): str
 export function formatAnchor(raw: string): string {
 	const trimmed = raw.trim();
 	if (!trimmed) return "";
+	if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return trimmed;
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(trimmed);
 	} catch {
-		return trimmed;
+		return trimmed.startsWith("{") && trimmed.endsWith("}") ? "" : trimmed;
 	}
-	if (typeof parsed === "string") return parsed.trim() || trimmed;
-	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return trimmed;
+	if (typeof parsed === "string") return parsed.trim();
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "";
 
 	let obj = parsed as Record<string, unknown>;
 	const nested = obj.sourceAnchor;
@@ -130,7 +131,7 @@ export function formatAnchor(raw: string): string {
 	const pages = anchorStringField(obj, "pages", "page", "pageRange");
 
 	if (!reference && !author && !edition && !chapter && !section && !pages) {
-		return trimmed;
+		return "";
 	}
 
 	let base = reference;
@@ -150,7 +151,7 @@ export function formatAnchor(raw: string): string {
 		section && `section ${section}`,
 		pages && `pages ${pages}`,
 	].filter(Boolean) as string[];
-	if (!base) return parts.length > 0 ? parts.join(", ") : trimmed;
+	if (!base) return parts.length > 0 ? parts.join(", ") : "";
 	return parts.length > 0 ? `${base} — ${parts.join(", ")}` : base;
 }
 
@@ -194,6 +195,33 @@ export function downloadJson(filename: string, data: unknown): void {
 	a.click();
 	a.remove();
 	URL.revokeObjectURL(url);
+}
+
+/** Strip markdown/HTML syntax so card previews read as plain text. */
+export function stripMarkdownForPreview(raw: string): string {
+	if (!raw) return "";
+	let text = raw;
+	text = text.replace(/^---[\s\S]*?^---[ \t]*$/m, "");
+	text = text.replace(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi, " ");
+	text = text.replace(/```[^\n]*\n?[\s\S]*?(?:```|$)/g, " ");
+	text = text.replace(/!\[[^\]]*\]\([^)]*\)/g, " ");
+	text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+	text = text.replace(/<[^>]+>/g, " ");
+	text = text.replace(/\$\$[\s\S]*?\$\$/g, (m) => m.replace(/\$/g, ""));
+	text = text.replace(/\$([^$\n]+)\$/g, "$1");
+	text = text
+		.split("\n")
+		.map((line) =>
+			line
+				.replace(/^\s{0,3}#{1,6}\s*/, "")
+				.replace(/^\s*>\s?/, "")
+				.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, ""),
+		)
+		.join("\n");
+	text = text.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1");
+	text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1$2").replace(/(^|[^_])_([^_\n]+)_/g, "$1$2");
+	text = text.replace(/`([^`]*)`/g, "$1");
+	return text.replace(/\s+/g, " ").trim();
 }
 
 export interface PracticeRungSummaryInput {

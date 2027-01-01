@@ -103,6 +103,34 @@ function rowToReading(row: ReadingRow): ReadingRecord {
 	};
 }
 
+/** Sanitize an FTS snippet for display: strip leading frontmatter, SVG
+ *  blocks, other HTML tags, raw markdown markers and LaTeX delimiters,
+ *  while preserving `<mark>...</mark>` highlight tags for the UI. */
+export function sanitizeReadingSnippet(snippet: string | undefined): string | undefined {
+	if (!snippet) return undefined;
+	let out = snippet;
+	// Strip SVG blocks entirely (including any mark tags inside them).
+	out = out.replace(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi, " ");
+	// Strip leading YAML frontmatter (snippet may start with the … ellipsis).
+	out = out.replace(/^(\s*…\s*)?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n?/, "$1");
+	// Strip all HTML tags except <mark>/</mark>.
+	out = out.replace(/<(?!\/?mark\b)[^>]*>/gi, " ");
+	// Strip raw markdown: heading hashes, bold/italic delimiters, code ticks, links.
+	out = out.replace(/(^|[\s…])#{1,6}\s+/g, "$1");
+	out = out.replace(/\*\*([^*]+)\*\*/g, "$1");
+	out = out.replace(/__([^_]+)__/g, "$1");
+	out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1$2");
+	out = out.replace(/`{1,3}([^`]*)`{1,3}/g, "$1");
+	out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1");
+	// Strip LaTeX delimiters, keeping the inner text readable.
+	out = out.replace(/\$\$([\s\S]+?)\$\$/g, "$1");
+	out = out.replace(/\\\[([\s\S]+?)\\\]/g, "$1");
+	out = out.replace(/\\\(([\s\S]+?)\\\)/g, "$1");
+	out = out.replace(/\$([^$\n]+)\$/g, "$1");
+	out = out.replace(/[ \t]+/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
+	return out.length > 0 ? out : undefined;
+}
+
 function rowToDiscussion(row: ReadingDiscussionRow): ReadingDiscussionRecord {
 	return {
 		id: row.id,
@@ -298,7 +326,7 @@ export function createSqliteReadingsStore(db: DatabaseSync): ReadingsStore {
 			const rows = db
 				.prepare(`SELECT r.*${selectSnippet} ${fromSql} ${sql} ${orderSql} LIMIT ?`)
 				.all(...params, limit) as unknown as ReadingRow[];
-			return rows.map((row) => summarizeReadingRecord(rowToReading(row), row.snippet));
+			return rows.map((row) => summarizeReadingRecord(rowToReading(row), sanitizeReadingSnippet(row.snippet)));
 		},
 
 		search(query, limit = 20) {

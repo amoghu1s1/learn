@@ -22,13 +22,29 @@ export interface SessionNotesToolDeps {
  * heading titles plus a short preview, capped at
  * `SESSION_NOTES_PROMPT_MAX_CHARS`. Returns `null` when there are no notes.
  */
+/** Strip leading YAML frontmatter and fenced code / svg / script blocks so
+ *  neither fake headings inside them nor raw markup leak into the preview. */
+function stripNotesMarkupForPrompt(text: string): string {
+	return text
+		.replace(/^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "")
+		.replace(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi, " ")
+		.replace(/<svg\b[^>]*>[\s\S]*$/gi, " ")
+		.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+		.replace(/```[^\n]*\n[\s\S]*?(?:```|$)/g, " ")
+		.replace(/~~~[^\n]*\n[\s\S]*?(?:~~~|$)/g, " ")
+		// Inline HTML tags are markup too; their inner text stays prose.
+		.replace(/<\/?[A-Za-z][^>]*>/g, " ");
+}
+
 export function buildSessionNotesPrompt(text: string): string | null {
 	if (!text.trim()) return null;
-	const headings = [...text.matchAll(/^#{1,6}[ \t]+(.+?)[ \t]*$/gm)]
+	const cleaned = stripNotesMarkupForPrompt(text);
+	if (!cleaned.trim()) return null;
+	const headings = [...cleaned.matchAll(/^#{1,6}[ \t]+(.+?)[ \t]*$/gm)]
 		.map((match) => match[1]?.trim() ?? "")
 		.filter((heading) => heading.length > 0)
 		.slice(0, 8);
-	const collapsed = text.replace(/\s+/g, " ").trim();
+	const collapsed = cleaned.replace(/\s+/g, " ").trim();
 	const preview = collapsed.length > 240 ? `${collapsed.slice(0, 240)}…` : collapsed;
 	const lines = [
 		"## Session Notes",

@@ -34,6 +34,11 @@ import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/rea
 import { MISTAKES_CHANGED_EVENT } from "@/src/features/mistakes/ui/mistake-events";
 import { LEARNING_PATHS_CHANGED_EVENT } from "@/src/features/learning-path/ui/path-ui-helpers";
 
+/** Strip leading YAML frontmatter (`---\n...\n---`) if present. */
+export function stripLeadingFrontmatter(content: string): string {
+	return content.replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n?/, "");
+}
+
 export interface ReadingDetailViewProps {
 	readonly readingId: string;
 	readonly compact?: boolean;
@@ -464,7 +469,7 @@ export function ReadingDetailView({
 							</div>
 						) : reading.contentMd ? (
 							<div className="prose-reading text-sm leading-relaxed text-foreground">
-								<MessageResponse>{reading.contentMd}</MessageResponse>
+								<MessageResponse>{stripLeadingFrontmatter(reading.contentMd)}</MessageResponse>
 							</div>
 						) : (
 							<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-(--lh-border-subtle) bg-card px-6 py-10 text-center font-ui text-xs text-muted-foreground">

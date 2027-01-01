@@ -9,7 +9,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "lh-fts-unified-"));
 process.env.LH_DATA_DIR = tmpDir;
 
 const { applySchema } = await import("../src/store/sqlite/schema.ts");
-const { buildSafeFtsQuery, searchSqliteFts } = await import("../src/store/sqlite/fts-search.ts");
+const { buildSafeFtsQuery, sanitizeFtsSnippet, searchSqliteFts } = await import("../src/store/sqlite/fts-search.ts");
 const { getDb, resetDbForTests } = await import("../src/store/sqlite/db.ts");
 const { createSqliteMistakesStore } = await import("../src/features/mistakes/store.ts");
 const { createSqliteLearningPathStore } = await import("../src/features/learning-path/store.ts");
@@ -154,6 +154,51 @@ describe("Phase 7E — Unified 5-table FTS5 search & Study Sheet export", () => 
 		assert.equal(results.find((r) => r.source === "reading")?.href, "/readings/read_1");
 		assert.equal(results.find((r) => r.source === "path_node")?.href, "/paths/lp_signals");
 
+		db.close();
+	});
+
+	it("sanitizes FTS snippets (frontmatter/svg/fences/markdown gone, <mark> kept)", () => {
+		const raw = [
+			"---",
+			"title: SECRET_FRONTMATTER",
+			"---",
+			"# **<mark>fouriertransform</mark>** decomposes signals <svg><path d=\"SECRET_SVG\"/></svg>",
+			"```ts",
+			"const SECRET_CODE = 1;",
+			"```",
+			"![alt](data:image/png;base64,SECRET_DATA) [linked <mark>text</mark>](https://example.com/SECRET_URL) plain tail",
+		].join("\n");
+		const clean = sanitizeFtsSnippet(raw);
+		assert.match(clean, /<mark>fouriertransform<\/mark>/);
+		assert.match(clean, /linked <mark>text<\/mark>/);
+		assert.match(clean, /decomposes signals/);
+		assert.match(clean, /plain tail$/);
+		for (const secret of ["SECRET_FRONTMATTER", "SECRET_SVG", "SECRET_CODE", "SECRET_DATA", "SECRET_URL", "example.com", "<svg", "```", "data:", "![", "]("]) {
+			assert.equal(clean.includes(secret), false, secret);
+		}
+		assert.doesNotMatch(clean, /(^|\n)#{1,6}\s/);
+		assert.equal(clean.includes("**"), false);
+
+		// End-to-end: a stored message's snippet never surfaces raw markup.
+		const db = new DatabaseSync(":memory:");
+		db.exec("PRAGMA foreign_keys = ON");
+		applySchema(db);
+		const now = "2026-12-30T00:00:00.000Z";
+		db.prepare("INSERT INTO chats (id, title, kind, created_at, updated_at) VALUES (?, ?, 'teach', ?, ?)").run("chat_raw", "Raw markup", now, now);
+		db.prepare("INSERT INTO messages (id, chat_id, seq, role, text_content, payload_json, created_at) VALUES (?, ?, 0, 'assistant', ?, '{}', ?)").run(
+			"msg_raw",
+			"chat_raw",
+			`---\ntitle: SECRET_FRONTMATTER\n---\n# **markupterm** <svg><path d="SECRET_SVG"/></svg> \`\`\`ts const SECRET_CODE=1; \`\`\` ![a](data:image/png;base64,SECRET_DATA) markupterm explained plainly here`,
+			now,
+		);
+		const hits = searchSqliteFts(db, "markupterm", { sources: ["message"] });
+		assert.ok(hits.length > 0);
+		for (const hit of hits) {
+			assert.match(hit.snippet, /<mark>markupterm<\/mark>/i);
+			for (const secret of ["SECRET_FRONTMATTER", "SECRET_SVG", "SECRET_CODE", "SECRET_DATA", "<svg", "```", "data:", "**"]) {
+				assert.equal(hit.snippet.includes(secret), false, `${secret} leaked in: ${hit.snippet}`);
+			}
+		}
 		db.close();
 	});
 

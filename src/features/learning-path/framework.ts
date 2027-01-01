@@ -19,6 +19,21 @@ import {
 	type NodeType,
 	type SourceSpineEntry,
 } from "./contract.ts";
+import { stripLeadingFrontmatter } from "../sentence-reader/parser.ts";
+
+/**
+ * True for a one-paragraph completion/meta-summary sentence ("Saved X after
+ * doing Y.") rather than the actual study artifact content. Such sentences
+ * must never be persisted as artifacts (enforced by both the agent tool and
+ * the HTTP artifact route).
+ */
+export function isMetaSummaryArtifactContent(contentMd: string): boolean {
+	const body = stripLeadingFrontmatter(contentMd ?? "").trim();
+	if (!body) return false;
+	if (/\n\s*\n/.test(body)) return false;
+	if (/^#{1,6}\s/m.test(body) || body.includes("```") || /^\s*[-*+]\s/m.test(body)) return false;
+	return /^saved\b/i.test(body);
+}
 
 export interface PedagogicalPrinciple {
 	readonly number: number;
@@ -210,11 +225,14 @@ export function formatSourceAnchor(anchor: string | Record<string, unknown> | nu
 	if (!anchor) return "";
 	if (typeof anchor === "string") {
 		const trimmed = anchor.trim();
-		if (!trimmed.startsWith("{")) return trimmed;
+		if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return trimmed;
 		try {
-			return formatSourceAnchor(JSON.parse(trimmed) as Record<string, unknown>);
+			const parsed = JSON.parse(trimmed) as unknown;
+			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "";
+			return formatSourceAnchor(parsed as Record<string, unknown>);
 		} catch {
-			return trimmed;
+			// Never fall back to raw JSON for an anchor that looks like JSON.
+			return trimmed.startsWith("{") && trimmed.endsWith("}") ? "" : trimmed;
 		}
 	}
 	const reference = [anchor.reference, anchor.source, anchor.title, anchor.name].find(

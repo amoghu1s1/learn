@@ -4,6 +4,8 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { stripLeadingFrontmatter, splitReaderUnits } from "../src/features/sentence-reader/parser.ts";
 import { createLearningPathTools, isMetaSummaryArtifactContent } from "../src/features/learning-path/tool.ts";
+import { isMetaSummaryArtifactContent as isMetaFromFramework } from "../src/features/learning-path/framework.ts";
+import { stripMarkdownForPreview } from "../src/features/learning-path/ui/path-ui-helpers.ts";
 
 const FRONTMATTER_BODY = [
 	"---",
@@ -42,6 +44,34 @@ describe("artifact frontmatter stripping", () => {
 		// Both call sites: reader markdown and the preview paragraph.
 		assert.equal(src.split("stripLeadingFrontmatter(a.contentMd)").length - 1, 2);
 		assert.ok(!src.includes("markdown: a.contentMd"), "raw contentMd must not reach the reader");
+	});
+
+	it("framework exports the shared meta guard; previews strip markdown syntax", () => {
+		assert.equal(isMetaFromFramework, isMetaSummaryArtifactContent);
+		assert.equal(isMetaFromFramework("Saved X after doing Y."), true);
+		const cleaned = stripMarkdownForPreview("# H $a+b$ <svg>x</svg> [t](http://x) `code`");
+		assert.ok(!cleaned.includes("#") && !cleaned.includes("$") && !cleaned.includes("svg") && !cleaned.includes("http://"));
+		assert.match(cleaned, /a\+b/);
+	});
+
+	it("routes, ArchitectPane and NodeCommandCenter wire the Fix-B guards", () => {
+		const read = (p: string) => fs.readFileSync(path.resolve(import.meta.dirname, p), "utf8");
+		const routes = read("../src/features/learning-path/routes.ts");
+		assert.ok(routes.includes("isMetaSummaryArtifactContent(body.contentMd"));
+		assert.ok(routes.includes("stripLeadingFrontmatter(row.content_md)"));
+		assert.ok(routes.includes('chat?.kind === "architect"'));
+		const arch = read("../src/features/learning-path/ui/ArchitectPane.tsx");
+		for (const name of ["create_learning_path", "update_learning_path", "propose_pivot", "get_path_health", "get_learning_path", "list_path_sources", "read_path_source_chunk", "list_path_readings", "read_reading_chunk"]) {
+			assert.ok(arch.includes(`"${name}"`), `ArchitectPane missing ${name}`);
+		}
+		assert.ok(arch.includes("[Learning Path:"));
+		assert.ok(arch.includes("visibleCount"));
+		const ncc = read("../src/features/learning-path/ui/NodeCommandCenter.tsx");
+		assert.ok(ncc.includes("stripMarkdownForPreview"));
+		assert.ok(ncc.includes("Legacy meta-summary"));
+		assert.ok(ncc.includes('r.status !== "failed"'));
+		const studio = read("../src/features/learning-path/ui/PathStudioPage.tsx");
+		assert.ok(studio.includes("path.sourceSpine.length") && !studio.includes("sourceSpine.length + 1"));
 	});
 
 	it("prompt.md forbids meta-summary artifacts", () => {

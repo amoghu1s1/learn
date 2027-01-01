@@ -27,7 +27,9 @@ import {
 	setNodeStatusToolSchema,
 	updateLearningPathToolSchema,
 } from "./contract.ts";
-import { buildChildBriefPrompt, formatSourceAnchor } from "./framework.ts";
+import { buildChildBriefPrompt, formatSourceAnchor, isMetaSummaryArtifactContent } from "./framework.ts";
+
+export { isMetaSummaryArtifactContent } from "./framework.ts";
 import { stripLeadingFrontmatter } from "../sentence-reader/parser.ts";
 import type { LearningPathStore } from "./store.ts";
 
@@ -49,19 +51,6 @@ export interface LearningPathToolContext {
 	readonly store: LearningPathStore;
 	readonly chatId: string;
 	readonly kind: ChatKind;
-}
-
-/**
- * True for a one-paragraph completion/meta-summary sentence ("Saved X after
- * doing Y.") rather than the actual study artifact content. Such sentences
- * must never be persisted as artifacts.
- */
-export function isMetaSummaryArtifactContent(contentMd: string): boolean {
-	const body = stripLeadingFrontmatter(contentMd).trim();
-	if (!body) return false;
-	if (/\n\s*\n/.test(body)) return false;
-	if (/^#{1,6}\s/m.test(body) || body.includes("```") || /^\s*[-*+]\s/m.test(body)) return false;
-	return /^saved\b/i.test(body);
 }
 
 function jsonToolResult(details: unknown) {
@@ -293,7 +282,7 @@ function createArchitectTools(store: LearningPathStore, chatId: string): Record<
 			if (!rec) return invalidInputResult(READ_READING_CHUNK_TOOL, [`Unknown reading "${readingId}"`]);
 			const offsetLines = input.offsetLines ?? input.offset ?? 0;
 			const limitLines = input.limitLines ?? 200;
-			const chunk = boundedLineSlice(rec.contentMd ?? "", offsetLines, limitLines);
+			const chunk = boundedLineSlice(stripLeadingFrontmatter(rec.contentMd ?? ""), offsetLines, limitLines);
 			return jsonToolResult({ ok: true, readingId: rec.id, id: rec.id, title: rec.title, kind: rec.kind, status: rec.status, pathNodeId: rec.pathNodeId, ...chunk, offsetLines: chunk.startLine, limitLines });
 		},
 	};
@@ -343,7 +332,7 @@ function createChildChatTools(store: LearningPathStore, chatId: string): Record<
 				brief,
 				watchpoints,
 				readings: cc?.readings ?? [],
-				unresolvedMistakeCount: watchpoints.length,
+				unresolvedMistakeCount: store.getNode(current.node.id)?.unresolvedMistakeCount ?? watchpoints.length,
 				practiceSummaryCount: cc?.practiceSummaries.length ?? 0,
 			});
 		},

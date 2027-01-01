@@ -13,7 +13,8 @@ import {
 	updateNodeInputSchema,
 	updatePathInputSchema,
 } from "./contract.ts";
-import { buildCleanOpener, formatSourceAnchor, formatSourceSpine } from "./framework.ts";
+import { buildCleanOpener, formatSourceAnchor, formatSourceSpine, isMetaSummaryArtifactContent } from "./framework.ts";
+import { stripLeadingFrontmatter } from "../sentence-reader/parser.ts";
 import { PivotAlreadyResolvedError, createSqliteLearningPathStore, type LearningPathStore } from "./store.ts";
 
 let cachedStore: { db: unknown; store: LearningPathStore } | undefined;
@@ -182,7 +183,7 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 							const rows = stmt.all(node.id) as unknown as Array<{ id: string; content_md: string }>;
 							for (const row of rows) {
 								if (row.content_md && row.content_md.trim().length > 0) {
-									readingContentById.set(row.id, row.content_md.trim());
+									readingContentById.set(row.id, stripLeadingFrontmatter(row.content_md).trim());
 								}
 							}
 						}
@@ -247,7 +248,7 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 						lines.push("#### Attached Readings", "");
 						for (const reading of cc.readings) {
 							lines.push(`- **${reading.title}** (${reading.kind})`);
-							const contentMd = readingContentById.get(reading.id);
+							const contentMd = stripLeadingFrontmatter(readingContentById.get(reading.id) ?? "");
 							if (contentMd) {
 								lines.push("", contentMd, "");
 							}
@@ -342,6 +343,9 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			}
 			const chat = typeof store.findChat === "function" ? store.findChat(body.chatId) : null;
 			if (typeof store.findChat === "function" && !chat) return c.json({ error: "Chat not found" }, 404);
+			if (chat?.kind === "architect") {
+				return c.json({ error: "Architect chats cannot be linked as node chats" }, 400);
+			}
 			if (chat && body.kind) {
 				const expected = body.kind === "teaching" ? "teach" : body.kind;
 				if (expected !== chat.kind) return c.json({ error: `Chat kind mismatch: chat is "${chat.kind}", not "${expected}"` }, 400);
@@ -351,6 +355,9 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 				return c.json({ error: "Chat is already linked to a different node", link: existingLink }, 409);
 			}
 			const link = store.linkChat(body.chatId, node.pathId, node.id);
+			if (node.status === "unstarted" && typeof store.updateNode === "function") {
+				store.updateNode(node.id, { status: "in_progress" });
+			}
 			return c.json({ link }, 201);
 		})
 		.delete("/:id/nodes/:nodeId/chats/:chatId", async (c) => {
@@ -480,6 +487,9 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 			const body = await c.req.json().catch(() => null);
 			if (!body || !Value.Check(createArtifactInputSchema, body)) {
 				return c.json({ error: "Invalid artifact payload" }, 400);
+			}
+			if (isMetaSummaryArtifactContent(body.contentMd ?? "")) {
+				return c.json({ error: "contentMd looks like a one-line completion/meta-summary (\"Saved …\") rather than an artifact. Save the actual study reference/map/cheatsheet/code itself." }, 400);
 			}
 			const store = await resolveStore();
 			const artifact = store.saveArtifact(c.req.param("id"), c.req.param("nodeId"), body);

@@ -207,6 +207,17 @@ function textPartCount(assistant: AssistantMessage, failedOutputs: ReadonlySet<s
 	return n;
 }
 
+/** Coding poses: canonical `coding_question` plus its legacy `coding_problem` spelling. */
+export const CODING_POSE_TOOLS: ReadonlySet<string> = new Set(["coding_question", "coding_problem"]);
+
+function isCodingPoseTool(name: string): boolean {
+	return CODING_POSE_TOOLS.has(name);
+}
+
+function isPoseToolForSideChat(name: string): boolean {
+	return isPracticePoseTool(name) || isCodingPoseTool(name);
+}
+
 /** Checks whether `anchor` points at settled teacher prose in the chat record. */
 export function anchorPointsAtProse(messages: readonly LhMessage[], anchor: SideChatAnchor): boolean {
 	const message = messages.find((m) => m.id === anchor.messageId);
@@ -224,7 +235,7 @@ export function anchorPointsAtProse(messages: readonly LhMessage[], anchor: Side
 			(block) =>
 				block.type === "toolCall" &&
 				block.id === callId &&
-				(isPracticePoseTool(block.name) || block.name === PRACTICE_CONCLUDE_TOOL || block.name === "practice_summary"),
+				(isPoseToolForSideChat(block.name) || block.name === PRACTICE_CONCLUDE_TOOL || block.name === "practice_summary"),
 		);
 	}
 	if (anchor.partId.startsWith(`${anchor.messageId}-t`)) {
@@ -323,7 +334,10 @@ function openQuestionMarkdown(tool: string, input: unknown): string | null {
  * or `committed` fields.
  */
 function problemMarkdown(args: Record<string, unknown> | undefined, open: boolean): string | null {
-	const statement = typeof args?.statement === "string" ? args.statement.trim() : "";
+	// Practice poses carry `statement`; teach coding questions carry `question`.
+	// Only the learner-visible prompt is emitted — never modelSolution/solution.
+	const raw = typeof args?.statement === "string" ? args.statement : typeof args?.question === "string" ? args.question : "";
+	const statement = raw.trim();
 	if (!statement) return null;
 	return open
 		? `### OPEN problem — the learner is working on it now (its solution is hidden from you)\n\n${statement}`
@@ -367,6 +381,18 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 			.map((c) => c.toolCallId),
 	);
 	const activeProblem = activeProblemOf(messages)?.toolCallId ?? null;
+	// A coding pose stays "open" (spoiler-free) until a conclude closes it —
+	// activeProblemOf only tracks practice poses, so track the last coding
+	// pose not followed by a conclude here.
+	let activeCodingPose: string | null = null;
+	for (const m of messages) {
+		if (m.role !== "assistant") continue;
+		for (const block of (m as AssistantMessage).content) {
+			if (block.type !== "toolCall") continue;
+			if (isCodingPoseTool(block.name)) activeCodingPose = block.id;
+			else if (block.name === PRACTICE_CONCLUDE_TOOL) activeCodingPose = null;
+		}
+	}
 	const failedOutputs = failedOutputCallIds(messages);
 
 	// Retain open assessments that predate an active compaction cut (still spoiler-free).
@@ -379,7 +405,7 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 					if (open) blocks.push(open);
 				}
 			}
-		} else if (m.role === "toolResult" && !m.isError && m.toolCallId === activeProblem && isPracticePoseTool(m.toolName)) {
+		} else if (m.role === "toolResult" && !m.isError && (m.toolCallId === activeProblem || m.toolCallId === activeCodingPose) && isPoseToolForSideChat(m.toolName)) {
 			const md = problemMarkdown(calls.get(m.toolCallId)?.args, true);
 			if (md) blocks.push(md);
 		}
@@ -407,12 +433,15 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 		} else if (m.role === "toolResult") {
 			const result = m as ToolResultMessage;
 			if (result.isError) continue;
-			if ((QUESTION_TOOLS as readonly string[]).includes(result.toolName)) {
-				const md = answeredQuestionMarkdown(result);
-				if (md) blocks.push(md);
-			} else if (isPracticePoseTool(result.toolName)) {
-				const active = result.toolCallId === activeProblem;
+			// Pose tools first: `coding_question` is also a QUESTION_TOOL, and
+			// its pose entry (statement only, spoiler-free) must not be
+			// swallowed by the answered-question branch.
+			if (isPoseToolForSideChat(result.toolName)) {
+				const active = result.toolCallId === activeProblem || result.toolCallId === activeCodingPose;
 				const md = problemMarkdown(calls.get(result.toolCallId)?.args, active);
+				if (md) blocks.push(md);
+			} else if ((QUESTION_TOOLS as readonly string[]).includes(result.toolName)) {
+				const md = answeredQuestionMarkdown(result);
 				if (md) blocks.push(md);
 			} else if (result.toolName === PRACTICE_CONCLUDE_TOOL) {
 				const md = messageMarkdown(m, m.id, false, {

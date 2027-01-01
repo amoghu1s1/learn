@@ -161,10 +161,17 @@ export function extractPracticeEnrichment(messages: readonly LhMessage[]): Pract
 				continue;
 			}
 
-			if (isPracticePoseTool(block.name)) {
+			if (
+				isPracticePoseTool(block.name) ||
+				block.name === "coding_question" ||
+				block.name === "coding_problem"
+			) {
 				if (!originToolCallId) originToolCallId = block.id;
-				if (!problemStatement && typeof args.statement === "string" && args.statement.trim()) {
-					problemStatement = args.statement.trim();
+				// Coding poses carry `question` (and/or `statement`).
+				const statementArg = typeof args.statement === "string" && args.statement.trim() ? args.statement.trim() : null;
+				const questionArg = typeof args.question === "string" && args.question.trim() ? args.question.trim() : null;
+				if (!problemStatement && (statementArg || questionArg)) {
+					problemStatement = statementArg ?? questionArg!;
 				}
 				if (!topic && typeof args.topic === "string" && args.topic.trim()) {
 					topic = args.topic.trim();
@@ -172,6 +179,13 @@ export function extractPracticeEnrichment(messages: readonly LhMessage[]): Pract
 				if (!nodeIds && Array.isArray(args.target)) {
 					const ids = args.target.filter((v): v is string => typeof v === "string" && v.length > 0);
 					if (ids.length > 0) nodeIds = [...new Set(ids)];
+				}
+				if (!nodeIds && Array.isArray(args.nodeIds)) {
+					const ids = args.nodeIds.filter((v): v is string => typeof v === "string" && v.length > 0);
+					if (ids.length > 0) nodeIds = [...new Set(ids)];
+				}
+				if (!nodeIds && typeof args.nodeId === "string" && args.nodeId.trim()) {
+					nodeIds = [args.nodeId.trim()];
 				}
 				if (problemStatement) break;
 			}
@@ -284,9 +298,9 @@ export function createMistakeTools(deps: MistakeToolDeps): Record<string, AgentT
 					sourceKind: "practice",
 					chatId: deps.chatId,
 					originToolCallId: input.originToolCallId ?? enriched.originToolCallId ?? null,
-					// LP-C / P0 #8: Practice has no quiz nodeId to fall back on —
-					// derive from the Learning Path chat link like Teach does.
-					pathNodeId: input.pathNodeId ?? deps.getPathNodeId?.() ?? null,
+					// Prefer the derived Learning Path chat link over any
+					// model-supplied value; store.create also auto-links by chatId.
+					pathNodeId: deps.getPathNodeId?.() ?? input.pathNodeId ?? null,
 					subject: input.subject ?? "General",
 					concept: input.concept,
 					cause: input.cause,
@@ -318,14 +332,16 @@ export function createMistakeTools(deps: MistakeToolDeps): Record<string, AgentT
 					sourceKind: "teach",
 					chatId: deps.chatId,
 					originToolCallId: input.originToolCallId ?? gate.originToolCallId ?? null,
-					pathNodeId: input.pathNodeId ?? deps.getPathNodeId?.() ?? gate.activeNodeId ?? null,
+					// Prefer derived chat link; never write the Teach plan slug
+					// (gate.activeNodeId) into pathNodeId/nodeIds.
+					pathNodeId: deps.getPathNodeId?.() ?? input.pathNodeId ?? null,
 					subject: input.subject ?? "General",
 					concept: input.concept,
 					cause: input.cause,
 					whyHappened: input.whyHappened,
 					howToAvoid: input.howToAvoid,
 					problemStatement: input.problemStatement ?? null,
-					nodeIds: gate.activeNodeId ? [gate.activeNodeId] : [],
+					nodeIds: [],
 					topic: input.topic ?? null,
 					missClass: input.missClass ?? null,
 					rung: input.rung ?? null,

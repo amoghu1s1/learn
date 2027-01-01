@@ -403,9 +403,28 @@ describe("mistakes vertical slice (v3 migration, store, tools)", () => {
 				howToAvoid: "When I check diagonalizability, I compare eigenspace dimension to algebraic multiplicity.",
 			});
 			assert.equal(okRes.isError, undefined);
-			const saved = okRes.details as { pathNodeId: string | null; originToolCallId: string | null };
-			assert.equal(saved.pathNodeId, "plan-node-42");
+			const saved = okRes.details as { pathNodeId: string | null; nodeIds: string[]; originToolCallId: string | null };
+			// Teach plan slug must NOT be written into pathNodeId/nodeIds.
+			assert.equal(saved.pathNodeId, null);
+			assert.deepEqual(saved.nodeIds, []);
 			assert.equal(saved.originToolCallId, "q-check");
+
+			// Derived chat-link pathNodeId wins over model-supplied value.
+			const toolsDerived = createMistakeTools({
+				store,
+				chatId: "teach-1",
+				kind: "teach",
+				getMessages: () => teachQuizMessages,
+				getPathNodeId: () => "lp-derived-node",
+			});
+			const derivedRes = await toolsDerived[PROPOSE_MISTAKE_TOOL]!.execute("prop-derived", {
+				concept: "Derived link wins",
+				cause: "Mix-up",
+				whyHappened: "Mixed up the derived link.",
+				howToAvoid: "Trust the chat link.",
+				pathNodeId: "model-supplied-slug",
+			});
+			assert.equal((derivedRes.details as { pathNodeId: string | null }).pathNodeId, "lp-derived-node");
 
 			// 4. Post-teaching explain check -> ALLOWED
 			const teachExplainMessages: LhMessage[] = [
@@ -417,6 +436,107 @@ describe("mistakes vertical slice (v3 migration, store, tools)", () => {
 			const gateExplain = evaluateStrictTeachBar(teachExplainMessages);
 			assert.equal(gateExplain.allowed, true);
 			assert.equal(gateExplain.activeNodeId, "plan-node-99");
+		} finally {
+			db.close();
+		}
+	});
+
+	it("listSubjects(status) counts only that status and omits ghost (0) subjects", () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteMistakesStore(db);
+			const base = { cause: "Forgot" as const, whyHappened: "why", howToAvoid: "how" };
+			store.create({ ...base, subject: "Physics", concept: "saved physics", status: "saved" });
+			store.create({ ...base, subject: "Physics", concept: "pending physics", status: "pending" });
+			store.create({ ...base, subject: "Chemistry", concept: "pending chem", status: "pending" });
+			const bio = store.create({ ...base, subject: "Biology", concept: "dismissed bio", status: "saved" });
+			store.update(bio.id, { status: "dismissed" });
+
+			const savedSubjects = store.listSubjects("saved");
+			assert.deepEqual(savedSubjects.map((s) => [s.name, s.count]), [["Physics", 1]]);
+
+			const pendingSubjects = store.listSubjects("pending");
+			assert.deepEqual(
+				pendingSubjects.map((s) => [s.name, s.count]).sort(),
+				[
+					["Chemistry", 1],
+					["Physics", 1],
+				],
+			);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("auto-links pathNodeId from learning_path_chats when created via chatId only", () => {
+		const db = setupDb();
+		try {
+			const now = "2026-12-01T00:00:00.000Z";
+			insertChat(db, "chat-lp", "practice");
+			db.prepare("INSERT INTO learning_paths (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)").run("path-1", "P", now, now);
+			db.prepare(
+				"INSERT INTO learning_path_nodes (id, path_id, module_idx, node_idx, type, title, updated_at) VALUES (?, 'path-1', 0, 0, 'concept', 'Nodes', ?)",
+			).run("lp-node-1", now);
+			db.prepare("INSERT INTO learning_path_chats (chat_id, path_id, node_id) VALUES ('chat-lp', 'path-1', 'lp-node-1')").run();
+
+			const store = createSqliteMistakesStore(db);
+			const auto = store.create({
+				chatId: "chat-lp",
+				subject: "Math",
+				concept: "Auto linked",
+				cause: "Forgot",
+				whyHappened: "Forgot.",
+				howToAvoid: "Link it.",
+				status: "pending",
+			});
+			assert.equal(auto.pathNodeId, "lp-node-1");
+
+			const explicit = store.create({
+				chatId: "chat-lp",
+				pathNodeId: "lp-explicit",
+				subject: "Math",
+				concept: "Explicit wins",
+				cause: "Forgot",
+				whyHappened: "Forgot.",
+				howToAvoid: "Link it.",
+				status: "pending",
+			});
+			assert.equal(explicit.pathNodeId, "lp-explicit");
+		} finally {
+			db.close();
+		}
+	});
+
+	it("enriches Practice mistakes from coding_question/coding_problem poses", async () => {
+		const db = setupDb();
+		try {
+			insertChat(db, "prac-code", "practice");
+			const store = createSqliteMistakesStore(db);
+			const messages: LhMessage[] = [
+				assistantToolCall("m1", "code-1", "coding_question", {
+					question: "Reverse the linked list in place.",
+					topic: "Linked lists",
+					nodeId: "gn-reverse",
+				}),
+				toolResult("m2", "code-1", "coding_question", { ok: true }),
+			];
+			const tools = createMistakeTools({
+				store,
+				chatId: "prac-code",
+				kind: "practice",
+				getMessages: () => messages,
+			});
+			const res = await tools[PROPOSE_MISTAKE_TOOL]!.execute("prop-code", {
+				concept: "Dropped the prev pointer",
+				cause: "Wrong steps",
+				whyHappened: "I overwrote next before saving prev.",
+				howToAvoid: "Save prev before rewiring next.",
+			});
+			assert.equal(res.isError, undefined);
+			const saved = res.details as { problemStatement: string | null; nodeIds: string[]; topic: string | null };
+			assert.equal(saved.problemStatement, "Reverse the linked list in place.");
+			assert.deepEqual(saved.nodeIds, ["gn-reverse"]);
+			assert.equal(saved.topic, "Linked lists");
 		} finally {
 			db.close();
 		}

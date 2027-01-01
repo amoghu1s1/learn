@@ -310,7 +310,12 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
  *  but the ConcludeCard reads the call's input, and output-available with
  *  output undefined renders fine). */
 function isPlaceholderResultTool(name: string): boolean {
-	return (QUESTION_TOOLS as readonly string[]).includes(name) || name === "problem";
+	// `coding_question` joins via QUESTION_TOOLS (teach question) — its clean
+	// placeholder ack must never flip the part to output-available, or the
+	// answered card would leak `payload.modelSolution` before the learner
+	// answers. The practice coding pose's ack is the same details-null
+	// placeholder, so it stays input-available for its card/dock too.
+	return (QUESTION_TOOLS as readonly string[]).includes(name) || name === "problem" || name === "coding_question" || name === "coding_problem";
 }
 
 /** A tool call block → its view part, with the live execution layer.

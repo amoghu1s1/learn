@@ -312,7 +312,7 @@ export function createReadingsRoutes(options: CreateReadingsRoutesOptions = {}) 
 			if (!Value.Check(generateReadingInputSchema, body)) {
 				return c.json({ error: "Invalid reading generation payload" }, 400);
 			}
-			const input = body as GenerateReadingInput;
+			let input = body as GenerateReadingInput;
 			const hasAnchor = Boolean(
 				input.chatId || input.mistakeId || input.pathNodeId || input.topic || input.passage || (input.nodeIds && input.nodeIds.length > 0),
 			);
@@ -338,20 +338,24 @@ export function createReadingsRoutes(options: CreateReadingsRoutesOptions = {}) 
 				}
 			}
 			if (input.nodeIds && input.nodeIds.length > 0) {
-				let anyGraphNodeFound = false;
+				const dedupedNodeIds = [...new Set(input.nodeIds)];
+				let foundNodeIds = new Set<string>();
 				try {
-					const row = db
+					const rows = db
 						.prepare(
-							`SELECT COUNT(*) AS c FROM graph_nodes WHERE id IN (${input.nodeIds.map(() => "?").join(", ")})`,
+							`SELECT id FROM graph_nodes WHERE id IN (${dedupedNodeIds.map(() => "?").join(", ")})`,
 						)
-						.get(...input.nodeIds) as { c?: number } | undefined;
-					anyGraphNodeFound = Number(row?.c ?? 0) > 0;
+						.all(...dedupedNodeIds) as Array<{ id: string }>;
+					foundNodeIds = new Set(rows.map((r) => r.id));
 				} catch {
-					anyGraphNodeFound = false;
+					foundNodeIds = new Set<string>();
 				}
-				if (!anyGraphNodeFound) {
-					return c.json({ error: `Unknown graph node(s): ${input.nodeIds.join(", ")}` }, 404);
+				const missingNodeIds = dedupedNodeIds.filter((id) => !foundNodeIds.has(id));
+				if (missingNodeIds.length > 0) {
+					return c.json({ error: `Unknown graph node(s): ${missingNodeIds.join(", ")}` }, 404);
 				}
+				// Normalize to deduped ids for downstream snapshot building.
+				input = { ...input, nodeIds: dedupedNodeIds };
 			}
 			const chat = input.chatId ? getChat(input.chatId) : null;
 			if (input.chatId && !chat) {

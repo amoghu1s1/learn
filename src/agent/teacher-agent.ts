@@ -41,7 +41,7 @@ import { createReadTool, readTool } from "./tools/read.ts";
 import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { QUERY_SESSIONS_TOOL, QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
 import type { ChatKind } from "../core/contracts/chat.ts";
-import { toLlmMessages, nativeInputCause, isPracticePoseTool, PRACTICE_CONCLUDE_TOOL } from "../core/native-messages.ts";
+import { toLlmMessages, nativeInputCause, isPracticePoseForSession, PRACTICE_CONCLUDE_TOOL } from "../core/native-messages.ts";
 import { normalizePracticeMeta } from "../core/contracts/practice.ts";
 import { foldPracticeLedger, formatPracticeLedgerForPrompt } from "../core/practice-ledger.ts";
 import { usageWasAdmitted, type SubscriptionRequestCycle } from "./subscription-request-cycle.ts";
@@ -219,7 +219,7 @@ function makeQuestionStopper(kind: AgentKind) {
 		const probeDoneCalled = new Set<string>();
 		for (const c of context.message.content) {
 			if (c.type !== "toolCall" || c.name === undefined || c.id === undefined) continue;
-			if ((QUESTION_TOOLS as readonly string[]).includes(c.name) || (kind === "practice" && isPracticePoseTool(c.name))) {
+			if ((QUESTION_TOOLS as readonly string[]).includes(c.name) || (kind === "practice" && isPracticePoseForSession(c.name, kind))) {
 				questionCalled.add(c.id);
 			} else if (kind === "prober" && c.name === "probe_done") {
 				probeDoneCalled.add(c.id);

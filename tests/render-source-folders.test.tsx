@@ -141,7 +141,7 @@ for (const [kind, projection] of [
 		for (const query of ["", "Hidden", "historical", "Course"]) {
 			const html = render({ selectMode, query, directory: withHidden, sessions, nodes: [...nodes, shared, hiddenOnly], chains, expandedClusters: new Set(["f1", "f2", "notes", "hidden"]), expandedChains: new Set(["arg_visible"]) });
 			assert.doesNotMatch(html, /cluster-group-hidden|cluster-checkbox-hidden|source-icon-hidden|Hidden source|Hidden empty source/);
-			assert.match(html, /3 chains · 4 nodes/, "graph-wide counts still describe stored knowledge, not only visible sources");
+			assert.match(html, /1 chain · 4 nodes/, "graph-wide counts still describe stored knowledge (real chains only), not only visible sources");
 			if (!query) { assert.match(html, /chain-row-arg_visible/); assert.match(html, /prop-row-historical/); assert.match(html, /data-testid="folder-checkbox-f1"/); }
 			assert.doesNotMatch(html, /prop-row-hidden-only|chain-row-hidden-only/);
 		}

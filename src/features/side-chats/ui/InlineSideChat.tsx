@@ -170,6 +170,23 @@ function SideBlock({
 /** One-line, markdown-light excerpt for the closed bar and header. */
 export function sideExcerpt(text: string, max = 80): string {
 	const flat = text
+		// Leading YAML frontmatter never belongs in prose excerpts.
+		.replace(/^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n?/, " ")
+		// Raw figures/markup blocks (closed or truncated) are not prose.
+		.replace(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi, " ")
+		.replace(/<svg\b[^>]*>[\s\S]*$/gi, " ")
+		.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+		// Image / data-URI markdown is not prose.
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+		.replace(/!\[[^\]]*\]\[[^\]]*\]/g, " ")
+		.replace(/\bdata:[^\s)]+/gi, " ")
+		// Links keep their visible text only.
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1")
+		// Remaining HTML tags (inner text survives; autolinks vanish).
+		.replace(/<[^>]+>/g, " ")
+		// Display-math delimiters are markup, not prose.
+		.replace(/\$\$/g, " ")
 		.replace(/[#>*_`]+/g, " ")
 		.replace(/\s+/g, " ")
 		.trim();

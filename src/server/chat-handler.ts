@@ -821,9 +821,6 @@ export async function handleChatInput(
 		registerLiveAgent(chatId, constructed, !automaticTurn,
 			input.type === "steers" ? new Set(appends.map((message) => message.id)) : undefined,
 			canUseSession);
-		if (sideChatStore && pendingSideCounts) {
-			sideChatStore.markSideExchangesDelivered(chatId, pendingSideCounts);
-		}
 		// Debug recorder run marker (owner, 2026-10-04): correlates the
 		// JSONL event stream with the record's turns; no-op unless
 		// LH_PROVIDER_EVENTS=1.
@@ -931,6 +928,17 @@ export async function handleChatInput(
 				});
 				const stamped = persistTurn(stores.chatStore, chatId, persistBaseCount, admittedMessages, isAborted, writeOptions);
 				stampedThisTurn = stamped;
+				// Side-chat delivery watermark: ack ONLY now that the main turn
+				// persisted successfully. Marking earlier (before the run)
+				// permanently dropped undelivered exchanges whenever the
+				// turn failed or was aborted before producing output.
+				if (!isAborted && sideChatStore && pendingSideCounts) {
+					try {
+						sideChatStore.markSideExchangesDelivered(chatId, pendingSideCounts);
+					} catch (markError) {
+						console.error(`[chat ${chatId}] side-chat delivery marking failed:`, markError);
+					}
+				}
 				noteSteersDurable(chatId, stores.chatStore.getChat(chatId)?.messages ?? stamped);
 				// usage log append (idempotent per turn id) — the stats bar
 				// refolds this on the client after the turn settles. The

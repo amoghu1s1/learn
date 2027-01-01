@@ -45,7 +45,7 @@ export function sessionCoverageOf(record: ChatRecord): SessionCoverage {
 		if (lastFoldedAt === null || entry.foldedAt > lastFoldedAt) lastFoldedAt = entry.foldedAt;
 	}
 	return {
-		totalMessages: cov.slots.length,
+		totalMessages: cov.visibleCount,
 		coveredCount: cov.coveredCount,
 		uncoveredCount: cov.uncoveredCount,
 		coveredTokens: cov.coveredTokens,

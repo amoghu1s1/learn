@@ -13,6 +13,7 @@ import {
 } from "./contracts/practice.ts";
 import {
 	cleanToolCallIds,
+	isCodingToolName,
 	isPracticePoseTool,
 	PRACTICE_CONCLUDE_TOOL,
 	type GraphContextPick,
@@ -48,10 +49,9 @@ export interface ActivePracticeCounters {
 	hints: number;
 }
 
-/** Coding poses are folded here only (not added to NATIVE_PRACTICE_POSE_TOOLS,
- *  whose other callers keep their current vocabulary). `coding_problem` is the
- *  legacy spelling; canonical `coding_question` aliases it 1-to-1. */
-const CODING_POSE_TOOLS: ReadonlySet<string> = new Set(["coding_problem", "coding_question"]);
+/** Coding poses fold here via the shared `isCodingToolName` helper (both
+ *  spellings); they are practice poses only in practice sessions, which is
+ *  the only place this ledger folds. */
 
 export interface PracticeLedger {
 	problemsAttempted: number;
@@ -188,7 +188,7 @@ export function foldPracticeLedger(messages: readonly LhMessage[]): PracticeLedg
 		for (let bi = 0; bi < assistant.content.length; bi++) {
 			const block = assistant.content[bi]!;
 			if (block.type !== "toolCall") continue;
-			if (cleanIds.has(block.id) && (isPracticePoseTool(block.name) || CODING_POSE_TOOLS.has(block.name))) {
+			if (cleanIds.has(block.id) && (isPracticePoseTool(block.name) || isCodingToolName(block.name))) {
 				const args = (block.arguments ?? {}) as Record<string, unknown>;
 				// Coding poses may carry target(s)/nodeId (teach shape) instead of `target`.
 				let targets = normalizeTargets(args.target);
@@ -197,7 +197,9 @@ export function foldPracticeLedger(messages: readonly LhMessage[]): PracticeLedg
 				if (targets.length === 0 && typeof args.nodeId === "string" && args.nodeId.trim()) targets = [args.nodeId.trim()];
 				const topic = typeof args.topic === "string" && args.topic.trim().length > 0 ? args.topic.trim() : undefined;
 				for (const tid of targets) ensureTarget(tid);
-				if (targets.length === 0 && topic) ensureTopic(topic);
+				// Topic state tracks whenever a topic is present — even
+				// alongside graph targets (no split-brain).
+				if (topic) ensureTopic(topic);
 				activePose = {
 					toolCallId: block.id,
 					toolName: block.name,
@@ -268,7 +270,7 @@ export function foldPracticeLedger(messages: readonly LhMessage[]): PracticeLedg
 					}
 				}
 
-				if (pose.targets.length === 0 && pose.topic) {
+				if (pose.topic) {
 					const t = ensureTopic(pose.topic);
 					t.attempts += 1;
 					if (pose.mode && !t.modesTested.includes(pose.mode)) {
@@ -297,15 +299,20 @@ export function foldPracticeLedger(messages: readonly LhMessage[]): PracticeLedg
 						if (item.targets.length === 0) return [item];
 						const remaining = item.targets.filter((tid) => !clearedTargets.has(tid));
 						if (remaining.length === 0) return [];
-						return remaining.length === item.targets.length ? [item] : [{ ...item, targets: remaining }];
+						// targetNames MUST move with targets on a partial clear.
+						return remaining.length === item.targets.length ? [item] : [{
+							...item,
+							targets: remaining,
+							targetNames: remaining.map((tid) => targetMap.get(tid)?.name ?? tid),
+						}];
 					});
 				}
 				// Clear untagged retest items per matching topic rather than wiping all untagged items.
-				if (pose.targets.length === 0 && (outcome === "solved" || outcome === "solvedWithHints") && !wantsRetest) {
+				if ((outcome === "solved" || outcome === "solvedWithHints") && !wantsRetest) {
 					const solvedTopic = pose.topic?.toLowerCase();
 					if (solvedTopic) {
 						retestQueue = retestQueue.filter((item) => item.targets.length > 0 || item.topic?.toLowerCase() !== solvedTopic);
-					} else {
+					} else if (pose.targets.length === 0) {
 						let droppedLegacyUntagged = false;
 						retestQueue = retestQueue.filter((item) => {
 							if (item.targets.length > 0 || item.topic) return true;
@@ -318,14 +325,25 @@ export function foldPracticeLedger(messages: readonly LhMessage[]): PracticeLedg
 					}
 				}
 
-				if (wantsRetest && !retestQueue.some((item) => item.problemCallId === pose.toolCallId)) {
-					retestQueue.push({
+				if (wantsRetest) {
+					// Dedupe by (topicKey, sorted target-set): a repeated shaky
+					// solve on the same topic UPDATES the open retest entry
+					// instead of queueing a second one for the same topic.
+					const retestKey = (item: Pick<PracticeRetestItem, "topic" | "targets">): string =>
+						`${item.topic?.trim().toLowerCase() ?? ""}|${[...item.targets].sort().join("|")}`;
+					const entry: PracticeRetestItem = {
 						problemCallId: pose.toolCallId,
 						statement: pose.statement.replace(/\s+/g, " ").trim().slice(0, 120),
 						...(pose.topic ? { topic: pose.topic } : {}),
-						targets: pose.targets,
+						targets: [...pose.targets],
 						targetNames: pose.targets.map((tid) => targetMap.get(tid)?.name ?? tid),
-					});
+					};
+					const existingIndex = retestQueue.findIndex((item) => retestKey(item) === retestKey(entry));
+					if (existingIndex >= 0) {
+						retestQueue[existingIndex] = entry;
+					} else if (!retestQueue.some((item) => item.problemCallId === pose.toolCallId)) {
+						retestQueue.push(entry);
+					}
 				}
 			}
 		}

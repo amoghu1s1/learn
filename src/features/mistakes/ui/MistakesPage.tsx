@@ -34,6 +34,18 @@ import {
 import { MISTAKES_CHANGED_EVENT, statusBadgeLabel } from "./mistake-events.ts";
 import { LogMistakeDialog } from "./LogMistakeDialog.tsx";
 
+/** Strip raw `Source: ... [Jump to message](/chat/...)` suffix, returning
+ *  clean display text plus a real chat href when present. */
+export function cleanMistakeProvenance(text: string): { text: string; href: string | null } {
+	const linkMatch = text.match(/\[Jump to message\]\(([^)\s]+)\)/) ?? text.match(/(\/chat\/[^\s)]+)/);
+	const href = linkMatch ? linkMatch[1]! : null;
+	const cleaned = text
+		.replace(/\n+\s*Source:\s*[^\n]*$/u, "")
+		.replace(/\s*Source:\s*(?:side chat thread\s*\S+\s*·\s*)?(?:message\s*\S+\s*·\s*)?\[Jump to message\]\([^)]+\)\s*$/u, "")
+		.trim();
+	return { text: cleaned, href };
+}
+
 export function MistakesPage() {
 	const router = useRouter();
 	const [items, setItems] = useState<MistakeRecord[]>([]);
@@ -126,7 +138,9 @@ export function MistakesPage() {
 
 			const [listRes, subjRes] = await Promise.all([
 				apiFetch<{ items: MistakeRecord[] }>(`/api/mistakes?${params.toString()}`),
-				apiFetch<{ subjects: MistakeSubject[] }>("/api/mistakes/subjects"),
+				apiFetch<{ subjects: MistakeSubject[] }>(
+					`/api/mistakes/subjects?status=${encodeURIComponent(selectedStatus)}`,
+				),
 			]);
 			setItems(listRes.items);
 			setSubjects(subjRes.subjects);
@@ -641,17 +655,40 @@ export function MistakesPage() {
 															</div>
 														</div>
 
+														{m.problemStatement && (cleanMistakeProvenance(m.problemStatement).text || cleanMistakeProvenance(m.problemStatement).href) && (
+															<div className="space-y-1">
+																<p className="font-ui text-xs font-medium text-muted-foreground">Problem</p>
+																<div className="text-sm text-foreground">
+																	{cleanMistakeProvenance(m.problemStatement).text && (
+																		<MessageResponse>{cleanMistakeProvenance(m.problemStatement).text}</MessageResponse>
+																	)}
+																	{cleanMistakeProvenance(m.problemStatement).href && (
+																		<a
+																			href={cleanMistakeProvenance(m.problemStatement).href!}
+																			className="font-ui text-xs text-primary underline"
+																		>
+																			Jump to message
+																		</a>
+																	)}
+																</div>
+															</div>
+														)}
 														<div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
 															<div className="space-y-1">
 																<p className="font-ui text-xs font-medium text-muted-foreground">Why it happened</p>
 																<div className="text-sm text-foreground">
-																	<MessageResponse>{m.whyHappened}</MessageResponse>
+																	<MessageResponse>{cleanMistakeProvenance(m.whyHappened).text}</MessageResponse>
+																	{cleanMistakeProvenance(m.whyHappened).href && (
+																		<a href={cleanMistakeProvenance(m.whyHappened).href!} className="font-ui text-xs text-primary underline">
+																			Jump to message
+																		</a>
+																	)}
 																</div>
 															</div>
 															<div className="space-y-1">
 																<p className="font-ui text-xs font-medium text-muted-foreground">How to avoid</p>
 																<div className="text-sm text-foreground">
-																	<MessageResponse>{m.howToAvoid}</MessageResponse>
+																	<MessageResponse>{cleanMistakeProvenance(m.howToAvoid).text}</MessageResponse>
 																</div>
 															</div>
 														</div>

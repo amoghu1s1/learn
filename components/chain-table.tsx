@@ -195,6 +195,9 @@ export function ChainTableBody({
 		sourceRecords.get(birth)?.label ?? sessions[birth] ?? (fileSources[birth] === undefined ? null : sourceFileLabel(fileSources[birth])), query),
 	[directory, sourceRecords, sessions, fileSources, query]);
 	const chains = useMemo(() => chainsForSelection(nodes, storedChains), [nodes, storedChains]);
+	// Real chains only: chainsForSelection also mints a singleton (premises: [])
+	// per unchained node — counting those inflated the header as "chains".
+	const realChainCount = useMemo(() => chains.filter((chain) => chain.premises.length > 0).length, [chains]);
 	// Filter source groups, not global nodes: shared premises remain visible
 	// in teaching/notes groups. Keep the graph-wide header and pick set intact.
 	const sourceChains = useMemo(() => chains.filter((chain) =>
@@ -323,7 +326,7 @@ export function ChainTableBody({
 			    law: later in the DOM). */}
 			<TopBar sidebarToggle={!pickerChrome}>
 				<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-					{chains.length} {chains.length === 1 ? "chain" : "chains"} · {nodes.length} {nodes.length === 1 ? "node" : "nodes"}
+					{realChainCount} {realChainCount === 1 ? "chain" : "chains"} · {nodes.length} {nodes.length === 1 ? "node" : "nodes"}
 				</span>
 				<TopBarRecordingSign />
 				{onOrganizationChange && <button type="button" aria-label="Add folder" data-testid="add-source-folder"
@@ -588,7 +591,7 @@ export function ChainTableBody({
 						className="pointer-events-auto flex items-center gap-3 rounded-full border bg-card py-2 pl-4 pr-2 lh-surface-pop"
 					>
 						<span data-testid="chain-selected-summary" className="text-xs font-medium">
-							{selectMode ? <>{selection.size} {selection.size === 1 ? "node" : "nodes"} → {derived.length} {derived.length === 1 ? "chain" : "chains"}</>
+							{selectMode ? <>{selection.size} {selection.size === 1 ? "node" : "nodes"} → {derived.filter((chain) => chain.premises.length > 0).length} {derived.filter((chain) => chain.premises.length > 0).length === 1 ? "chain" : "chains"}</>
 								: <>{selectedSources.size} {selectedSources.size === 1 ? "source" : "sources"}{fullySelectedFolders.size > 0 && ` · ${fullySelectedFolders.size} ${fullySelectedFolders.size === 1 ? "folder" : "folders"}`}</>}
 						</span>
 						<button

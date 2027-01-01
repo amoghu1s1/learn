@@ -533,11 +533,47 @@ describe("readings vertical slice (Phase 7C-1)", () => {
 			assert.match(JSON.stringify(await badNodes.json()), /Unknown graph node/);
 
 			db.prepare("INSERT INTO graph_nodes (id, label, summary, payload_json) VALUES ('gn-1', 'Chain rule', 'Composite derivatives.', '{}')").run();
-			const mixed = await app.request("/api/readings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nodeIds: ["gn-1", "gn-missing"] }) });
-			assert.equal(mixed.status, 201);
-			const mixedBody = (await mixed.json()) as { reading: { nodeIds?: string[] } };
-			assert.deepEqual(mixedBody.reading.nodeIds, ["gn-1"]);
+			db.prepare("INSERT INTO graph_nodes (id, label, summary, payload_json) VALUES ('gn-2', 'Limits', 'Approach values.', '{}')").run();
+			// Partial nodeIds: ALL deduped IDs must exist; missing ones listed.
+			const mixed = await app.request("/api/readings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nodeIds: ["gn-1", "gn-missing", "gn-missing"] }) });
+			assert.equal(mixed.status, 404);
+			const mixedError = JSON.stringify(await mixed.json());
+			assert.match(mixedError, /Unknown graph node/);
+			assert.match(mixedError, /gn-missing/);
+			assert.doesNotMatch(mixedError, /gn-1(?![\w-])/);
+
+			const allValid = await app.request("/api/readings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nodeIds: ["gn-1", "gn-2", "gn-1"] }) });
+			assert.equal(allValid.status, 201);
+			const allValidBody = (await allValid.json()) as { reading: { nodeIds?: string[] } };
+			assert.deepEqual(allValidBody.reading.nodeIds, ["gn-1", "gn-2"]);
 		} finally { db.close(); }
+	});
+
+	it("sanitizes search snippets: strips frontmatter/SVG/markdown/LaTeX, keeps <mark>", () => {
+		const db = makeMemoryDb();
+		try {
+			const store = createSqliteReadingsStore(db);
+			store.create({
+				id: "rdg-snippet",
+				kind: "primer",
+				title: "Snippet Primer",
+				status: "ready",
+				snapshot: { kind: "primer", capturedAt: "2026-01-01T00:00:00.000Z" },
+				contentMd:
+					"---\ntitle: Secret\nsecretword: hidden\n---\n# Heading about transforms **bold** $x^2$ <svg><text>svgword</text></svg> The eigenquantities transform predictably.",
+			});
+			const results = store.search("eigenquantities");
+			assert.equal(results.length, 1);
+			const snippet = results[0]?.snippet ?? "";
+			assert.match(snippet, /<mark>eigenquantities<\/mark>/);
+			assert.doesNotMatch(snippet, /<svg/i);
+			assert.doesNotMatch(snippet, /secretword|title: Secret/);
+			assert.doesNotMatch(snippet, /\*\*/);
+			assert.doesNotMatch(snippet, /#{1,6}\s/);
+			assert.doesNotMatch(snippet, /\$/);
+		} finally {
+			db.close();
+		}
 	});
 
 	it("resolves antigravity slots to managed ACP engines", () => {

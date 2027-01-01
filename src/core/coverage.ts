@@ -145,6 +145,8 @@ export function coverageOf(
 	uncoveredTokens: number;
 	coveredCount: number;
 	uncoveredCount: number;
+	/** Slots the extractor can see (tokens > 0) — the ring's denominator. */
+	visibleCount: number;
 } {
 	const covered = coveredSet(entries, chatId);
 	const slots = slotsOf(messages);
@@ -168,6 +170,7 @@ export function coverageOf(
 		uncoveredTokens,
 		coveredCount: visibleCount - uncovered.length,
 		uncoveredCount: uncovered.length,
+		visibleCount,
 	};
 }
 

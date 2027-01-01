@@ -114,23 +114,33 @@ const PRACTICE_OUTCOME_BADGE: Record<string, string> = {
 export function extractSessionQuestions(messages: readonly LhViewMessage[]): SessionQuestionItem[] {
 	const items: SessionQuestionItem[] = [];
 	const poseByIndex: number[] = [];
+	/** Monotonic non-voided pose ordinal (`Problem #n`); the stack pops on
+	 *  every conclude, so this counter — not the stack depth — numbers cards. */
+	let poseCount = 0;
 	for (const m of messages) {
 		if (m.role !== "assistant") continue;
 		for (const part of m.parts) {
+			const codingInput = (part.input ?? {}) as { statement?: unknown; topic?: unknown; question?: unknown; mode?: unknown };
+			const isPracticeCoding =
+				(part.type === "tool-coding_question" || part.type === "tool-coding_problem") &&
+				(typeof codingInput.statement === "string" || typeof codingInput.mode === "string");
 			if (
 				(part.type === "tool-problem" ||
 					part.type === "tool-practice_check" ||
-					part.type === "tool-practice_match") &&
+					part.type === "tool-practice_match" ||
+					isPracticeCoding) &&
 				part.toolCallId &&
 				part.state !== "output-error"
 			) {
-				const input = (part.input ?? {}) as { statement?: unknown; topic?: unknown };
+				const input = codingInput;
 				const label =
 					part.type === "tool-practice_check"
 						? "Check"
 						: part.type === "tool-practice_match"
 							? "Match"
-							: "Problem";
+							: isPracticeCoding
+								? "Code"
+								: "Problem";
 				const rawText =
 					typeof input.topic === "string" && input.topic.trim()
 						? input.topic.trim()
@@ -138,10 +148,29 @@ export function extractSessionQuestions(messages: readonly LhViewMessage[]): Ses
 							? input.statement
 							: "";
 				poseByIndex.push(items.length);
+				poseCount += 1;
 				items.push({
 					cardId: part.toolCallId,
-					kindLabel: `${label} #${poseByIndex.length}`,
+					kindLabel: `${label} #${poseCount}`,
 					excerpt: answeredCardExcerpt(rawText || "(problem)", 72),
+				});
+				continue;
+			}
+			// Teach coding question (answered card): the teach shape carries
+			// `question` (+ payload.modelSolution), never a practice statement.
+			if (
+				part.type === "tool-coding_question" &&
+				part.state === "output-available" &&
+				part.toolCallId &&
+				typeof codingInput.question === "string" &&
+				codingInput.question.trim()
+			) {
+				const output = part.output as { dismissed?: unknown } | undefined;
+				items.push({
+					cardId: part.toolCallId,
+					kindLabel: "Code",
+					excerpt: answeredCardExcerpt(codingInput.question, 72),
+					...(output?.dismissed === true ? { badge: "skipped" } : {}),
 				});
 				continue;
 			}
@@ -149,13 +178,15 @@ export function extractSessionQuestions(messages: readonly LhViewMessage[]): Ses
 				const outcome = typeof (part.input as { outcome?: unknown } | undefined)?.outcome === "string"
 					? ((part.input as { outcome: string }).outcome)
 					: "";
+				// ANY conclude pops the pose stack — otherwise the next
+				// conclude re-badges the previous pose. Voided drops the card.
+				const idx = poseByIndex.pop()!;
 				if (outcome === "voided") {
-					const idx = poseByIndex.pop()!;
 					items.splice(idx, 1);
-				} else if (outcome) {
-					const lastIdx = poseByIndex[poseByIndex.length - 1]!;
+					poseCount -= 1;
+				} else if (outcome && items[idx]) {
 					const badge = PRACTICE_OUTCOME_BADGE[outcome] ?? outcome;
-					if (items[lastIdx]) items[lastIdx] = { ...items[lastIdx]!, badge };
+					items[idx] = { ...items[idx]!, badge };
 				}
 				continue;
 			}

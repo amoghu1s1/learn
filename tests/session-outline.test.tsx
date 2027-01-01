@@ -62,6 +62,57 @@ describe("extractSessionQuestions", () => {
 		);
 	});
 
+	it("indexes practice coding poses, pops the stack on ANY conclude, and never re-badges the previous pose", () => {
+		const messages = [
+			{
+				id: "m3",
+				role: "assistant",
+				parts: [
+					{ type: "tool-coding_question", toolCallId: "code1", state: "input-available", input: { statement: "Write double(x)", mode: "composition" } },
+					{ type: "tool-conclude", toolCallId: "cc1", state: "output-available", input: { outcome: "solved" } },
+					{ type: "tool-coding_problem", toolCallId: "code2", state: "input-available", input: { topic: "Sorting", statement: "Sort it" } },
+					{ type: "tool-conclude", toolCallId: "cc2", state: "output-available", input: { outcome: "surrendered" } },
+					{ type: "tool-problem", toolCallId: "p_after", state: "input-available", input: { topic: "Rings" } },
+					{ type: "tool-conclude", toolCallId: "cc3", state: "output-available", input: { outcome: "movedOn" } },
+				],
+			},
+		] as unknown as LhViewMessage[];
+
+		const items = extractSessionQuestions(messages);
+		assert.deepEqual(
+			items.map((it) => ({ cardId: it.cardId, kindLabel: it.kindLabel, badge: it.badge })),
+			[
+				{ cardId: "code1", kindLabel: "Code #1", badge: "solved" },
+				{ cardId: "code2", kindLabel: "Code #2", badge: "surrendered" },
+				{ cardId: "p_after", kindLabel: "Problem #3", badge: "moved on" },
+			],
+			"each conclude badges its own pose; the stack pops every time",
+		);
+	});
+
+	it("indexes an answered Teach coding_question card from its question text", () => {
+		const messages = [
+			{
+				id: "m4",
+				role: "assistant",
+				parts: [
+					{
+						type: "tool-coding_question",
+						toolCallId: "teach1",
+						state: "output-available",
+						input: { type: "check", nodeId: "n1", question: "Write a loop", payload: { language: "python", modelSolution: "secret" } },
+						output: { answer: "for i in x: pass" },
+					},
+				],
+			},
+		] as unknown as LhViewMessage[];
+		const items = extractSessionQuestions(messages);
+		assert.deepEqual(
+			items.map((it) => ({ cardId: it.cardId, kindLabel: it.kindLabel, excerpt: it.excerpt })),
+			[{ cardId: "teach1", kindLabel: "Code", excerpt: "Write a loop" }],
+		);
+	});
+
 	it("maps Practice conclude outcomes to readable outline badges", () => {
 		const messages = [
 			{

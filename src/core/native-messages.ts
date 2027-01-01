@@ -336,6 +336,34 @@ export function isPracticePoseTool(name: string): boolean {
 	return NATIVE_PRACTICE_POSE_TOOLS.has(name);
 }
 
+/** Coding pose tool names, both spellings (canonical `coding_question`). */
+export const CODING_QUESTION_TOOL = "coding_question";
+export const CODING_PROBLEM_TOOL = "coding_problem";
+
+export function isCodingToolName(name: string): boolean {
+	return name === CODING_QUESTION_TOOL || name === CODING_PROBLEM_TOOL;
+}
+
+/** Is `name` a practice pose for a session of `kind`? Coding poses count
+ *  only in practice sessions — in teach, `coding_question` is a question
+ *  tool, never a practice pose. */
+export function isPracticePoseForSession(name: string, kind?: string | null): boolean {
+	if (isPracticePoseTool(name)) return true;
+	if (!isCodingToolName(name)) return false;
+	return kind === "practice";
+}
+
+/** Pose-call recognition with an input-shape fallback when the session kind
+ *  is unknown (legacy callers carry none): a practice coding pose carries
+ *  `statement`/`mode` at the top level; the teach shape carries `question`. */
+function isPracticePoseCall(name: string, input: unknown, kind?: string | null): boolean {
+	if (isPracticePoseTool(name)) return true;
+	if (!isCodingToolName(name)) return false;
+	if (kind !== undefined && kind !== null) return kind === "practice";
+	const rec = input && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : undefined;
+	return typeof rec?.statement === "string" || typeof rec?.mode === "string";
+}
+
 /** One picked proposition of the graph-context marker (the learner's map
  *  pick — name + statement as the learner SAW them at pick time). */
 export interface GraphContextPick {
@@ -667,15 +695,17 @@ export function cleanToolCallIds(messages: readonly LhMessage[]): Set<string> {
 	return ids;
 }
 
-/** Native practice pose recognition. */
-export function practiceProblemForCall(messages: readonly LhMessage[], occurrence: SubmissionOccurrence): {
+/** Native practice pose recognition. `kind` names the session kind when
+ *  known ("practice" admits coding poses); absent, the pose's own shape
+ *  decides (practice coding carries a top-level `statement`). */
+export function practiceProblemForCall(messages: readonly LhMessage[], occurrence: SubmissionOccurrence, kind?: string | null): {
 	input: unknown;
 } | null {
 	const ownerIndex = messages.findIndex(message => message.id === occurrence.messageId && message.role === "assistant");
 	const owner = messages[ownerIndex];
 	const call = owner?.role === "assistant" ? owner.content[occurrence.contentIndex] : undefined;
 	if (call?.type !== "toolCall" || call.id !== occurrence.toolCallId || call.name !== occurrence.toolName) return null;
-	if (isPracticePoseTool(call.name)) {
+	if (isPracticePoseCall(call.name, call.arguments, kind)) {
 		return { input: call.arguments };
 	}
 	return null;
@@ -701,6 +731,7 @@ export function modelSolutionForConclude(
 export function problemInputForConclude(
 	messages: readonly LhMessage[],
 	conclude: string | SubmissionOccurrence,
+	kind?: string | null,
 ): { statement?: unknown; mode?: unknown; target?: unknown; modelSolution?: unknown } | undefined {
 	let mi = messages.findIndex(m => m.role === "assistant" && (typeof conclude === "string"
 		? m.content.some(block => block.type === "toolCall" && block.id === conclude)
@@ -723,7 +754,9 @@ export function problemInputForConclude(
 		for (let bi = lastIndex; bi >= 0; bi--) {
 			const block = assistant.content[bi]!;
 			if (block.type !== "toolCall" || !clean.has(block.id)) continue;
-			if (!isPracticePoseTool(block.name)) continue;
+			// Conclude is practice-only, so a coding pose before it is the
+			// practice shape even when no session kind rides along.
+			if (!isPracticePoseCall(block.name, block.arguments, kind ?? "practice")) continue;
 			return publicLegacyProblemInput(block.arguments);
 		}
 	}
@@ -739,17 +772,19 @@ export function activeProblemOf(
 	messages: readonly LhMessage[],
 	/** Spoiler protection still considers an unresolved blocked pose private. */
 	includeBlocked = false,
+	/** Session kind when known ("practice" admits coding poses by name). */
+	kind?: string | null,
 ): { toolCallId: string; input: unknown } | null {
-	const active = activeProblemCallOf(messages, includeBlocked);
+	const active = activeProblemCallOf(messages, includeBlocked, kind);
 	return active ? { toolCallId: active.occurrence.toolCallId, input: active.input } : null;
 }
 
 /** Exact source of the same clean activation selected by activeProblemOf. */
-export function activeProblemOccurrenceOf(messages: readonly LhMessage[]): SubmissionOccurrence | null {
-	return activeProblemCallOf(messages)?.occurrence ?? null;
+export function activeProblemOccurrenceOf(messages: readonly LhMessage[], kind?: string | null): SubmissionOccurrence | null {
+	return activeProblemCallOf(messages, false, kind)?.occurrence ?? null;
 }
 
-function activeProblemCallOf(messages: readonly LhMessage[], includeBlocked = false): { occurrence: SubmissionOccurrence; input: unknown } | null {
+function activeProblemCallOf(messages: readonly LhMessage[], includeBlocked = false, kind?: string | null): { occurrence: SubmissionOccurrence; input: unknown } | null {
 	// HONEST ACTIVATION (owner ruling, 2026-10-05 — the BKT incident):
 	// calls count only through their RESULTS — a problem activates on its
 	// clean ack, a conclude frees on its clean ack; errored and dangling
@@ -773,7 +808,7 @@ function activeProblemCallOf(messages: readonly LhMessage[], includeBlocked = fa
 					continue; // errored/dangling conclude: the free never happened
 				}
 				const occurrence = { messageId: m.id, contentIndex: bi, toolCallId: block.id, toolName: block.name };
-				const problem = practiceProblemForCall(messages, occurrence);
+				const problem = practiceProblemForCall(messages, occurrence, kind);
 				if (problem && cleanCallIds.has(block.id)) return !includeBlocked && nativePoseBlocked(m, messages.slice(mi + 1)) ? null : { occurrence, ...problem };
 				// errored/dangling pose — it did not go through; keep scanning
 			}
@@ -1037,6 +1072,25 @@ export function questionCallsOf(messages: readonly LhMessage[]): QuestionCall[] 
 		const calls: QuestionCall[] = [];
 		for (const [contentIndex, block] of assistant.content.entries()) {
 			if (block.type !== "toolCall" || !(QUESTION_TOOLS as readonly string[]).includes(block.name) || answered.has(block.id)) continue;
+			if (isCodingToolName(block.name)) {
+				// `coding_question` is dual-shape: the TEACH question
+				// ({question,nodeId,payload}) is a dock question; the
+				// PRACTICE pose ({statement,mode,modelSolution,payload})
+				// belongs to the practice dock, never this fold.
+				const rec = block.arguments && typeof block.arguments === "object" && !Array.isArray(block.arguments)
+					? block.arguments as Record<string, unknown> : undefined;
+				if (typeof rec?.statement === "string" || typeof rec?.mode === "string") continue;
+				const teachShaped = typeof rec?.question === "string" && rec.question.trim().length > 0
+					&& typeof rec.nodeId === "string" && rec.nodeId.trim().length > 0
+					&& rec.payload !== null && typeof rec.payload === "object" && !Array.isArray(rec.payload);
+				const codingStatus = nativePoseBlocked(assistant, messages.slice(mi + 1)) || assistant.stopReason === "error" || assistant.stopReason === "aborted" ? "failed"
+					: assistant.stopReason === "pending" ? "streaming"
+					: assistant.stopReason === "length" || block.argumentsError || !teachShaped ? "malformed"
+					: "answerable";
+				calls.push({ toolCallId: block.id, tool: block.name, input: block.arguments,
+					messageId: assistant.id, contentIndex, status: codingStatus });
+				continue;
+			}
 			const status = nativePoseBlocked(assistant, messages.slice(mi + 1)) || assistant.stopReason === "error" || assistant.stopReason === "aborted" ? "failed"
 				: assistant.stopReason === "pending" ? "streaming"
 				: assistant.stopReason === "length" || block.argumentsError || !parseQuestionInput(block.name, block.arguments) ? "malformed"
@@ -1246,8 +1300,12 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 	// question's placeholder this ack PERSISTS (the model reads its own
 	// "Problem posed" result later). Without this fold a reload after a
 	// pose would wake a phantom continuation turn.
+	// Coding poses ride the same terminal ack: the practice pose's
+	// problemResult and the teach question's questionResult both ack with
+	// details null; a real learner answer carries details, so a null-details
+	// coding ack never owes a wake either.
 	const posedProblem = results.some(
-		(m) => !m.isError && isPracticePoseTool(m.toolName) && m.details == null,
+		(m) => !m.isError && m.details == null && (isPracticePoseTool(m.toolName) || isCodingToolName(m.toolName)),
 	);
 	if (posedProblem) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));

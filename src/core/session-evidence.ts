@@ -2,7 +2,8 @@ import type { AssistantMessage, ToolCall, ToolResultMessage } from "@earendil-wo
 import type { ChatRecord } from "./contracts/chat.ts";
 import { ANTIGRAVITY_PROVIDER, antigravityPoseErrorId } from "./contracts/antigravity.ts";
 import {
-	nativePoseBlocked, PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL,
+	isPracticePoseForSession,
+	nativePoseBlocked, PRACTICE_CONCLUDE_TOOL,
 	SEND_TO_USER_TOOL, sendToUserText, type LhMessage,
 } from "./native-messages.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
@@ -293,7 +294,10 @@ export function projectSessionEvidence(record: ChatRecord): SessionEvidence | nu
 					active = undefined;
 					continue;
 				}
-				const input = call.block.name === PRACTICE_PROBLEM_TOOL ? obj(call.block.arguments) : undefined;
+				// Shared practice pose recognition: problem / practice_check /
+				// practice_match / coding poses (practice sessions only —
+				// teach coding_question is a question, handled above).
+				const input = isPracticePoseForSession(call.block.name, record.kind) ? obj(call.block.arguments) : undefined;
 				const statement = text(input?.statement);
 				if (!statement) continue;
 				active = { pose: call, solution: text(input?.modelSolution) };

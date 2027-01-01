@@ -22,8 +22,9 @@ import { citationsToReadableText } from "./citations.ts";
 import type { LhMessage } from "./native-messages.ts";
 import {
 	failedOutputCallIds,
+	isCodingToolName,
+	isPracticePoseTool,
 	PRACTICE_CONCLUDE_TOOL,
-	PRACTICE_PROBLEM_TOOL,
 	problemInputForConclude,
 	SEND_TO_USER_TOOL,
 	userFacingTextOf,
@@ -257,12 +258,34 @@ function toolResultBody(result: ToolResultMessage, ctx?: MarkdownContext): { hea
 		return { heading, body };
 	}
 
-	if (ctx !== undefined && result.toolName === PRACTICE_PROBLEM_TOOL) {
-		const statement = ctx.calls.get(result.toolCallId)?.args?.statement;
+	// Practice poses (problem / practice_check / practice_match / coding):
+	// the statement lives in the call arguments; coding poses count only in
+	// their practice shape (top-level `statement`), never the teach shape.
+	const practicePoseArgs = ctx !== undefined ? ctx.calls.get(result.toolCallId)?.args : undefined;
+	const isPracticeCodingPose = isCodingToolName(result.toolName) && typeof practicePoseArgs?.statement === "string";
+	if (ctx !== undefined && (isPracticePoseTool(result.toolName) || isPracticeCodingPose)) {
+		const statement = practicePoseArgs?.statement;
 		return {
-			heading: "Problem",
+			heading: isCodingToolName(result.toolName) ? "Code problem" : "Problem",
 			body: [typeof statement === "string" && statement.trim() ? statement.trim() : "(no statement)"],
 		};
+	}
+
+	if (ctx !== undefined && isCodingToolName(result.toolName)) {
+		// Teach coding question, answered: {question, payload.modelSolution}.
+		const input = practicePoseArgs;
+		const body = questionBody(input?.question, learnerRecord);
+		if (out?.dismissed === true) body.push("The learner skipped this coding question.");
+		else if (typeof out?.text === "string" && out.text.trim()) {
+			body.push(learnerRecord ? { quotedText: `The learner answered: ${out.text.trim()}` } : `The learner answered: ${out.text.trim()}`);
+		}
+		appendThinking(body, out, learnerRecord);
+		const payload = input?.payload && typeof input.payload === "object" && !Array.isArray(input.payload)
+			? input.payload as Record<string, unknown> : undefined;
+		if (learnerRecord && out && out.dismissed !== true && typeof payload?.modelSolution === "string" && payload.modelSolution.trim()) {
+			body.push("**Model solution:**", { quotedText: payload.modelSolution });
+		}
+		return { heading: "Coding question", body };
 	}
 
 	if (ctx !== undefined && result.toolName === PRACTICE_CONCLUDE_TOOL) {

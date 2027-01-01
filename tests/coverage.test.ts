@@ -147,6 +147,7 @@ describe("coverageOf — uncovered is DERIVED, never dual-tracked", () => {
 			{ chatId: "c2", fp: slot(messages, "m3").fp, tokens: 1, foldedAt: "2026-09-15T00:00:00.000Z" },
 		];
 		const cov = coverageOf(messages, entries, "c1");
+		assert.equal(cov.visibleCount, 3, "visibleCount is the tokens>0 slot count");
 		// `uncovered` is INDEXES (the batcher needs positions for bonding):
 		assert.deepEqual(cov.uncovered, [2]);
 		assert.deepEqual(cov.slots[cov.uncovered[0]!]!.message.id, "m3");
@@ -154,6 +155,22 @@ describe("coverageOf — uncovered is DERIVED, never dual-tracked", () => {
 		assert.equal(cov.uncoveredCount, 1);
 		assert.equal(cov.uncoveredTokens, slot(messages, "m3").tokens);
 		assert.equal(cov.coveredTokens, slot(messages, "m1").tokens + slot(messages, "m2").tokens);
+	});
+
+	it("visibleCount excludes invisible messages — a fully covered visible chat reads covered/visible, not covered/all", () => {
+		const messages: LhMessage[] = [
+			user("u1", "teach me"),
+			teacher("m1", "aaaa"),
+			result("r1", "q1", "quiz", { questionText: "Q?", correct: true }),
+			teacher("m2", "bbbb"),
+		];
+		const entries: CoverageEntry[] = coverageSlots(messages)
+			.filter((s) => s.tokens > 0)
+			.map((s) => ({ chatId: "c1", fp: s.fp, tokens: s.tokens, foldedAt: "2026-09-15T00:00:00.000Z" }));
+		const cov = coverageOf(messages, entries, "c1");
+		assert.equal(cov.visibleCount, 2);
+		assert.equal(cov.coveredCount, 2, "fully covered reads 2/2, never 2/4");
+		assert.equal(cov.uncoveredCount, 0);
 	});
 
 	it("a mutated covered message re-opens itself, and only itself", () => {

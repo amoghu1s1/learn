@@ -256,6 +256,39 @@ test("runTests executes a Node snippet against answer.txt, handles pass/fail/err
 	await assert.rejects(access(abortDir));
 });
 
+test("practiceTools registers a PracticeGate-gated practice-shaped coding_question pose", async () => {
+	const { practiceTools, createPracticeGate } = await import("../src/agent/tools/practice.ts");
+	const ctx = {
+		chatId: "practice-chat",
+		chatStore: { getChat: () => ({ messages: [], kind: "practice" }) },
+	};
+	const gate = createPracticeGate(ctx as never);
+	const tools = practiceTools(ctx as never, gate);
+	const coding = tools.coding_question!;
+	assert.equal(coding.name, "coding_question");
+	// Practice shape: host statement/mode/modelSolution + payload{language,tests}.
+	const params = coding.parameters as unknown as { properties: Record<string, unknown> };
+	assert.deepEqual(Object.keys(params.properties).sort(), ["mode", "modelSolution", "payload", "statement", "target", "topic"]);
+	const payloadProps = (params.properties.payload as { properties: Record<string, unknown> }).properties;
+	assert.deepEqual(Object.keys(payloadProps).sort(), ["language", "starterCode", "tests"], "practice payload carries no modelSolution — it is top-level");
+	const pose = {
+		statement: "Write double(x).",
+		mode: "composition" as const,
+		modelSolution: "```py\ndef double(x): return 2*x\n```",
+		payload: { language: "python", tests: sampleTests },
+	};
+	const ok = await coding.execute("call-code-1", pose);
+	assert.equal((ok as { isError?: boolean }).isError, undefined, "first coding pose admits through the gate");
+	assert.equal((ok as { terminate?: boolean }).terminate, true, "the pose ack is the terminal problemResult");
+	assert.equal((ok as { details?: unknown }).details, null);
+	const second = await coding.execute("call-code-2", pose);
+	assert.equal((second as { isError?: boolean }).isError, true, "second pose rejected while one is active");
+	const concluded = await tools.conclude!.execute("call-conc", { outcome: "solved", verdict: "Clean", rung: null, missClass: null, retest: false });
+	assert.equal((concluded as { isError?: boolean }).isError, undefined);
+	const afterConclude = await coding.execute("call-code-3", pose);
+	assert.equal((afterConclude as { isError?: boolean }).isError, true, "no new pose in the same turn after a non-voided conclude");
+});
+
 test("gradeCodingAnswer, processCodingSubmission, and createCodingQuestionTool work directly", async (t) => {
 	const f = await tempFixture(t);
 	const payload = {

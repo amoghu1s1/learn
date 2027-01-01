@@ -120,7 +120,7 @@ export interface MistakesStore {
 	softDelete(id: string, now?: string): MistakeRecord | null;
 	restore(id: string, now?: string): MistakeRecord | null;
 	purgeExpiredDeleted(now?: string): number;
-	listSubjects(): MistakeSubject[];
+	listSubjects(status?: MistakeStatus): MistakeSubject[];
 	updateSubject(name: string, patch: UpdateSubjectInput): MistakeSubject;
 	buildDrillPrompt(ids: readonly string[]): MistakeDrillPromptResult;
 }
@@ -202,6 +202,19 @@ export function createSqliteMistakesStore(db: DatabaseSync): MistakesStore {
 			const status: MistakeStatus = input.status ?? "pending";
 			const sourceKind: MistakeSourceKind = input.sourceKind ?? "manual";
 			const nodeIdsJson = input.nodeIds && input.nodeIds.length > 0 ? JSON.stringify([...new Set(input.nodeIds)]) : null;
+			// Auto-link: when no pathNodeId is supplied, derive it from the
+			// Learning Path chat link for chatId (when that table is present).
+			let effectivePathNodeId = input.pathNodeId?.trim() || null;
+			if (!effectivePathNodeId && input.chatId) {
+				try {
+					const row = db
+						.prepare("SELECT node_id FROM learning_path_chats WHERE chat_id = ?")
+						.get(input.chatId) as { node_id?: unknown } | undefined;
+					if (typeof row?.node_id === "string" && row.node_id.trim()) effectivePathNodeId = row.node_id.trim();
+				} catch {
+					/* learning_path_chats absent — leave null */
+				}
+			}
 
 			return withTransaction(db, () => {
 				ensureSubjectRow(subject);
@@ -218,7 +231,7 @@ export function createSqliteMistakesStore(db: DatabaseSync): MistakesStore {
 					sourceKind,
 					input.chatId ?? null,
 					input.originToolCallId ?? null,
-					input.pathNodeId ?? null,
+					effectivePathNodeId,
 					subject,
 					input.concept.trim(),
 					input.cause,
@@ -371,7 +384,8 @@ export function createSqliteMistakesStore(db: DatabaseSync): MistakesStore {
 			return Number(info.changes ?? 0);
 		},
 
-		listSubjects() {
+		listSubjects(status?: MistakeStatus) {
+			const statusClause = status ? "m.status = ?" : "m.status != 'deleted'";
 			const rows = db
 				.prepare(
 					`SELECT
@@ -385,17 +399,20 @@ export function createSqliteMistakesStore(db: DatabaseSync): MistakesStore {
 						SELECT DISTINCT subject AS name FROM mistakes WHERE status != 'deleted'
 					) names
 					LEFT JOIN mistake_subjects ms ON ms.name = names.name
-					LEFT JOIN mistakes m ON m.subject = names.name AND m.status != 'deleted'
+					LEFT JOIN mistakes m ON m.subject = names.name AND ${statusClause}
 					GROUP BY names.name, ms.icon, ms.color
 					ORDER BY count DESC, names.name ASC`,
 				)
-				.all() as unknown as Array<{ name: string; icon: string | null; color: string | null; count: number }>;
-			return rows.map((row) => ({
-				name: row.name,
-				icon: row.icon,
-				color: row.color,
-				count: Number(row.count),
-			}));
+				.all(...(status ? [status] : [])) as unknown as Array<{ name: string; icon: string | null; color: string | null; count: number }>;
+			return rows
+				.map((row) => ({
+					name: row.name,
+					icon: row.icon,
+					color: row.color,
+					count: Number(row.count),
+				}))
+				// Omit ghost (0) subjects when counting for a specific status.
+				.filter((row) => !status || row.count > 0);
 		},
 
 		updateSubject(rawName, patch) {

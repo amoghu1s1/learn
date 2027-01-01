@@ -576,6 +576,15 @@ export class SideChatStore {
 		this.aborts.set(activeKey, controller);
 		this.setAnswering(activeKey, { text: "", tier });
 
+		// Delivery tracking: the `user` SSE event acks that the server already
+		// persisted this message; `done` acks a persisted assistant reply.
+		// An SSE error with no persisted reply restores the draft so the
+		// learner can retry; an abort AFTER the ack must not (resending
+		// would duplicate the persisted user turn).
+		let sawUserAck = false;
+		let sawAssistantReply = false;
+		let sawSseError = false;
+
 		try {
 			const res = await fetch(
 				`${this.base()}/${encodeURIComponent(thread.id)}/messages`,
@@ -606,6 +615,7 @@ export class SideChatStore {
 					return;
 				}
 				if (event === "user" && payload.message) {
+					sawUserAck = true;
 					const userMsg = payload.message as SideChatThread["messages"][number];
 					const curr = this.threadFor(activeKey);
 					if (curr) {
@@ -618,11 +628,13 @@ export class SideChatStore {
 				} else if (event === "delta" && typeof payload.text === "string") {
 					this.setAnswering(activeKey, { text: payload.text, tier });
 				} else if (event === "done" && payload.thread) {
+					sawAssistantReply = true;
 					const updated = payload.thread as SideChatThread;
 					this.setAnswering(activeKey, null);
 					this.setSending(activeKey, false);
 					this.upsertThread(updated);
 				} else if (event === "error") {
+					sawSseError = true;
 					this.setAnswering(activeKey, null);
 					this.setSending(activeKey, false);
 					this.setError(
@@ -631,17 +643,36 @@ export class SideChatStore {
 							? payload.error
 							: "The side-chat reply failed.",
 					);
+					// No persisted assistant reply arrived: give the learner
+					// their question back instead of an orphaned user turn.
+					// (A `done` reply, by contrast, is already on the server.)
+					if (!sawAssistantReply) {
+						this.composerText.set(activeKey, content);
+						if (key !== activeKey) this.composerText.set(key, content);
+					}
 				}
 			});
-			return true;
+			// An SSE error consumed cleanly still reports failure so the
+			// mounted composer restores its local text from the draft above.
+			return !sawSseError || sawAssistantReply;
 		} catch (err) {
-			if ((err as { name?: string })?.name !== "AbortError") {
+			const aborted = (err as { name?: string })?.name === "AbortError";
+			if (!aborted) {
 				this.setError(
 					activeKey,
 					err instanceof Error ? err.message : "Could not reach the server.",
 				);
 				this.composerText.set(activeKey, content);
+				if (key !== activeKey) this.composerText.set(key, content);
+				return false;
 			}
+			// Stop/abort: if the user message was already persisted & acked
+			// (or a reply landed), never restore the draft — resending
+			// would duplicate the turn. Returning true also stops the
+			// composer's local fallback-restore from resurrecting it.
+			if (sawUserAck || sawAssistantReply) return true;
+			this.composerText.set(activeKey, content);
+			if (key !== activeKey) this.composerText.set(key, content);
 			return false;
 		} finally {
 			if (this.aborts.get(activeKey) === controller) this.aborts.delete(activeKey);

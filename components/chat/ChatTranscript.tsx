@@ -45,7 +45,7 @@ import {
 	type PracticeStructuredSubmitDetails,
 	type QuestionAnswerData,
 } from "@/src/core";
-import type { CodingQuestionToolInput } from "@/src/features/coding-questions/contract";
+import type { CodingProblemToolInput, CodingQuestionToolInput } from "@/src/features/coding-questions/contract";
 import type { CodingTestResult } from "@/src/features/coding-questions/test-result";
 import type { SurfaceTarget } from "@/components/surface-targets";
 import type { SelectionAction } from "@/components/selection-action-registry";
@@ -371,12 +371,38 @@ export const ChatTranscript = memo(function ChatTranscript({
 			}
 			case "data-plan-block":
 				return entry(<PlanBlock data={part.data as PlanBlockData} onOpen={onOpenPlan} />, "block");
-			case "tool-coding_question": {
+			case "tool-coding_question":
+			case "tool-coding_problem": {
+				const rawInput = part.input as Record<string, unknown> | undefined;
+				// PRACTICE shape: host fields — `statement` + top-level
+				// `modelSolution` (revealed by conclude, never here). The
+				// pose itself lives in the practice dock; a submitted
+				// coding answer renders the submitted-code card.
+				if (typeof rawInput?.statement === "string") {
+					const input = part.input as CodingProblemToolInput | undefined;
+					const output = part.output as { answer?: string; submission?: string; thinking?: string; testResult?: CodingTestResult } | undefined;
+					const submission = output?.answer ?? output?.submission;
+					if (!submission || !input?.payload) return [];
+					const renderer = getQuestionRenderer("coding_question");
+					if (!renderer) return [];
+					return entry(
+						renderer.problemSubmitted({
+							language: input.payload.language,
+							submission,
+							thinking: output?.thinking,
+							processing: output?.testResult,
+						}),
+						"block",
+						true,
+					);
+				}
+				// TEACH shape: `question` + `payload.modelSolution`, shown
+				// only once answered (output-available) — never before.
 				if (part.state !== "output-available") return [];
 				const input = part.input as CodingQuestionToolInput | undefined;
 				const output = part.output as { answer?: string; thinking?: string; readingThinking?: string; testResult?: CodingTestResult } | undefined;
 				const renderer = getQuestionRenderer("coding_question");
-				if (!renderer || !input?.payload) return [];
+				if (!renderer || !input?.payload || typeof input.question !== "string") return [];
 				const reading = output?.readingThinking ? readingThinkingEntry(key, output.readingThinking) : null;
 				return entry(
 					renderer.questionAnswered({

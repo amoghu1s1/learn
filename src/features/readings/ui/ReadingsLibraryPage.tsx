@@ -33,6 +33,24 @@ import {
 	readingStatusLabel,
 } from "./reading-events.ts";
 
+/** Render a sanitized FTS snippet, splitting on `<mark>...</mark>` into
+ *  highlighted `<mark>` elements — never rendering raw mark text. */
+export function renderReadingSnippet(snippet: string) {
+	const parts = snippet.split(/(<mark>[\s\S]*?<\/mark>)/g);
+	return parts.map((part, index) => {
+		const markMatch = part.match(/^<mark>([\s\S]*?)<\/mark>$/);
+		if (markMatch) {
+			return (
+				<mark key={index} className="rounded-sm bg-warning/30 px-0.5 text-foreground">
+					{markMatch[1]}
+				</mark>
+			);
+		}
+		// Defensive: strip any stray mark tags from plain segments.
+		return <span key={index}>{part.replace(/<\/?mark>/g, "")}</span>;
+	});
+}
+
 export function ReadingsLibraryPage() {
 	const router = useRouter();
 	const [items, setItems] = useState<ReadingSummaryItem[]>([]);
@@ -264,7 +282,7 @@ export function ReadingsLibraryPage() {
 											</div>
 											{item.snippet && (
 												<p className="line-clamp-2 font-ui text-xs leading-relaxed text-foreground/80">
-													{item.snippet}
+													{renderReadingSnippet(item.snippet)}
 												</p>
 											)}
 											<p className="font-ui text-xs text-foreground/80">

@@ -209,7 +209,7 @@ describe("the practice agent", () => {
 		const tools = practiceTools(ctxOf([]));
 		assert.deepEqual(
 			Object.keys(tools).sort(),
-			["conclude", "find", "grep", "ls", "practice_check", "practice_match", "practice_summary", "problem", "read"],
+			["coding_question", "conclude", "find", "grep", "ls", "practice_check", "practice_match", "practice_summary", "problem", "read"],
 		);
 	});
 
@@ -219,7 +219,7 @@ describe("the practice agent", () => {
 		const tools = practiceTools({ ...ctxOf([]), jobs, graph });
 		assert.deepEqual(
 			Object.keys(tools).sort(),
-			["conclude", "find", "grep", "list_propositions", "list_sessions", "ls", "pdf", "practice_check", "practice_match", "practice_summary", "problem", "read", "research"],
+			["coding_question", "conclude", "find", "grep", "list_propositions", "list_sessions", "ls", "pdf", "practice_check", "practice_match", "practice_summary", "problem", "read", "research"],
 		);
 		const withSearch = practiceTools({ ...ctxOf([]), jobs: { ...jobs, searchAvailable: () => true }, graph });
 		assert.ok(withSearch.research, "a live engine also keeps research");

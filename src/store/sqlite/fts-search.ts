@@ -101,6 +101,60 @@ export function buildSafeFtsQuery(raw: string): string | null {
 		.join(" ");
 }
 
+/**
+ * Clean an FTS5 snippet for display: strip leading frontmatter, `<svg>`/
+ * script/style blocks, fenced code blocks, image/data-URI markdown, raw
+ * HTML tags, heading/`**`/inline-code markup and `$$` markers — while
+ * preserving the `<mark>…</mark>` highlights FTS5 emitted. Links keep
+ * their visible text.
+ */
+export function sanitizeFtsSnippet(snippet: string): string {
+	if (typeof snippet !== "string" || snippet.length === 0) return "";
+	const MARK_OPEN = "FTSMARKOPENPLACEHOLDER";
+	const MARK_CLOSE = "FTSMARKCLOSEPLACEHOLDER";
+	let s = snippet
+		.replace(/<mark>/gi, MARK_OPEN)
+		.replace(/<\/mark>/gi, MARK_CLOSE)
+		// Leading YAML frontmatter (optionally behind the snippet ellipsis).
+		.replace(/^\s*(?:…|\.\.\.)?\s*---[ \t]*(?:\r?\n[\s\S]*?\r?\n---|\r?\n[\s\S]*$)/, " ")
+		// Snippet window cut INTO the frontmatter: a yaml-ish tail (or, behind
+		// the ellipsis, any first line) followed by the closing `---` line.
+		.replace(/^\s*(?:…|\.\.\.)?\s*(?:[A-Za-z0-9_-]+:[^\n]*\r?\n)+---[ \t]*(?:\r?\n|$)/, " ")
+		.replace(/^\s*(?:…|\.\.\.)[ \t]*[^\n]*\r?\n---[ \t]*(?:\r?\n|$)/, " ")
+		// Raw figure/script blocks — closed, or truncated by the snippet window.
+		.replace(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi, " ")
+		.replace(/<svg\b[^>]*>[\s\S]*$/gi, " ")
+		.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+		.replace(/<(script|style)\b[^>]*>[\s\S]*$/gi, " ")
+		// Fenced code blocks (closed, or truncated by the snippet window).
+		.replace(/```[\s\S]*?```/g, " ")
+		.replace(/```[\s\S]*$/g, " ")
+		.replace(/~~~[\s\S]*?~~~/g, " ")
+		.replace(/~~~[\s\S]*$/g, " ")
+		// Image markdown (including data URIs) is not prose.
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+		.replace(/!\[[^\]]*\]\[[^\]]*\]/g, " ")
+		.replace(/\bdata:[^\s)]+/gi, " ")
+		// Links keep their visible text only.
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1")
+		// Remaining HTML tags (autolinks vanish; inner text survives).
+		.replace(/<\/?[A-Za-z][^>]*>/g, " ")
+		.replace(/\$\$/g, " ")
+		// Heading markers, emphasis/code markup, blockquote markers.
+		.replace(/(^|\n)[ \t]{0,3}#{1,6}[ \t]+/g, "$1")
+		.replace(/\*\*([^*]+)\*\*/g, "$1")
+		.replace(/__([^_]+)__/g, "$1")
+		.replace(/`([^`]*)`/g, "$1")
+		.replace(/(^|\n)[ \t]*>[ \t]?/g, "$1")
+		.replace(/\s+/g, " ")
+		.trim();
+	// A snippet cut mid-frontmatter/fence can still start with a `---` line;
+	// drop any such leading residue left after the structured pass.
+	s = s.replace(/^---\s*/, "").replace(/^\s*\n---\s*/, " ").trim();
+	return s.split(MARK_OPEN).join("<mark>").split(MARK_CLOSE).join("</mark>");
+}
+
 export function searchSqliteFts(
 	db: DatabaseSync,
 	query: string,
@@ -144,7 +198,7 @@ export function searchSqliteFts(
 				chatId: row.chat_id,
 				title: row.title,
 				href: `/chat/${row.chat_id}`,
-				snippet: row.snippet,
+				snippet: sanitizeFtsSnippet(row.snippet),
 				score: row.score,
 			});
 		}
@@ -186,7 +240,7 @@ export function searchSqliteFts(
 				role: row.role,
 				...(row.chat_title ? { title: row.chat_title } : {}),
 				href: chatMessageHref(row.chat_id, row.message_id),
-				snippet: row.snippet,
+				snippet: sanitizeFtsSnippet(row.snippet),
 				score: row.score,
 			});
 		}
@@ -223,7 +277,7 @@ export function searchSqliteFts(
 				chatId: row.chat_id,
 				...(row.chat_title ? { title: row.chat_title } : {}),
 				href: chatNoteHref(row.chat_id),
-				snippet: row.snippet,
+				snippet: sanitizeFtsSnippet(row.snippet),
 				score: row.score,
 			});
 		}
@@ -247,7 +301,7 @@ export function searchSqliteFts(
 				id: row.node_id,
 				title: row.label,
 				href: `/?node=${encodeURIComponent(row.node_id)}`,
-				snippet: row.snippet,
+				snippet: sanitizeFtsSnippet(row.snippet),
 				score: row.score,
 			});
 		}
@@ -278,7 +332,7 @@ export function searchSqliteFts(
 				title: row.concept,
 				subtitle: `${row.subject} · ${row.cause}`,
 				href: mistakeHref(row.mistake_id),
-				snippet: row.snippet,
+				snippet: sanitizeFtsSnippet(row.snippet),
 				score: row.score,
 			});
 		}
@@ -307,7 +361,7 @@ export function searchSqliteFts(
 				title: row.title,
 				subtitle: row.kind,
 				href: `/readings/${row.reading_id}`,
-				snippet: row.snippet,
+				snippet: sanitizeFtsSnippet(row.snippet),
 				score: row.score,
 			});
 		}
@@ -345,7 +399,7 @@ export function searchSqliteFts(
 				title: row.title,
 				...(row.path_title ? { subtitle: row.path_title } : row.goal ? { subtitle: row.goal } : {}),
 				href: `/paths/${row.path_id}`,
-				snippet: row.snippet,
+				snippet: sanitizeFtsSnippet(row.snippet),
 				score: row.score,
 			});
 		}

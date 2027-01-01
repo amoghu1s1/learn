@@ -101,9 +101,7 @@ export function PathStudioPage({ id }: { id: string }) {
 		setDockOpen(true);
 	};
 
-	const workspaceItemCount = path
-		? path.sourceSpine.length + 1 + path.artifacts.length
-		: 0;
+	const workspaceItemCount = path ? path.sourceSpine.length : 0;
 
 	const handleExportJson = async () => {
 		if (!path) return;

@@ -599,4 +599,150 @@ describe("side-chats v6 schema, store, spoiler rule, and routes", () => {
 			db.close();
 		}
 	});
+
+	it("allows coding_question/coding_problem poses as anchors and spoiler-free lesson entries", () => {
+		for (const toolName of ["coding_question", "coding_problem"] as const) {
+			const messages: LhMessage[] = [
+				{
+					id: "cm1",
+					role: "assistant",
+					content: [
+						{
+							type: "toolCall",
+							id: "call_coding_1",
+							name: toolName,
+							arguments: {
+								question: "Write a loop that sums to n.",
+								statement: "Write a loop that sums to n.",
+								modelSolution: "SECRET_CODING_SOLUTION",
+								payload: { language: "python", modelSolution: "SECRET_PAYLOAD_SOLUTION" },
+							},
+						},
+					],
+					api: "openai-responses",
+					provider: "openai",
+					model: "gpt-4o",
+					usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+					stopReason: "toolUse",
+					timestamp: Date.now(),
+				} as AssistantMessage & { id: string },
+				{
+					id: "cm2",
+					role: "toolResult",
+					toolCallId: "call_coding_1",
+					toolName,
+					content: [{ type: "text", text: "Coding problem posed." }],
+					isError: false,
+					timestamp: Date.now(),
+				} as ToolResultMessage & { id: string },
+			];
+
+			assert.equal(
+				anchorPointsAtProse(messages, { messageId: "cm1", partId: "cm1-pcall_coding_1", blockIndex: 0, blockText: "Write a loop" }),
+				true,
+				toolName,
+			);
+			const doc = sideChatLessonDocument(messages);
+			assert.match(doc, /Write a loop that sums to n\./, toolName);
+			assert.equal(doc.includes("SECRET_CODING_SOLUTION"), false, toolName);
+			assert.equal(doc.includes("SECRET_PAYLOAD_SOLUTION"), false, toolName);
+		}
+	});
+
+	it("sideExcerpt strips frontmatter, svg, html, data-URIs, links and $$ markers", async () => {
+		const { sideExcerpt } = await import("../src/features/side-chats/ui/InlineSideChat.tsx");
+		const raw = [
+			"---",
+			"title: SECRET_FRONTMATTER",
+			"---",
+			'# Hello <svg width="10"><path d="SECRET_SVG"/></svg> <b>bold</b> [linked text](https://example.com) $$E=mc^2$$ ![alt](data:image/png;base64,SECRET_DATA) tail',
+		].join("\n");
+		const excerpt = sideExcerpt(raw);
+		assert.match(excerpt, /^Hello bold linked text E=mc\^2 tail$/);
+		for (const secret of ["SECRET_FRONTMATTER", "SECRET_SVG", "SECRET_DATA", "example.com", "<svg", "data:", "##", "$$"]) {
+			assert.equal(excerpt.includes(secret), false, secret);
+		}
+	});
+
+	it("SideChatStore restores the draft on SSE error with no reply, but not on abort after ack", async () => {
+		const { SideChatStore } = await import("../src/features/side-chats/ui/SideChatStore.tsx");
+		const originalFetch = globalThis.fetch;
+		const thread = {
+			id: "thread-1",
+			chatId: "chat-ss",
+			anchor: { messageId: "m1", partId: "m1-t0", blockIndex: 0, blockText: "Passage" },
+			deliveredMsgCount: 0,
+			createdAt: "2026-12-30T00:00:00.000Z",
+			updatedAt: "2026-12-30T00:00:00.000Z",
+			messages: [],
+		};
+		const sseResponse = (frames: string) =>
+			new Response(frames, { status: 200, headers: { "content-type": "text/event-stream" } });
+
+		try {
+			// SSE error, no assistant reply: draft restored + reported failure.
+			globalThis.fetch = (async (url: unknown, init?: { method?: string }) => {
+				if (init?.method === "POST" && String(url).endsWith("/messages")) {
+					return sseResponse('event: error\ndata: {"error":"model exploded"}\n\n');
+				}
+				if (init?.method === "POST") {
+					return Response.json({ thread }, { status: 201 });
+				}
+				return Response.json({ threads: [thread] });
+			}) as typeof fetch;
+			const store = new SideChatStore("chat-ss");
+			const draftKey = store.openAt(thread.anchor);
+			store.composerText.set(draftKey, "Why does this hold?");
+			const accepted = await store.ask(draftKey);
+			assert.equal(accepted, false);
+			assert.equal(store.composerText.get("thread-1"), "Why does this hold?");
+
+			// Abort after the user ack: draft NOT restored, reported as accepted.
+			const userMsg = {
+				id: "u1", threadId: "thread-1", role: "user", content: "Why does this hold?",
+				quotes: [], modelId: null, tier: "cheap", createdAt: "2026-12-30T00:00:01.000Z",
+			};
+			globalThis.fetch = (async (url: unknown, init?: { method?: string; signal?: AbortSignal }) => {
+				if (init?.method === "POST" && String(url).endsWith("/messages")) {
+					return new Promise<Response>((_resolve, reject) => {
+						// Deliver the ack frame, then hang until Stop aborts.
+						const stream = new ReadableStream({
+							start(controller) {
+								controller.enqueue(new TextEncoder().encode(`event: user\ndata: ${JSON.stringify({ message: userMsg })}\n\n`));
+								init.signal?.addEventListener("abort", () => {
+									const err = new Error("aborted");
+									err.name = "AbortError";
+									controller.error(err);
+								});
+							},
+						});
+						init.signal?.addEventListener("abort", () => {
+							const err = new Error("aborted");
+							err.name = "AbortError";
+							reject(err);
+						});
+						_resolve(new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } }));
+					});
+				}
+				if (init?.method === "POST") {
+					return Response.json({ thread: { ...thread, messages: [userMsg] } }, { status: 201 });
+				}
+				return Response.json({ threads: [{ ...thread, messages: [userMsg] }] });
+			}) as typeof fetch;
+			const store2 = new SideChatStore("chat-ss");
+			const draftKey2 = store2.openAt(thread.anchor);
+			store2.composerText.set(draftKey2, "Why does this hold?");
+			const asking = store2.ask(draftKey2);
+			// Wait until the ack has been consumed (sending clears), then Stop.
+			for (let i = 0; i < 50 && !store2.threadsSnapshot().some((t) => t.messages.some((m) => m.id === "u1")); i++) {
+				await new Promise((r) => setTimeout(r, 5));
+			}
+			store2.stop("thread-1");
+			const acceptedAfterAbort = await asking;
+			assert.equal(acceptedAfterAbort, true);
+			assert.equal(store2.composerText.get("thread-1") ?? "", "");
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
 });

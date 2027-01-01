@@ -627,7 +627,18 @@ export function graphSnapshot(deps: GraphDeps, sourceNames: Readonly<Record<stri
 	// never resurrects a hull (the filter counts propositions). Both
 	// cluster-membership consumers — the sim's centroid pull and the
 	// canvas's region rasterization — read it through this one list.
-	attachImpToCommunities(clusters, graph.nodes, graph.chains);
+	// Dangling chains (a member node missing — e.g. purged) drop from the
+	// snapshot's stored truth so every consumer (chain table, minimal home,
+	// presence stats) agrees on what a chain is. deriveView already drops
+	// them from the canvas image; this is the same law for the payload.
+	const liveNodeIds = new Set(graph.nodes.map((node) => node.id));
+	const liveChains = graph.chains.filter(
+		(chain) =>
+			chain.premises.length > 0 &&
+			liveNodeIds.has(chain.conclusion) &&
+			chain.premises.every((premise) => liveNodeIds.has(premise)),
+	);
+	attachImpToCommunities(clusters, graph.nodes, liveChains);
 
 	// Resting layout (Option A): the positions ledger, when the settle has
 	// ever run. Absent on a fresh graph — the view falls back to its own
@@ -640,7 +651,7 @@ export function graphSnapshot(deps: GraphDeps, sourceNames: Readonly<Record<stri
 		edges: view.edges,
 		logicalEdges: view.logicalEdges,
 		impLinks: view.impLinks,
-		chains: graph.chains,
+		chains: liveChains,
 		sessions,
 		fileSources,
 		nodeSessions,
@@ -700,12 +711,15 @@ export function graphSessionIndex(deps: GraphDeps): GraphSessionEntry[] {
 			continue;
 		}
 		const source = sources.get(id);
+		// Deleted birth-chat (no chat record, no notes source): never fall
+		// through to a "file" entry carrying the raw chat id as its name.
+		if (!source) continue;
 		entries.push({
 			id,
-			name: source?.filePath ?? id,
+			name: source.filePath,
 			kind: "file",
-			createdAt: source?.importedAt ?? null,
-			updatedAt: source?.importedAt ?? null,
+			createdAt: source.importedAt ?? null,
+			updatedAt: source.importedAt ?? null,
 			propositions,
 		});
 	}

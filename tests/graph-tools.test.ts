@@ -128,11 +128,12 @@ describe("list_sessions", () => {
 		);
 		const tools = createProberTools({ ...baseCtx, chatStore, graphStore });
 		const out = (await tools.list_sessions!.execute!("tc", {})).details as string;
-		assert.match(out, /2 session\(s\) in the knowledge graph, most recent first:/);
+		assert.match(out, /1 session\(s\) in the knowledge graph, most recent first:/);
 		// The chat: name, kind, born count, dates, id — the full resume.
 		assert.match(out, /First lesson \(chat, 2 propositions, born 2026-09-20T10:00:00.000Z, last active 2026-09-21T10:00:00.000Z\) — id: c1/);
-		// The unrecorded birth session falls back honestly: the id, no fake date.
-		assert.match(out, /c-file \(file, 1 proposition, born unknown date\) — id: c-file/);
+		// A birth id with no chat record and no notes source is omitted,
+		// never faked as a "file" entry named by its raw id.
+		assert.ok(!out.includes("c-file"));
 		// The owner ruling: the map's prose never reaches the prober.
 		assert.ok(!out.includes("statement of"));
 	});

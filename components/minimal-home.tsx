@@ -131,6 +131,18 @@ export function MinimalHome({
 
 	const teachSessions = chats.filter((c) => c.kind === "teach").length;
 	const practiceSessions = chats.filter((c) => c.kind === "practice").length;
+	// Same chain law as the snapshot/chain table: real chains only
+	// (premises present), and dangling chains (a member node missing
+	// from propositions) never count.
+	const liveChains = (() => {
+		const live = new Set((snapshot?.propositions ?? []).map((n) => n.id));
+		return (snapshot?.chains ?? []).filter(
+			(chain) =>
+				chain.premises.length > 0 &&
+				live.has(chain.conclusion) &&
+				chain.premises.every((premise) => live.has(premise)),
+		);
+	})();
 
 	return (
 		<div className="relative h-full">
@@ -138,7 +150,7 @@ export function MinimalHome({
 			<div className="pointer-events-none flex h-full items-center justify-center pb-40">
 				<KnowledgeSummary
 					propositions={snapshot?.propositions.length ?? 0}
-					chains={snapshot?.chains.length ?? 0}
+					chains={liveChains.length}
 					teachSessions={teachSessions}
 					practiceSessions={practiceSessions}
 					importedNotes={Object.keys(snapshot?.fileSources ?? {}).length}
@@ -184,7 +196,7 @@ export function MinimalHome({
 			<ChainTableOverlay
 				open={chainsOpen}
 				nodes={snapshot?.propositions ?? []}
-				chains={snapshot?.chains ?? []}
+				chains={liveChains}
 				sessions={snapshot?.sessions ?? {}}
 				fileSources={snapshot?.fileSources ?? {}}
 				onClose={() => {

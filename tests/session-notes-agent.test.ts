@@ -25,6 +25,32 @@ test("buildSessionNotesPrompt injects headings + preview for non-empty notes", (
 	assert.match(prompt, /get_session_notes/);
 });
 
+test("buildSessionNotesPrompt strips frontmatter, fences and svg before headings/preview", () => {
+	const prompt = buildSessionNotesPrompt([
+		"---",
+		"title: SECRET_FRONTMATTER",
+		"# FakeFrontmatterHeading",
+		"---",
+		"# Real Heading",
+		"Real preview text about derivatives.",
+		"```ts",
+		"# FakeFenceHeading",
+		"const SECRET_CODE = 1;",
+		"```",
+		'<svg width="10"><text>SECRET_SVG</text></svg>',
+		"<div>HTML prose survives</div>",
+	].join("\n"));
+	assert.ok(prompt);
+	assert.match(prompt, /Headings: Real Heading/);
+	assert.match(prompt, /Real preview text about derivatives\./);
+	for (const secret of ["SECRET_FRONTMATTER", "FakeFrontmatterHeading", "FakeFenceHeading", "SECRET_CODE", "SECRET_SVG", "```", "<svg", "<div>"]) {
+		assert.equal(prompt.includes(secret), false, secret);
+	}
+	// Notes that are ONLY frontmatter/fences have no previewable prose.
+	assert.equal(buildSessionNotesPrompt("---\ntitle: x\n---\n```\ncode\n```"), null);
+	assert.equal(buildSessionNotesPrompt('<svg><path d="x"/></svg>'), null);
+});
+
 test("buildSessionNotesPrompt returns null for empty or whitespace-only notes", () => {
 	assert.equal(buildSessionNotesPrompt(""), null);
 	assert.equal(buildSessionNotesPrompt("  \n\t\n"), null);

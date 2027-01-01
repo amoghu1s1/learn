@@ -23,7 +23,8 @@ import {
 	fitText,
 	type ResolvedDiscordSettings,
 } from "../src/features/discord-presence/activity.ts";
-import { WindowRegistry, DiscordPresenceManager } from "../src/features/discord-presence/manager.ts";
+import { WindowRegistry, DiscordPresenceManager, countLiveChains } from "../src/features/discord-presence/manager.ts";
+import { graphSessionIndex } from "../src/core/graph.ts";
 import { createDiscordPresenceRoutes } from "../src/features/discord-presence/routes.ts";
 import { parseDiscordSettingsBody } from "../src/server/settings-body.ts";
 
@@ -403,6 +404,50 @@ describe("WindowRegistry", () => {
 			reg.upsert({ windowId: `w${i}`, seq: 1, path: "/", focused: false, idle: false, settingsOpen: false });
 		}
 		assert.equal(reg.size, 32);
+	});
+});
+
+describe("live chain counts + deleted birth-chats", () => {
+	it("countLiveChains counts only real chains with every member alive", () => {
+		const nodes = [{ id: "a" }, { id: "b" }, { id: "c" }];
+		const chains = [
+			{ premises: ["a"], conclusion: "b" }, // real + live
+			{ premises: ["a", "c"], conclusion: "b" }, // real + live
+			{ premises: [], conclusion: "c" }, // singleton — not a chain
+			{ premises: ["missing"], conclusion: "b" }, // dangling premise
+			{ premises: ["a"], conclusion: "missing" }, // dangling conclusion
+		];
+		assert.equal(countLiveChains(nodes, chains), 2);
+		assert.equal(countLiveChains([], chains), 0);
+	});
+
+	it("graphSessionIndex never falls through to a raw-id file entry for a deleted birth-chat", () => {
+		const node = (id: string, chatId: string) => ({
+			id,
+			name: id,
+			statement: id,
+			aliases: [],
+			createdAt: "2026-12-30T00:00:00.000Z",
+			provenance: [{ chatId, messageId: "m1" }],
+		});
+		const deps = {
+			chatStore: {
+				listChats: () => [
+					{ id: "chat_alive", title: "Alive Chat", createdAt: "2026-12-30T00:00:00.000Z", updatedAt: "2026-12-30T00:00:00.000Z" },
+				],
+			},
+			graphStore: {
+				readNodes: () => [node("n_alive", "chat_alive"), node("n_gone", "chat_deleted"), node("n_file", "src_notes")],
+				readChains: () => [],
+				readSources: () => [{ id: "src_notes", filePath: "/notes/imported.md", importedAt: "2026-12-30T00:00:00.000Z" }],
+			},
+		} as unknown as Parameters<typeof graphSessionIndex>[0];
+
+		const entries = graphSessionIndex(deps);
+		assert.deepEqual(entries.map((e) => e.id).sort(), ["chat_alive", "src_notes"]);
+		assert.equal(entries.some((e) => e.id === "chat_deleted"), false);
+		assert.equal(entries.find((e) => e.id === "src_notes")?.kind, "file");
+		assert.equal(entries.find((e) => e.id === "chat_alive")?.kind, "chat");
 	});
 });
 
