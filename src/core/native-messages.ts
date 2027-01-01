@@ -1304,9 +1304,18 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 	// problemResult and the teach question's questionResult both ack with
 	// details null; a real learner answer carries details, so a null-details
 	// coding ack never owes a wake either.
-	const posedProblem = results.some(
-		(m) => !m.isError && m.details == null && (isPracticePoseTool(m.toolName) || isCodingToolName(m.toolName)),
-	);
+	const posedProblem = results.some((m) => {
+		if (m.isError) return false;
+		if (isPracticePoseTool(m.toolName)) return m.details == null;
+		if (!isCodingToolName(m.toolName)) return false;
+		if (m.details == null) return true;
+		// Legacy `coding_problem` pose acks carried `{ pluginProblem: ... }` in details (not a learner answer).
+		return (
+			m.toolName === CODING_PROBLEM_TOOL &&
+			typeof m.details === "object" &&
+			"pluginProblem" in (m.details as Record<string, unknown>)
+		);
+	});
 	if (posedProblem) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
