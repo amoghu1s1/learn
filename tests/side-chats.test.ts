@@ -16,6 +16,7 @@ import {
 	createSideChatsRoutes,
 	createSqliteSideChatStore,
 	formatUndeliveredSideExchanges,
+	parseSideAnchor,
 	resolveSideChatEngine,
 	streamSideChatReply,
 	sideChatLessonDocument,
@@ -135,6 +136,19 @@ function parseSseEvents(raw: string): Array<{ event: string; data: unknown }> {
 }
 
 describe("side-chats v6 schema, store, spoiler rule, and routes", () => {
+	it("rejects anchors with an empty/missing partId (no invisible orphans)", () => {
+		for (const partId of ["", "   ", undefined, 42]) {
+			assert.throws(
+				() => parseSideAnchor({ messageId: "m1", partId, blockIndex: 0, blockText: "Passage" }),
+				/invalid|non-empty/,
+				`partId=${JSON.stringify(partId)}`,
+			);
+		}
+		const messages = [makeAssistantText("m1", "Bayes theorem relates prior and posterior.")];
+		assert.equal(anchorPointsAtProse(messages, { messageId: "m1", partId: "", blockIndex: 0, blockText: "Passage" }), false);
+		assert.equal(anchorPointsAtProse(messages, { messageId: "m1", partId: "m1-t0", blockIndex: 0, blockText: "Passage" }), true);
+	});
+
 	it("enforces ON DELETE CASCADE from chats → side_chats → side_chat_messages and supports reader_progress", () => {
 		const db = makeDb();
 		try {

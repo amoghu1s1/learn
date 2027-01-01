@@ -68,6 +68,7 @@ export async function POST(request: Request) {
 			files.some((f) => /\.(pdf|md|markdown|txt)$/i.test(f.name)));
 	const paths: string[] = [];
 	const extractedPaths: string[] = [];
+	const extractionWarnings: string[] = [];
 	try {
 		for (const file of files) {
 			const dir = path.join(/* turbopackIgnore: true */ attachmentsRoot, nanoid(10));
@@ -77,15 +78,24 @@ export async function POST(request: Request) {
 			await fs.writeFile(/* turbopackIgnore: true */ target, bytes);
 			paths.push(target);
 			if (wantExtract) {
+				const extractable = /\.(pdf|md|markdown|txt)$/i.test(file.name);
 				try {
 					const extracted = await extractDocumentToMarkdown(target, dir);
-					if (extracted) extractedPaths.push(extracted.markdownPath);
-				} catch {
+					if (extracted) {
+						extractedPaths.push(extracted.markdownPath);
+					} else if (extractable) {
+						extractionWarnings.push(`Could not extract text from ${sanitizeFilename(file.name)}.`);
+					}
+				} catch (err) {
 					// Extraction is best-effort: the upload itself already succeeded.
+					if (extractable) {
+						const detail = err instanceof Error && err.message ? ` (${err.message})` : "";
+						extractionWarnings.push(`Could not extract text from ${sanitizeFilename(file.name)}${detail}`);
+					}
 				}
 			}
 		}
-		return Response.json(wantExtract ? { paths, extractedPaths } : { paths });
+		return Response.json(wantExtract ? { paths, extractedPaths, extractionWarnings } : { paths });
 	} catch {
 		return Response.json({ error: "Could not save the uploaded files." }, { status: 500 });
 	}

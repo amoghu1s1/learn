@@ -22,9 +22,18 @@ void startDiscordPresence().catch((err) => {
 	console.error("Discord Rich Presence failed to start:", err);
 });
 
+let shuttingDown = false;
+
 function shutdown(signal: string) {
+	if (shuttingDown) return;
+	shuttingDown = true;
 	console.log(`Received ${signal}, shutting down...`);
 	void stopDiscordPresence().catch(() => undefined);
+
+	// Hard fallback: never hang on shutdown (e.g. SSE connections held open).
+	const hardTimer = setTimeout(() => process.exit(0), 1500);
+	hardTimer.unref();
+
 	server.close((err) => {
 		if (err) {
 			console.error("Error during shutdown:", err);
@@ -32,6 +41,22 @@ function shutdown(signal: string) {
 		}
 		process.exit(0);
 	});
+	// Stop accepting idle keep-alive sockets immediately, then force-close
+	// any remaining (SSE) sockets after a tiny grace so close() can finish.
+	// (serve()'s ServerType union lacks these http.Server methods in types.)
+	const closable = server as unknown as {
+		closeIdleConnections?: () => void;
+		closeAllConnections?: () => void;
+	};
+	closable.closeIdleConnections?.();
+	const forceTimer = setTimeout(() => {
+		try {
+			closable.closeAllConnections?.();
+		} catch {
+			// ignore — hard fallback above still exits
+		}
+	}, 150);
+	forceTimer.unref();
 }
 
 process.on("SIGINT", () => shutdown("SIGINT"));

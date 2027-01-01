@@ -80,6 +80,30 @@ describe("sentence-reader parser", () => {
 		assert.equal(extractSvgSource(units[4]!.markdown), null);
 	});
 
+	it("never leaks contained/inline/unclosed svg fences as prose units", () => {
+		const cases = [
+			"> Before.\n> ```svg\n> <svg><circle/></svg>\n> ```\n> After.",
+			"- Before.\n  ```svg\n  <svg><circle/></svg>\n  ```\n  After.",
+			"Before. ```svg <svg></svg> ``` After.",
+			"Before.\n\n```svg\n<svg></svg>",
+		];
+		for (const md of cases) {
+			const units = splitReaderUnits(md);
+			for (const u of units) {
+				assert.ok(!u.markdown.includes("<svg"), `raw svg leaked as ${u.kind}: ${u.markdown}`);
+				assert.ok(!/```\s*svg/i.test(u.markdown) || u.kind === "svg", `svg fence leaked as ${u.kind}: ${u.markdown}`);
+			}
+			assert.ok(units.some((u) => u.markdown.includes("Before")), "surrounding prose survives");
+		}
+	});
+
+	it("keeps prose trailing a top-level svg closing fence as its own unit", () => {
+		const units = splitReaderUnits("Before.\n```svg\n<svg></svg>\n``` After.");
+		assert.deepEqual(units.map((u) => u.kind), ["prose", "svg", "prose"]);
+		assert.equal(extractSvgSource(units[1]!.markdown), "<svg></svg>");
+		assert.equal(units[2]!.markdown, "After.");
+	});
+
 	it("balances emphasis delimiters across sentence breaks", () => {
 		const units = splitReaderUnits("**First sentence. Second sentence.**");
 		assert.equal(units.length, 2);

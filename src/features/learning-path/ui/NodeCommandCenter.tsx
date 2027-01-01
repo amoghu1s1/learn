@@ -39,6 +39,7 @@ import {
 	nodeTypeBadgeClass,
 	summarizeRungs,
 } from "./path-ui-helpers.ts";
+import { mistakeHref } from "@/src/core";
 import { MISTAKES_CHANGED_EVENT } from "@/src/features/mistakes/ui/mistake-events";
 import { requestOpenSentenceReader } from "@/src/features/sentence-reader/ui/reader-events";
 
@@ -70,7 +71,7 @@ export function NodeCommandCenter({
 	const [linkPickerOpen, setLinkPickerOpen] = useState(false);
 	const [linkSearch, setLinkSearch] = useState("");
 	const [availableChats, setAvailableChats] = useState<
-		Array<{ chatId: string; title: string; kind: string }>
+		Array<{ chatId: string; title: string; kind: string; linkedNodeTitle?: string }>
 	>([]);
 	const [loadingAvailable, setLoadingAvailable] = useState(false);
 
@@ -78,7 +79,7 @@ export function NodeCommandCenter({
 	const [readingPickerOpen, setReadingPickerOpen] = useState(false);
 	const [readingSearch, setReadingSearch] = useState("");
 	const [availableReadings, setAvailableReadings] = useState<
-		Array<{ id: string; title: string; kind: string }>
+		Array<{ id: string; title: string; kind: string; linkedNodeTitle?: string }>
 	>([]);
 	const [loadingAvailableReadings, setLoadingAvailableReadings] = useState(false);
 
@@ -200,10 +201,22 @@ export function NodeCommandCenter({
 		setLoadingAvailable(true);
 		setError(null);
 		try {
-			const res = await apiFetch<{ chats: Array<{ id: string; title: string; kind?: string }> }>(
-				"/api/chats",
-			);
+			const [res, pathRes] = await Promise.all([
+				apiFetch<{ chats: Array<{ id: string; title: string; kind?: string }> }>("/api/chats"),
+				apiFetch<{ path: { nodes?: Array<{ id: string; title: string }>; chatLinks?: Array<{ chatId: string; nodeId: string }> } }>(
+					`/api/learning-paths/${encodeURIComponent(pathId)}`,
+				).catch(() => null),
+			]);
 			const linkedIds = new Set((data?.linkedChats ?? []).map((c) => c.chatId));
+			const nodeTitleById = new Map(
+				(pathRes?.path.nodes ?? allNodes).map((n) => [n.id, n.title] as const),
+			);
+			const linkedToOtherNode = new Map<string, string>();
+			for (const link of pathRes?.path.chatLinks ?? []) {
+				if (link.nodeId !== nodeId) {
+					linkedToOtherNode.set(link.chatId, nodeTitleById.get(link.nodeId) ?? link.nodeId);
+				}
+			}
 			setAvailableChats(
 				(res.chats ?? [])
 					.filter((ch) => ch.id && !linkedIds.has(ch.id) && ch.kind !== "architect")
@@ -211,6 +224,9 @@ export function NodeCommandCenter({
 						chatId: ch.id,
 						title: ch.title || ch.id,
 						kind: ch.kind ?? "teach",
+						...(linkedToOtherNode.has(ch.id)
+							? { linkedNodeTitle: linkedToOtherNode.get(ch.id) }
+							: {}),
 					})),
 			);
 		} catch (err) {
@@ -238,8 +254,10 @@ export function NodeCommandCenter({
 			onPathMutated();
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 409) {
-				setError("That session is already linked to this node.");
+				setError(err.message || "That session is already linked to another node.");
 				await loadCommandCenter();
+				// Refresh the picker so the conflicting session is now badged/disabled.
+				setLinkPickerOpen(false);
 			} else {
 				setError(err instanceof Error ? err.message : "Could not link existing session.");
 			}
@@ -302,14 +320,22 @@ export function NodeCommandCenter({
 		setLoadingAvailableReadings(true);
 		setError(null);
 		try {
-			const res = await apiFetch<{ items: Array<{ id: string; title: string; kind?: string }> }>(
-				"/api/readings",
-			);
+			const res = await apiFetch<{
+				items: Array<{ id: string; title: string; kind?: string; pathNodeId?: string | null }>;
+			}>("/api/readings");
 			const linkedIds = new Set((data?.readings ?? []).map((r) => r.id));
+			const nodeTitleById = new Map(allNodes.map((n) => [n.id, n.title] as const));
 			setAvailableReadings(
 				(res.items ?? [])
 					.filter((r) => r.id && !linkedIds.has(r.id))
-					.map((r) => ({ id: r.id, title: r.title || r.id, kind: r.kind ?? "reading" })),
+					.map((r) => ({
+						id: r.id,
+						title: r.title || r.id,
+						kind: r.kind ?? "reading",
+						...(r.pathNodeId && r.pathNodeId !== nodeId
+							? { linkedNodeTitle: nodeTitleById.get(r.pathNodeId) ?? r.pathNodeId }
+							: {}),
+					})),
 			);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not load available readings.");
@@ -336,8 +362,9 @@ export function NodeCommandCenter({
 			onPathMutated();
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 409) {
-				setError("That reading is already attached to this node.");
+				setError(err.message || "That reading is already attached to another node.");
 				await loadCommandCenter();
+				setReadingPickerOpen(false);
 			} else {
 				setError(err instanceof Error ? err.message : "Could not attach reading.");
 			}
@@ -680,11 +707,17 @@ export function NodeCommandCenter({
 										<span className="shrink-0 rounded-full border border-(--lh-border-subtle) bg-card px-2 py-0 font-mono text-xs text-muted-foreground">
 											{s.kind === "teach" ? "teaching" : s.kind}
 										</span>
+										{s.linkedNodeTitle && (
+											<span className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-2 py-0 font-mono text-xs text-warning">
+												Linked to {s.linkedNodeTitle}
+											</span>
+										)}
 										<Button
 											type="button"
 											variant="ghost"
 											size="xs"
-											disabled={busyAction !== null}
+											disabled={busyAction !== null || Boolean(s.linkedNodeTitle)}
+											title={s.linkedNodeTitle ? `Already linked to ${s.linkedNodeTitle}` : undefined}
 											onClick={() => void handleLinkExisting(s.chatId)}
 										>
 											{busyAction === `link:${s.chatId}` && (
@@ -933,7 +966,7 @@ export function NodeCommandCenter({
 						{data.unresolvedMistakes.map((m) => (
 							<Link
 								key={m.id}
-								href="/mistakes"
+								href={mistakeHref(m.id)}
 								className="flex flex-col gap-1 rounded-lg border border-(--lh-border-subtle) bg-(--lh-surface-sunken) p-2.5 transition-colors hover:border-(--lh-accent)"
 							>
 								<div className="flex items-center justify-between gap-2">
@@ -998,11 +1031,17 @@ export function NodeCommandCenter({
 										<span className="shrink-0 rounded-full border border-(--lh-border-subtle) bg-card px-2 py-0 font-mono text-xs text-muted-foreground">
 											{r.kind}
 										</span>
+										{r.linkedNodeTitle && (
+											<span className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-2 py-0 font-mono text-xs text-warning">
+												Attached to {r.linkedNodeTitle}
+											</span>
+										)}
 										<Button
 											type="button"
 											variant="ghost"
 											size="xs"
-											disabled={busyAction !== null}
+											disabled={busyAction !== null || Boolean(r.linkedNodeTitle)}
+											title={r.linkedNodeTitle ? `Already attached to ${r.linkedNodeTitle}` : undefined}
 											onClick={() => void handleAttachReading(r.id)}
 										>
 											{busyAction === `attach-reading:${r.id}` && (

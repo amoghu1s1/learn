@@ -5,6 +5,7 @@ import { ChevronRightIcon, FolderIcon, FolderOpenIcon } from "@/components/icons
 import { canMoveFolder, type OrganizationAction, type SourceFolder, type SourceOrganization } from "@/src/core";
 import { EditableSourceName, SOURCE_DRAG_TYPE, SourceDragRow } from "@/components/source-folder-tree";
 import { cn } from "@/lib/utils";
+import { profileStorageGet, profileStorageSet } from "@/client/profile-storage";
 
 /**
  * Session-sidebar folders (approved plan): the shared source organization
@@ -46,7 +47,7 @@ export function useOpenFolders() {
 	const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(() => new Set());
 	useEffect(() => {
 		try {
-			const raw: unknown = JSON.parse(window.localStorage.getItem(OPEN_FOLDERS_KEY) ?? "[]");
+			const raw: unknown = JSON.parse(profileStorageGet(OPEN_FOLDERS_KEY) ?? "[]");
 			if (Array.isArray(raw)) setOpenFolders(new Set(raw.filter((id): id is string => typeof id === "string")));
 		} catch { /* a corrupt value means nothing remembered */ }
 	}, []);
@@ -55,7 +56,7 @@ export function useOpenFolders() {
 			if (previous.has(id) === open) return previous;
 			const next = new Set(previous);
 			if (open) next.add(id); else next.delete(id);
-			try { window.localStorage.setItem(OPEN_FOLDERS_KEY, JSON.stringify([...next])); } catch { /* storage full/denied */ }
+			profileStorageSet(OPEN_FOLDERS_KEY, JSON.stringify([...next]));
 			return next;
 		});
 	}, []);

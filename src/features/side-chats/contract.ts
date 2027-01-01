@@ -124,8 +124,11 @@ export function parseSideAnchor(raw: unknown): SideChatAnchor {
 	if (typeof a.messageId !== "string" || !ID_RE.test(a.messageId)) {
 		throw new SideChatInputError("anchor.messageId is invalid");
 	}
-	const partId = typeof a.partId === "string" ? a.partId : "";
-	if (partId && !partId.startsWith(`${a.messageId}-t`) && !partId.startsWith(`${a.messageId}-p`) && !ID_RE.test(partId)) {
+	const partId = typeof a.partId === "string" ? a.partId.trim() : "";
+	if (!partId) {
+		throw new SideChatInputError("anchor.partId must be non-empty");
+	}
+	if (!partId.startsWith(`${a.messageId}-t`) && !partId.startsWith(`${a.messageId}-p`) && !ID_RE.test(partId)) {
 		throw new SideChatInputError("anchor.partId is invalid");
 	}
 	const blockIndex = a.blockIndex === undefined ? 0 : a.blockIndex;
@@ -213,11 +216,7 @@ export function anchorPointsAtProse(messages: readonly LhMessage[], anchor: Side
 		return false;
 	}
 	const failed = failedOutputCallIds(messages);
-	if (!anchor.partId) {
-		return textPartCount(assistant, failed) > 0 || assistant.content.some(
-			(b) => b.type === "toolCall" && !failed.has(b.id) && (isPracticePoseTool(b.name) || b.name === PRACTICE_CONCLUDE_TOOL),
-		);
-	}
+	if (!anchor.partId?.trim()) return false;
 	if (anchor.partId.startsWith(`${anchor.messageId}-p`)) {
 		const callId = anchor.partId.slice(`${anchor.messageId}-p`.length);
 		if (!callId || failed.has(callId)) return false;

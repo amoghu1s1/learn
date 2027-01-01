@@ -242,6 +242,7 @@ export function App() {
 									{(params) => <ChatRoute id={params.id} />}
 								</Route>
 								<Route path="/settings">{() => <Redirect to="/chat/new" />}</Route>
+							<Route path="/graph">{() => <Redirect to="/" />}</Route>
 								{FEATURE_ROUTES.map(({ path, Component }) => (
 									<Route key={path} path={path}>
 										{(params) => <Component {...params} />}

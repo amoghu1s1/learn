@@ -256,7 +256,7 @@ function ftsResultToPaletteItem(r: FtsResultPayload): PaletteItem {
 	};
 }
 
-function groupPaletteItems(items: readonly PaletteItem[]): PaletteSection[] {
+export function groupPaletteItems(items: readonly PaletteItem[]): PaletteSection[] {
 	const buckets = new Map<PaletteCategory, PaletteItem[]>();
 	for (const item of items) {
 		const existing = buckets.get(item.category);
@@ -269,6 +269,14 @@ function groupPaletteItems(items: readonly PaletteItem[]): PaletteSection[] {
 		items: buckets.get(category) ?? [],
 	}));
 }
+
+/** Flat items in exact render (section) order — the single source of truth
+ *  for index assignment, arrow-key bounds, and Enter execution. */
+export function flattenPaletteSections(sections: readonly PaletteSection[]): PaletteItem[] {
+	return sections.flatMap((section) => section.items);
+}
+
+const EMPTY_FTS_RESULTS: FtsResultPayload[] = [];
 
 function renderHighlightedSnippet(raw: string): ReactNode {
 	const parts = raw.split(/(<mark>.*?<\/mark>)/g);
@@ -328,7 +336,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 	const [open, setOpen] = useState(initialOpen);
 	const [query, setQuery] = useState("");
 	const [activeIndex, setActiveIndex] = useState(0);
-	const [ftsResults, setFtsResults] = useState<FtsResultPayload[]>([]);
+	const [ftsResults, setFtsResults] = useState<FtsResultPayload[]>(EMPTY_FTS_RESULTS);
 	const [searching, setSearching] = useState(false);
 	const [shortcuts, setShortcuts] = useState<Record<string, string | null>>({});
 
@@ -339,18 +347,20 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 	// Toggle on Mod+P (primary, Twig parity) — Mod+K stays as a secondary
 	// alias (capture phase so it opens reliably across views) — and on the
 	// custom lh:kbd-command-palette window event.
+	const toggle = useCallback(() => {
+		// No state updates inside an updater (impure updater → render loops
+		// under concurrent/StrictMode double-invocation): compute the next
+		// value from current state, then reset alongside it.
+		const next = !open;
+		if (next) {
+			setQuery("");
+			setFtsResults((prev) => (prev.length === 0 ? prev : EMPTY_FTS_RESULTS));
+			setActiveIndex(0);
+		}
+		setOpen(next);
+	}, [open]);
+
 	useEffect(() => {
-		const toggle = () => {
-			setOpen((prev) => {
-				const next = !prev;
-				if (next) {
-					setQuery("");
-					setFtsResults([]);
-					setActiveIndex(0);
-				}
-				return next;
-			});
-		};
 		const onKeyDown = (e: KeyboardEvent) => {
 			const key = e.key.toLowerCase();
 			if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (key === "p" || key === "k")) {
@@ -365,13 +375,19 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 			window.removeEventListener("keydown", onKeyDown, true);
 			window.removeEventListener(COMMAND_PALETTE_EVENT, toggle);
 		};
-	}, []);
+	}, [toggle]);
 
 	// Live shortcut glyphs from the registry, resolved on open and kept in
 	// step if the keymap changes while the palette is up.
 	useEffect(() => {
 		if (!open) return;
-		const syncShortcuts = () => setShortcuts(resolveShortcutsMap());
+		const syncShortcuts = () =>
+			setShortcuts((prev) => {
+				const next = resolveShortcutsMap();
+				// Keep the previous object when values are unchanged so
+				// actionItems/visibleItems memos don't churn every render.
+				return prev["new-session"] === next["new-session"] && prev["open-settings"] === next["open-settings"] ? prev : next;
+			});
 		syncShortcuts();
 		window.addEventListener(KEYMAP_CHANGED_EVENT, syncShortcuts);
 		return () => window.removeEventListener(KEYMAP_CHANGED_EVENT, syncShortcuts);
@@ -381,12 +397,15 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 	useEffect(() => {
 		const trimmed = query.trim();
 		if (!open || !trimmed) {
-			setFtsResults([]);
-			setSearching(false);
+			// Stable empty array + value-guarded setters: a fresh [] here on
+			// every keystroke made visibleItems churn and fed the
+			// active-index effect (React #185 loop).
+			setFtsResults((prev) => (prev.length === 0 ? prev : EMPTY_FTS_RESULTS));
+			setSearching((prev) => (prev ? false : prev));
 			return;
 		}
 		const ac = new AbortController();
-		setSearching(true);
+		setSearching((prev) => (prev ? prev : true));
 		const timer = window.setTimeout(() => {
 			fetch(`/api/fts-search?q=${encodeURIComponent(trimmed)}&limit=40`, {
 				cache: "no-store",
@@ -395,14 +414,15 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 				.then((res) => (res.ok ? (res.json() as Promise<{ results?: FtsResultPayload[] }>) : null))
 				.then((data) => {
 					if (!ac.signal.aborted) {
-						setFtsResults(Array.isArray(data?.results) ? data.results : []);
+						const results = Array.isArray(data?.results) ? data.results : EMPTY_FTS_RESULTS;
+						setFtsResults((prev) => (results.length === 0 && prev.length === 0 ? prev : results));
 					}
 				})
 				.catch(() => {
-					if (!ac.signal.aborted) setFtsResults([]);
+					if (!ac.signal.aborted) setFtsResults((prev) => (prev.length === 0 ? prev : EMPTY_FTS_RESULTS));
 				})
 				.finally(() => {
-					if (!ac.signal.aborted) setSearching(false);
+					if (!ac.signal.aborted) setSearching((prev) => (prev ? false : prev));
 				});
 		}, FTS_DEBOUNCE_MS);
 
@@ -447,17 +467,19 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 
 	const sections = useMemo(() => groupPaletteItems(visibleItems), [visibleItems]);
 
-	useEffect(() => {
-		setActiveIndex((idx) => {
-			if (visibleItems.length === 0) return 0;
-			return Math.min(idx, visibleItems.length - 1);
-		});
-	}, [visibleItems.length]);
+	// Single flat list in exact render order. Index assignment, arrow-key
+	// bounds, and Enter all use this — never the ungrouped visibleItems.
+	const orderedItems = useMemo(() => flattenPaletteSections(sections), [sections]);
+
+	// Clamp during render instead of an effect: the old effect called
+	// setActiveIndex whenever visibleItems.length changed, which fought
+	// render/onChange state updates and could loop (React #185).
+	const safeActiveIndex = orderedItems.length === 0 ? 0 : Math.min(activeIndex, orderedItems.length - 1);
 
 	useEffect(() => {
-		if (!open || visibleItems.length === 0) return;
-		itemRefs.current[activeIndex]?.scrollIntoView?.({ block: "nearest" });
-	}, [open, activeIndex, visibleItems.length]);
+		if (!open || orderedItems.length === 0) return;
+		itemRefs.current[safeActiveIndex]?.scrollIntoView?.({ block: "nearest" });
+	}, [open, safeActiveIndex, orderedItems.length]);
 
 	const applyThemePreset = useCallback(
 		(themeId: string, mode: Theme["mode"]) => {
@@ -504,19 +526,19 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 
 	const onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
 		if (e.key === "ArrowDown") {
-			if (visibleItems.length === 0) return;
+			if (orderedItems.length === 0) return;
 			e.preventDefault();
-			setActiveIndex((i) => (i + 1) % visibleItems.length);
+			setActiveIndex((i) => (Math.min(i, orderedItems.length - 1) + 1) % orderedItems.length);
 			return;
 		}
 		if (e.key === "ArrowUp") {
-			if (visibleItems.length === 0) return;
+			if (orderedItems.length === 0) return;
 			e.preventDefault();
-			setActiveIndex((i) => (i - 1 + visibleItems.length) % visibleItems.length);
+			setActiveIndex((i) => (Math.min(i, orderedItems.length - 1) - 1 + orderedItems.length) % orderedItems.length);
 			return;
 		}
 		if (e.key === "Enter") {
-			const item = visibleItems[activeIndex];
+			const item = orderedItems[safeActiveIndex];
 			if (!item) return;
 			e.preventDefault();
 			executeItem(item);
@@ -574,7 +596,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 				aria-label="Command palette results"
 				className="max-h-[60vh] overflow-y-auto p-1.5"
 			>
-				{visibleItems.length === 0 ? (
+				{orderedItems.length === 0 ? (
 					<div data-testid="command-palette-empty" className="px-3 py-8 text-center text-sm text-(--lh-text-2)">
 						{searching ? "Searching…" : "No matching chats, mistakes, readings, notes, paths, or actions."}
 					</div>
@@ -590,7 +612,7 @@ export function CommandPalette({ initialOpen = false, onOpenSettings }: CommandP
 								<div className="flex flex-col gap-0.5">
 									{section.items.map((item, localIdx) => {
 										const idx = startIdx + localIdx;
-										const active = idx === activeIndex;
+										const active = idx === safeActiveIndex;
 										return (
 											<button
 												key={item.id}

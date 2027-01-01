@@ -11,6 +11,7 @@ import {
 	BookOpenTextIcon,
 	ExternalLinkIcon,
 	Loader2Icon,
+	NetworkIcon,
 	MessageSquareIcon,
 	SendIcon,
 	Trash2Icon,
@@ -272,6 +273,10 @@ export function ReadingDetailView({
 	const showMarkMistakeAddressed =
 		Boolean(reading.mistakeId) && effectiveMistakeStatus !== "dismissed" && effectiveMistakeStatus !== "deleted";
 	const mistakeAddressed = Boolean(reading.mistakeId) && effectiveMistakeStatus === "dismissed";
+	const graphNodeIds =
+		reading.nodeIds && reading.nodeIds.length > 0
+			? reading.nodeIds
+			: (reading.snapshot.propositions ?? []).map((p) => p.id).filter(Boolean);
 	const backlinkChipClass =
 		"inline-flex items-center gap-1 rounded-sm border border-(--lh-border-subtle) lh-surface-sunken px-1.5 py-0.5 font-ui text-xs text-foreground transition-colors hover:bg-accent/60";
 
@@ -364,7 +369,7 @@ export function ReadingDetailView({
 							<p className="font-ui text-xs text-foreground/80">
 								Optional companion reading · does not affect mastery or the Knowledge Graph
 							</p>
-							{(reading.mistakeId || (reading.pathNodeId && reading.pathId)) && (
+							{(reading.mistakeId || (reading.pathNodeId && reading.pathId) || graphNodeIds.length > 0) && (
 								<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
 									{reading.mistakeId && (
 										<>
@@ -397,6 +402,12 @@ export function ReadingDetailView({
 											className={backlinkChipClass}
 										>
 											Path node: {reading.pathNodeTitle ?? reading.pathNodeId}
+										</Link>
+									)}
+									{graphNodeIds.length > 0 && (
+										<Link href="/" className={backlinkChipClass}>
+											<NetworkIcon className="size-3" />
+											From Knowledge Graph
 										</Link>
 									)}
 								</div>

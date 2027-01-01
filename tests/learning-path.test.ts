@@ -739,4 +739,33 @@ describe("learning-path v5 vertical slice", () => {
 		} finally { db.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 	});
 
+	it("access-check strips backticks from refs and MD export emits source spine once", async () => {
+		const db = setupDb();
+		try {
+			const store = createSqliteLearningPathStore(db);
+			const app = createLearningPathRoutes({
+				getStore: () => store,
+				checkPathAccess: (candidate) => ({ refId: candidate, readable: false, restricted: true, grantFolder: "/allowed" }),
+			});
+			store.createPath({
+				id: "lp_bt", title: "Backtick Path", goal: "G",
+				sourceSpine: [{ title: "OSTEP", kind: "file", refId: "`/books/ostep.pdf`", author: "Remzi" }],
+				nodes: [{ id: "bt_n", moduleIdx: 0, type: "concept", title: "Paging" }],
+			});
+			const accessRes = await app.request("/lp_bt/access-check");
+			assert.equal(accessRes.status, 200);
+			const accessBody = (await accessRes.json()) as { restricted: boolean; checks: Array<{ refId: string }> };
+			assert.equal(accessBody.restricted, true);
+			assert.equal(accessBody.checks.length, 1);
+			assert.equal(accessBody.checks[0]?.refId, "/books/ostep.pdf");
+
+			const exportRes = await app.request("/lp_bt/export");
+			assert.equal(exportRes.status, 200);
+			const md = await exportRes.text();
+			const spineLines = md.split("\n").filter((l) => l.includes("OSTEP"));
+			assert.equal(spineLines.length, 1, `expected one spine line, got: ${spineLines.join(" | ")}`);
+			assert.equal(md.split("/books/ostep.pdf").length - 1, 1);
+		} finally { db.close(); }
+	});
+
 });

@@ -16,6 +16,8 @@ export interface UploadAttachmentsOptions {
 	 *  place of the original path (matched by directory + stem, so a failed
 	 *  extraction for one file never shifts another file's companion). */
 	readonly preferExtracted?: boolean;
+	/** Called with server extraction warnings (corrupt PDF/text etc.) when present; existing callers may omit it. */
+	readonly onExtractionWarnings?: (warnings: string[]) => void;
 }
 
 export async function uploadAttachments(
@@ -25,9 +27,21 @@ export async function uploadAttachments(
 	const form = new FormData();
 	for (const file of files) form.append("files", file);
 	const res = await fetch(`/api/attachments${options?.query ?? ""}`, { method: "POST", body: form });
-	const body = (await res.json().catch(() => ({}))) as { paths?: unknown; extractedPaths?: unknown; error?: unknown };
+	const body = (await res.json().catch(() => ({}))) as {
+		paths?: unknown;
+		extractedPaths?: unknown;
+		extractionWarnings?: unknown;
+		error?: unknown;
+	};
 	if (!res.ok) {
 		throw new Error(typeof body.error === "string" ? body.error : `Could not upload files (${res.status}).`);
+	}
+	const extractionWarnings = Array.isArray(body.extractionWarnings)
+		? body.extractionWarnings.filter((w): w is string => typeof w === "string" && w.length > 0)
+		: [];
+	if (extractionWarnings.length > 0) {
+		if (options?.onExtractionWarnings) options.onExtractionWarnings(extractionWarnings);
+		else console.warn(extractionWarnings.join(" "));
 	}
 	if (!Array.isArray(body.paths) || body.paths.some((p) => typeof p !== "string")) {
 		throw new Error("Server returned an invalid attachment response.");
@@ -118,7 +132,12 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 				const target = focused && zone.contains(focused) ? focused : null;
 				void (async () => {
 					try {
-						const paths = await uploadAttachments(files);
+						let extractionWarning = "";
+						const paths = await uploadAttachments(files, {
+							onExtractionWarnings: (warnings) => {
+								extractionWarning = warnings.join(" ");
+							},
+						});
 						if (paths.length === 0) {
 							setNotice("No files could be attached.");
 							return;
@@ -129,7 +148,7 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 							setNotice("Open a chat to attach files.");
 							return;
 						}
-						setNotice(droppedDirectory ? FOLDER_DROP_NOTICE : "");
+						setNotice(extractionWarning || (droppedDirectory ? FOLDER_DROP_NOTICE : ""));
 					} catch (err) {
 						setNotice(err instanceof Error ? err.message : "Could not upload the dropped files.");
 					}

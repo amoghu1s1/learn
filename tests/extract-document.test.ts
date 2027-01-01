@@ -73,6 +73,31 @@ describe("extractDocumentToMarkdown", () => {
 	});
 });
 
+describe("POST /api/attachments extraction warnings", () => {
+	it("returns extractionWarnings for a corrupt PDF while keeping paths on 200", async () => {
+		const { POST } = await import("../src/server/routes/attachments/route.ts");
+		const { setActiveProfileDir, resetActiveProfileDir } = await import("../config.ts");
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "lh-attach-warn-"));
+		setActiveProfileDir(root);
+		try {
+			const form = new FormData();
+			form.append("files", new File(["not a real pdf"], "corrupt.pdf", { type: "application/pdf" }));
+			form.append("files", new File(["hello\n"], "notes.txt", { type: "text/plain" }));
+			const res = await POST(new Request("http://localhost/api/attachments?extract=true", { method: "POST", body: form }));
+			assert.equal(res.status, 200);
+			const body = (await res.json()) as { paths: string[]; extractedPaths: string[]; extractionWarnings: string[] };
+			assert.equal(body.paths.length, 2);
+			assert.equal(body.extractedPaths.length, 1);
+			assert.ok(Array.isArray(body.extractionWarnings));
+			assert.equal(body.extractionWarnings.length, 1);
+			assert.match(body.extractionWarnings[0] ?? "", /corrupt\.pdf/);
+		} finally {
+			resetActiveProfileDir();
+			await fs.rm(root, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("Practice mistakes pathNodeId (LP-C / P0 #8)", () => {
 	it("derives pathNodeId from the learning-path chat link in Practice", async () => {
 		let created: { pathNodeId?: unknown } | undefined;

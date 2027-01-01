@@ -26,7 +26,7 @@ function parseReport(body: unknown): { ok: true; report: WindowReport } | { ok: 
 	}
 	const raw = body as Record<string, unknown>;
 	if (typeof raw.windowId !== "string" || !raw.windowId) return { ok: false, error: "windowId must be a non-empty string" };
-	if (typeof raw.seq !== "number" || !Number.isFinite(raw.seq)) return { ok: false, error: "seq must be a number" };
+	if (typeof raw.seq !== "number" || !Number.isInteger(raw.seq) || raw.seq < 0) return { ok: false, error: "seq must be a non-negative integer" };
 	if (typeof raw.path !== "string") return { ok: false, error: "path must be a string" };
 	for (const key of ["focused", "idle", "settingsOpen"] as const) {
 		if (typeof raw[key] !== "boolean") return { ok: false, error: `${key} must be a boolean` };

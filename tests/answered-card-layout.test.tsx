@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRoot } from "react-dom/client";
 import { parseHTML } from "linkedom";
-import { AnsweredCard } from "../components/answered-card.tsx";
+import { AnsweredCard, answeredCardExcerpt } from "../components/answered-card.tsx";
 import { questionCardStandIn } from "../components/question-dock.tsx";
 import { AppearanceProvider } from "../components/settings/appearance.tsx";
 import { DEFAULT_THEME } from "../src/core/themes.ts";
@@ -146,4 +146,11 @@ test("the question card stand-in mirrors the pending card: options, I don't know
 	assert.equal(ask.options.firstElementChild!.children.length, 2, "option + the empty Other field");
 	assert.ok(ask.options.firstElementChild!.firstElementChild!.lastElementChild!.classList.contains("min-w-0"), "ask option label shrinks like the pending row");
 	assert.equal(ask.confidence, null);
+});
+
+test("answeredCardExcerpt tolerates malformed/legacy missing questionText", () => {
+	assert.equal(answeredCardExcerpt(undefined as unknown as string), "");
+	assert.equal(answeredCardExcerpt(null as unknown as string), "");
+	assert.equal(answeredCardExcerpt(42 as unknown as string), "");
+	assert.equal(answeredCardExcerpt("# Hi   there"), "Hi there");
 });

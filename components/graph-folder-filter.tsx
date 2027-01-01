@@ -8,6 +8,7 @@ import { useInteractionLayers, type CloseReason } from "@/components/interaction
 import { Hint } from "@/components/ui/hint";
 import { TreeCheckbox } from "@/components/tree-presentation";
 import { cn } from "@/lib/utils";
+import { profileStorageGet, profileStorageSet } from "@/client/profile-storage";
 
 /**
  * The graph's folder filter (approved plan): VIEW ONLY. Ticked folders of the
@@ -22,13 +23,13 @@ export function useGraphFolderSelection(organization: SourceOrganization | undef
 	const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
 	useEffect(() => {
 		try {
-			const raw: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]");
+			const raw: unknown = JSON.parse(profileStorageGet(STORAGE_KEY) ?? "[]");
 			if (Array.isArray(raw)) setSelected(new Set(raw.filter((id): id is string => typeof id === "string")));
 		} catch { /* corrupt → no filter */ }
 	}, []);
 	const save = useCallback((next: ReadonlySet<string>) => {
 		setSelected(next);
-		try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...next])); } catch { /* storage denied */ }
+		profileStorageSet(STORAGE_KEY, JSON.stringify([...next]));
 	}, []);
 	// Drop folders deleted since (only once the organization is known).
 	useEffect(() => {

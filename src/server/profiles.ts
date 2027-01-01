@@ -130,11 +130,23 @@ function validateName(name: unknown): string {
 	const trimmed = name.trim();
 	if (!trimmed) throw new ProfileError(400, "Profile name must not be empty.");
 	if (trimmed.length > 40) throw new ProfileError(400, "Profile name must be at most 40 characters.");
+	if (trimmed.includes("/") || trimmed.includes("\\") || trimmed.includes("..")) {
+		throw new ProfileError(400, "Profile name must not contain '/', '\\', or '..'.");
+	}
 	return trimmed;
+}
+
+function assertNameAvailable(clean: string, excludeId?: string): void {
+	const wanted = clean.toLowerCase();
+	if (registry.profiles.some((p) => p.id !== excludeId && p.name.toLowerCase() === wanted)) {
+		throw new ProfileError(409, "A profile with that name already exists.");
+	}
 }
 
 function slugify(name: string): string {
 	const slug = name
+		.normalize("NFKD")
+		.replace(/[\u0300-\u036f]/g, "")
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-+|-+$/g, "")
@@ -182,6 +194,7 @@ function copySettingsAndThemes(targetDir: string): void {
 
 export function createProfile(name: string): PublicProfile {
 	const clean = validateName(name);
+	assertNameAvailable(clean);
 	const id = uniqueId(slugify(clean));
 	const dir = profileDir(id);
 	fs.mkdirSync(dir, { recursive: true });
@@ -201,6 +214,7 @@ export function renameProfile(id: string, name: string): PublicProfile {
 	const clean = validateName(name);
 	const record = registry.profiles.find((p) => p.id === id);
 	if (!record) throw new ProfileError(404, "Profile not found.");
+	assertNameAvailable(clean, id);
 	record.name = clean;
 	persistRegistry();
 	return toPublic(record);

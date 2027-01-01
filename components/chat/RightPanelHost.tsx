@@ -15,6 +15,7 @@ import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { getRightPanelTab } from "@/components/registries/right-panel-tabs";
 import { useOptionalChatActions, useRightPanel } from "./ChatSessionContext";
+import { profileStorageGet, profileStorageSet } from "@/client/profile-storage";
 
 // Twig notes-panel geometry/state keys (`notes-layout.ts`, `notes-state.tsx`).
 const NOTES_MIN_WIDTH = 256;
@@ -57,13 +58,10 @@ export const RightPanelHost = memo(function RightPanelHost() {
 	const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
 	// Persisted width (`lh-notes-width`), read after mount to avoid SSR drift.
+	// Profile-scoped (default profile falls back to the legacy key).
 	useEffect(() => {
-		try {
-			const raw = window.localStorage.getItem(NOTES_WIDTH_KEY);
-			if (raw != null) setSavedWidth(clampNotesWidth(Number(raw)));
-		} catch {
-			// Storage is optional; the default width stands.
-		}
+		const raw = profileStorageGet(NOTES_WIDTH_KEY);
+		if (raw != null) setSavedWidth(clampNotesWidth(Number(raw)));
 	}, []);
 
 	// Persisted open tab (`lh-notes-open`): restore Notes once on mount when
@@ -75,21 +73,13 @@ export const RightPanelHost = memo(function RightPanelHost() {
 			return;
 		}
 		restoredRef.current = true;
-		try {
-			if (window.localStorage.getItem(NOTES_OPEN_KEY) === "1" && getRightPanelTab("notes")) {
-				actions.openRightTab("notes");
-			}
-		} catch {
-			// Storage is optional.
+		if (profileStorageGet(NOTES_OPEN_KEY) === "1" && getRightPanelTab("notes")) {
+			actions.openRightTab("notes");
 		}
 	}, [activeTab, actions]);
 
 	useEffect(() => {
-		try {
-			window.localStorage.setItem(NOTES_OPEN_KEY, activeTab === "notes" ? "1" : "0");
-		} catch {
-			// Storage is optional.
-		}
+		profileStorageSet(NOTES_OPEN_KEY, activeTab === "notes" ? "1" : "0");
 		if (activeTab !== "notes") {
 			setPreview(false);
 			setHasNotes(false);
@@ -131,11 +121,7 @@ export const RightPanelHost = memo(function RightPanelHost() {
 	const persistWidth = (px: number) => {
 		const next = clampNotesWidth(px);
 		setSavedWidth(next);
-		try {
-			window.localStorage.setItem(NOTES_WIDTH_KEY, String(next));
-		} catch {
-			// Storage is optional; the width still applies this session.
-		}
+		profileStorageSet(NOTES_WIDTH_KEY, String(next));
 	};
 	const closePanel = () => actions?.closeRightPanel?.();
 	const dispatchNotes = (type: string, detail?: Record<string, unknown>) => {

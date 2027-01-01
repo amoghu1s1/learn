@@ -107,6 +107,22 @@ chatsRoutes.patch("/api/chats/:id/practice", async (c) => {
 	if (!body || typeof body !== "object") {
 		return c.json({ error: "Invalid JSON body" }, 400);
 	}
+	// Reject invalid dials instead of silently ignoring them (a typo'd value
+	// must not look like the dial was applied). Absent fields stay a valid
+	// partial patch; the actual dial fields are coaching/depth/presentation/
+	// verifySolutions (progression/difficulty/verification in audit parlance).
+	if ("coaching" in body && !isPracticeCoachingLevel(body.coaching)) {
+		return c.json({ error: "Invalid coaching" }, 400);
+	}
+	if ("depth" in body && !isPracticeDepth(body.depth)) {
+		return c.json({ error: "Invalid depth" }, 400);
+	}
+	if ("presentation" in body && !isPracticePresentation(body.presentation)) {
+		return c.json({ error: "Invalid presentation" }, 400);
+	}
+	if ("verifySolutions" in body && typeof body.verifySolutions !== "boolean") {
+		return c.json({ error: "Invalid verifySolutions" }, 400);
+	}
 	const defaults = readSettingsRecord()?.practice;
 	const current = normalizePracticeMeta(chat.practiceMeta, {
 		coaching: defaults?.defaultCoaching,

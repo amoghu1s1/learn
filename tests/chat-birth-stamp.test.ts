@@ -133,10 +133,29 @@ describe("POST /api/chats — request bodies", () => {
 		assert.equal(chatStore.listChats().length, before);
 	});
 
-	it("an unparseable body still creates an untitled session", async () => {
+	it("an unparseable body is a 400 and creates no chat", async () => {
+		const before = chatStore.listChats().length;
 		const res = await postRaw("{");
-		assert.equal(res.status, 200);
-		const { id } = (await res.json()) as { id: string };
-		assert.equal(chatStore.getChat(id)?.title, "Untitled session");
+		assert.equal(res.status, 400);
+		assert.deepEqual(await res.json(), { error: "Invalid JSON body" });
+		assert.equal(chatStore.listChats().length, before);
+	});
+
+	it("non-object JSON bodies (array/string/number) are a 400 and create no chat", async () => {
+		for (const body of ["[1,2]", '"hello"', "42"]) {
+			const before = chatStore.listChats().length;
+			const res = await postRaw(body);
+			assert.equal(res.status, 400, body);
+			assert.equal(chatStore.listChats().length, before, body);
+		}
+	});
+
+	it("an empty/whitespace body still creates an untitled session (historic default)", async () => {
+		for (const body of ["", "   \n"]) {
+			const res = await postRaw(body);
+			assert.equal(res.status, 200, JSON.stringify(body));
+			const { id } = (await res.json()) as { id: string };
+			assert.equal(chatStore.getChat(id)?.title, "Untitled session");
+		}
 	});
 });

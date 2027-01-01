@@ -80,6 +80,8 @@ function parseMessages(raw: string): ReadingDiscussionMessage[] {
 }
 
 function rowToReading(row: ReadingRow): ReadingRecord {
+	const snapshot = parseSnapshot(row.snapshot_json, row.kind, row.created_at);
+	const nodeIds = (snapshot.propositions ?? []).map((p) => p.id).filter(Boolean);
 	return {
 		id: row.id,
 		kind: row.kind,
@@ -92,7 +94,8 @@ function rowToReading(row: ReadingRow): ReadingRecord {
 		mistakeStatus: row.mistake_status ?? null,
 		pathId: row.path_id ?? null,
 		pathNodeTitle: row.path_node_title ?? null,
-		snapshot: parseSnapshot(row.snapshot_json, row.kind, row.created_at),
+		...(nodeIds.length > 0 ? { nodeIds } : {}),
+		snapshot,
 		contentMd: row.content_md,
 		errorText: row.error_text,
 		createdAt: row.created_at,

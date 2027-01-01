@@ -142,7 +142,7 @@ export function parseSystemdEnvironment(output: string): Record<string, string> 
 
 function runPicker(file: string, args: readonly string[], env: NodeJS.ProcessEnv): Promise<RunOutcome> {
 	return new Promise((resolve) => {
-		execFile(file, [...args], { encoding: "utf8", env }, (error, stdout, stderr) => {
+		execFile(file, [...args], { encoding: "utf8", env, timeout: 120_000 }, (error, stdout, stderr) => {
 			const code = typeof (error as { code?: unknown } | null)?.code === "number" ? (error as { code: number }).code : null;
 			resolve({
 				stdout: String(stdout ?? ""),

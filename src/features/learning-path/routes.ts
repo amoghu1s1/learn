@@ -103,7 +103,8 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 				});
 			const checks: PathAccessCheckResult[] = [];
 			for (const entry of path.sourceSpine) {
-				const ref = entry.refId?.trim();
+				const rawRef = entry.refId?.trim().replace(/^`+|`+$/g, "").trim();
+				const ref = rawRef ? rawRef : entry.refId?.trim();
 				if (!ref || !isLocalPathRef(ref)) continue;
 				checks.push(await checkOne(ref));
 			}
@@ -198,7 +199,7 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 
 			if (path.sourceSpine.length > 0) {
 				lines.push("## Canonical Source Spine", "");
-				lines.push(`- ${formatSourceSpine(path.sourceSpine)}`);
+				const seenSpineRefs = new Set<string>();
 				for (const entry of path.sourceSpine) {
 					const ref =
 						typeof entry === "string"
@@ -206,7 +207,11 @@ export function createLearningPathRoutes(options: CreateLearningPathRoutesOption
 							: [entry.title, entry.author, entry.edition, entry.refId ?? entry.url]
 									.filter(Boolean)
 									.join(" — ");
-					if (ref.trim().length > 0 && !formatSourceSpine(path.sourceSpine).includes(ref.trim())) lines.push(`- ${ref.trim()}`);
+					const trimmedRef = ref.trim();
+					if (trimmedRef.length > 0 && !seenSpineRefs.has(trimmedRef)) {
+						seenSpineRefs.add(trimmedRef);
+						lines.push(`- ${trimmedRef}`);
+					}
 				}
 				lines.push("");
 			}

@@ -191,9 +191,50 @@ describe("in-app profiles", () => {
 		);
 	});
 
+	it("rejects case-insensitive duplicate names (409) and path-like names (400)", () => {
+		const target = createProfile("Dup Target");
+		try {
+			assert.throws(
+				() => createProfile("dup target"),
+				(e: unknown) => e instanceof ProfileError && e.status === 409,
+			);
+			assert.throws(
+				() => createProfile("DEFAULT"),
+				(e: unknown) => e instanceof ProfileError && e.status === 409,
+			);
+			assert.throws(
+				() => renameProfile(target.id, "default"),
+				(e: unknown) => e instanceof ProfileError && e.status === 409,
+			);
+			// Renaming to its own name (different case) is allowed.
+			assert.equal(renameProfile(target.id, "DUP TARGET").name, "DUP TARGET");
+			renameProfile(target.id, "Dup Target");
+			for (const bad of ["a/b", "a\\b", "..x", "../evil"]) {
+				assert.throws(
+					() => createProfile(bad),
+					(e: unknown) => e instanceof ProfileError && e.status === 400,
+					bad,
+				);
+				assert.throws(
+					() => renameProfile(target.id, bad),
+					(e: unknown) => e instanceof ProfileError && e.status === 400,
+					bad,
+				);
+			}
+		} finally {
+			deleteProfile(target.id);
+		}
+	});
+
+	it("slugify normalizes unicode before stripping non-ASCII", () => {
+		const created = createProfile("émoji😀");
+		assert.equal(created.id, "emoji");
+		deleteProfile(created.id);
+	});
+
 	it("slug collisions get -2 suffixes", () => {
 		const a = createProfile("Twin Peaks");
-		const b = createProfile("Twin Peaks");
+		const b = createProfile("Twin Peaks!");
 		assert.equal(a.id, "twin-peaks");
 		assert.equal(b.id, "twin-peaks-2");
 		deleteProfile(a.id);

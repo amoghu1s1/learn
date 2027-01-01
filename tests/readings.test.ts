@@ -462,6 +462,10 @@ describe("readings vertical slice (Phase 7C-1)", () => {
 			const getBody = (await resGet.json()) as { reading: { snapshot: { mistake?: { concept: string } } } };
 			assert.equal(getBody.reading.snapshot.mistake?.concept, "Chain rule inner derivative");
 
+			// Seed a real learning-path node so pathNodeId validation passes
+			db.prepare("INSERT INTO learning_paths (id, title, created_at, updated_at) VALUES ('path-api', 'API Path', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
+			db.prepare("INSERT INTO learning_path_nodes (id, path_id, module_idx, node_idx, type, title, updated_at) VALUES ('pn-limits', 'path-api', 0, 0, 'concept', 'Limits', '2026-01-01T00:00:00.000Z')").run();
+
 			// Generate primer from pathNodeId
 			const resPrimer = await app.request("/api/readings", {
 				method: "POST",
@@ -508,6 +512,32 @@ describe("readings vertical slice (Phase 7C-1)", () => {
 		} finally {
 			db.close();
 		}
+	});
+
+	it("rejects nonexistent pathNodeId and nodeIds with 404 on POST /api/readings", async () => {
+		const db = makeMemoryDb();
+		try {
+			const store = createSqliteReadingsStore(db);
+			const app = new Hono();
+			app.route("/api/readings", createReadingsRoutes({
+				engine: mockEngine("Body."),
+				getContext: async () => ({ db, store, getChat: () => null, resolveEngine: () => mockEngine("Fallback.") }),
+			}));
+
+			const badPath = await app.request("/api/readings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pathNodeId: "pn-missing", topic: "X" }) });
+			assert.equal(badPath.status, 404);
+			assert.match(JSON.stringify(await badPath.json()), /Unknown learning path node/);
+
+			const badNodes = await app.request("/api/readings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nodeIds: ["gn-missing"] }) });
+			assert.equal(badNodes.status, 404);
+			assert.match(JSON.stringify(await badNodes.json()), /Unknown graph node/);
+
+			db.prepare("INSERT INTO graph_nodes (id, label, summary, payload_json) VALUES ('gn-1', 'Chain rule', 'Composite derivatives.', '{}')").run();
+			const mixed = await app.request("/api/readings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nodeIds: ["gn-1", "gn-missing"] }) });
+			assert.equal(mixed.status, 201);
+			const mixedBody = (await mixed.json()) as { reading: { nodeIds?: string[] } };
+			assert.deepEqual(mixedBody.reading.nodeIds, ["gn-1"]);
+		} finally { db.close(); }
 	});
 
 	it("resolves antigravity slots to managed ACP engines", () => {

@@ -449,6 +449,19 @@ describe("discord-presence routes (unstarted manager stays isolated)", () => {
 		});
 		assert.equal(bad.status, 400);
 
+		for (const seq of [-1, 1.5, "1"]) {
+			const badSeq = await app.request("/report", {
+				method: "POST", headers: { "content-type": "application/json" },
+				body: JSON.stringify({ windowId: "w1", seq, path: "/", focused: true, idle: false, settingsOpen: false }),
+			});
+			assert.equal(badSeq.status, 400, `seq=${String(seq)}`);
+		}
+		const zeroSeq = await app.request("/report", {
+			method: "POST", headers: { "content-type": "application/json" },
+			body: JSON.stringify({ windowId: "w1", seq: 0, path: "/", focused: true, idle: false, settingsOpen: false }),
+		});
+		assert.equal(zeroSeq.status, 200, "seq=0 is valid");
+
 		const ok = await app.request("/report", {
 			method: "POST", headers: { "content-type": "application/json" },
 			body: JSON.stringify({ windowId: "w1", seq: 1, path: "/", focused: true, idle: false, settingsOpen: false }),

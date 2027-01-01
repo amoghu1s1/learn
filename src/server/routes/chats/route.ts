@@ -22,8 +22,25 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown; practice?: unknown } | null;
-	if (body === null) return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+	// Empty/whitespace bodies keep the historic `{}` default (existing empty-POST
+	// callers/tests); a non-empty malformed or non-object body is a 400 rather
+	// than silently creating an orphan chat from a typo'd payload.
+	const rawBody = await req.text().catch(() => "");
+	let body: { title?: unknown; kind?: unknown; graphContext?: unknown; practice?: unknown };
+	if (!rawBody.trim()) {
+		body = {};
+	} else {
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(rawBody);
+		} catch {
+			return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+		}
+		if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+			return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+		}
+		body = parsed as { title?: unknown; kind?: unknown; graphContext?: unknown; practice?: unknown };
+	}
 	const title = typeof body.title === "string" ? body.title : "";
 	const chatTitle = titleFromPrompt(title || "Untitled session");
 	if (body.kind !== undefined && body.kind !== "teach" && body.kind !== "practice" && body.kind !== "architect") {

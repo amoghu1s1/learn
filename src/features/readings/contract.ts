@@ -113,6 +113,8 @@ export interface ReadingRecord {
 	readonly mistakeStatus?: string | null;
 	readonly pathId?: string | null;
 	readonly pathNodeTitle?: string | null;
+	/** Graph node ids this reading was generated from (derived from snapshot propositions). */
+	readonly nodeIds?: readonly string[];
 	readonly snapshot: ReadingSnapshot;
 	readonly contentMd: string;
 	readonly errorText: string | null;

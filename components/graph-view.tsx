@@ -85,6 +85,7 @@ import { DeleteNodeDialog } from "@/components/delete-node-dialog.tsx";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { Hint } from "@/components/ui/hint";
+import { profileStorageGet, profileStorageSet } from "@/client/profile-storage";
 import {
 	ARROW_LENGTH_LADDER,
 	CHARGE_RANGE,
@@ -1378,7 +1379,7 @@ export function GraphView({
 		// corrupt → undefined → the renderer fits on first open, ever.
 		let initialCamera: { k: number; x: number; y: number } | null = null;
 		try {
-			const stored = localStorage.getItem(CAMERA_STORAGE_KEY);
+			const stored = profileStorageGet(CAMERA_STORAGE_KEY);
 			if (stored) {
 				const parsed = JSON.parse(stored) as { k?: unknown; x?: unknown; y?: unknown };
 				if (
@@ -1400,11 +1401,8 @@ export function GraphView({
 			if (cameraTimer) clearTimeout(cameraTimer);
 			cameraTimer = setTimeout(() => {
 				cameraTimer = null;
-				try {
-					localStorage.setItem(CAMERA_STORAGE_KEY, JSON.stringify(t));
-				} catch {
-					// Storage full/blocked: camera persistence is best-effort.
-				}
+				// Storage full/blocked: camera persistence is best-effort.
+				profileStorageSet(CAMERA_STORAGE_KEY, JSON.stringify(t));
 			}, 250);
 		};
 		const renderer = new GraphCanvasRenderer(
@@ -1464,11 +1462,7 @@ export function GraphView({
 			if (cameraTimer && lastCamera) {
 				clearTimeout(cameraTimer);
 				cameraTimer = null;
-				try {
-					localStorage.setItem(CAMERA_STORAGE_KEY, JSON.stringify(lastCamera));
-				} catch {
-					// best-effort
-				}
+				profileStorageSet(CAMERA_STORAGE_KEY, JSON.stringify(lastCamera));
 			}
 			renderer.destroy();
 		};

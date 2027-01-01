@@ -72,10 +72,15 @@ function hasTable(db: DatabaseSync, name: string): boolean {
 /**
  * Convert an arbitrary user search string into a safe FTS5 MATCH expression.
  * Each whitespace-separated token with word/unicode characters is double-quoted
- * (internal quotes doubled) and combined with implicit AND. Returns null if no
- * searchable token remains.
+ * (internal quotes doubled) and combined with implicit AND. Pure alphanumeric
+ * tokens of length >= 2 also get a prefix `*` (`"zeb"*`) so partial typing
+ * matches (`Zeb`/`Zebra` → `ZebraTopic`, `quok` → `quokka`); tokens containing
+ * internal punctuation are quoted without a prefix. Returns null if no
+ * searchable token remains. Quoting + quote-doubling keeps FTS5 operators
+ * (`AND`/`OR`/`NOT`/`:`, quotes, `*`, emoji-only input, NULs) literal.
  */
 export function buildSafeFtsQuery(raw: string): string | null {
+	if (typeof raw !== "string") return null;
 	const cleaned = raw
 		.replace(/[\u0000-\u001f\u007f]/g, " ")
 		.trim();
@@ -87,7 +92,13 @@ export function buildSafeFtsQuery(raw: string): string | null {
 		.filter((tok) => tok.length > 0);
 
 	if (tokens.length === 0) return null;
-	return tokens.map((tok) => `"${tok.replace(/"/g, '""')}"`).join(" ");
+	return tokens
+		.map((tok) => {
+			const quoted = `"${tok.replace(/"/g, '""')}"`;
+			const prefixable = tok.length >= 2 && /^[\p{L}\p{N}_]+$/u.test(tok);
+			return prefixable ? `${quoted}*` : quoted;
+		})
+		.join(" ");
 }
 
 export function searchSqliteFts(

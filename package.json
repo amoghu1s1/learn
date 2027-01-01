@@ -2,10 +2,7 @@
 	"name": "learnharness",
 	"version": "0.9.3",
 	"license": "AGPL-3.0-only",
-	"author": {
-		"name": "Amos Blomqvist",
-		"email": "255718537+amosblomqvist@users.noreply.github.com"
-	},
+	"author": "Amos Blomqvist <255718537+amosblomqvist@users.noreply.github.com>",
 	"homepage": "https://github.com/amosblomqvist/learnharness",
 	"description": "An agent harness for learning: adaptive teaching, practice, and a persistent knowledge graph.",
 	"type": "module",
@@ -96,5 +93,20 @@
 		"tsx": "^4.19.0",
 		"typescript": "^5.6.0",
 		"vite": "^8.4.6"
+	},
+	"main": "index.js",
+	"directories": {
+		"doc": "docs",
+		"example": "examples",
+		"lib": "lib",
+		"test": "tests"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/amoghu1s1/learn.git"
+	},
+	"keywords": [],
+	"bugs": {
+		"url": "https://github.com/amoghu1s1/learn/issues"
 	}
 }

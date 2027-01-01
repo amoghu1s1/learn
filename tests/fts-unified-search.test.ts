@@ -9,7 +9,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "lh-fts-unified-"));
 process.env.LH_DATA_DIR = tmpDir;
 
 const { applySchema } = await import("../src/store/sqlite/schema.ts");
-const { searchSqliteFts } = await import("../src/store/sqlite/fts-search.ts");
+const { buildSafeFtsQuery, searchSqliteFts } = await import("../src/store/sqlite/fts-search.ts");
 const { getDb, resetDbForTests } = await import("../src/store/sqlite/db.ts");
 const { createSqliteMistakesStore } = await import("../src/features/mistakes/store.ts");
 const { createSqliteLearningPathStore } = await import("../src/features/learning-path/store.ts");
@@ -154,6 +154,35 @@ describe("Phase 7E — Unified 5-table FTS5 search & Study Sheet export", () => 
 		assert.equal(results.find((r) => r.source === "reading")?.href, "/readings/read_1");
 		assert.equal(results.find((r) => r.source === "path_node")?.href, "/paths/lp_signals");
 
+		db.close();
+	});
+
+	it("prefix-matches partial alphanumeric tokens and never throws on hostile input", () => {
+		assert.equal(buildSafeFtsQuery("Zeb"), '"Zeb"*');
+		assert.equal(buildSafeFtsQuery("quok"), '"quok"*');
+		assert.equal(buildSafeFtsQuery("a"), '"a"', "single-char tokens get no prefix");
+		assert.equal(buildSafeFtsQuery("😀"), null);
+		assert.equal(buildSafeFtsQuery(""), null);
+		assert.equal(buildSafeFtsQuery("x".repeat(5000))?.length, 5003);
+
+		const db = new DatabaseSync(":memory:");
+		db.exec("PRAGMA foreign_keys = ON");
+		applySchema(db);
+		const now = "2026-12-30T00:00:00.000Z";
+		db.prepare("INSERT INTO chats (id, title, kind, created_at, updated_at) VALUES (?, ?, 'teach', ?, ?)").run(
+			"chat_z",
+			"ZebraTopic and quokka facts",
+			now,
+			now,
+		);
+		for (const q of ["Zeb", "Zebra", "quok", "quokka"]) {
+			const hits = searchSqliteFts(db, q);
+			assert.ok(hits.some((r) => r.id === "chat_z"), `${q} should prefix-match`);
+		}
+		const hostile = ['"', "'", "*", "(", ")", ":", "-", "AND", "OR", "NOT", "foo:bar", "c++", "a/b", "😀", "", "  ", "x".repeat(5000), "a\u0000b", "NEAR/5", '"unterminated'];
+		for (const q of hostile) {
+			assert.doesNotThrow(() => searchSqliteFts(db, q), JSON.stringify(q.slice(0, 20)));
+		}
 		db.close();
 	});
 

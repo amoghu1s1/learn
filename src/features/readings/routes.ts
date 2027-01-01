@@ -324,6 +324,35 @@ export function createReadingsRoutes(options: CreateReadingsRoutesOptions = {}) 
 			}
 
 			const { db, store, getChat, resolveEngine, prepareEngine } = await getContext();
+			if (input.pathNodeId) {
+				let pathNodeFound = false;
+				try {
+					pathNodeFound = Boolean(
+						db.prepare("SELECT 1 AS ok FROM learning_path_nodes WHERE id = ? LIMIT 1").get(input.pathNodeId),
+					);
+				} catch {
+					pathNodeFound = false;
+				}
+				if (!pathNodeFound) {
+					return c.json({ error: `Unknown learning path node: ${input.pathNodeId}` }, 404);
+				}
+			}
+			if (input.nodeIds && input.nodeIds.length > 0) {
+				let anyGraphNodeFound = false;
+				try {
+					const row = db
+						.prepare(
+							`SELECT COUNT(*) AS c FROM graph_nodes WHERE id IN (${input.nodeIds.map(() => "?").join(", ")})`,
+						)
+						.get(...input.nodeIds) as { c?: number } | undefined;
+					anyGraphNodeFound = Number(row?.c ?? 0) > 0;
+				} catch {
+					anyGraphNodeFound = false;
+				}
+				if (!anyGraphNodeFound) {
+					return c.json({ error: `Unknown graph node(s): ${input.nodeIds.join(", ")}` }, 404);
+				}
+			}
 			const chat = input.chatId ? getChat(input.chatId) : null;
 			if (input.chatId && !chat) {
 				return c.json({ error: `Unknown chat: ${input.chatId}` }, 404);

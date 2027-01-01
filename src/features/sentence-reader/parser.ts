@@ -313,8 +313,17 @@ function guardInlineBlockSyntax(markdown: string): string {
 		.replace(/^(\s*)([-*+]|#{1,6})(\s)/, "$1\\$2$3");
 }
 
+/** Remove inline (non-line-anchored) fenced ```svg spans so raw SVG markup
+ *  never surfaces as a readable prose sentence. Line-anchored top-level svg
+ *  fences are handled as atomic figure units by splitBlocks. */
+function stripInlineSvgFences(text: string): string {
+	return text
+		.replace(/```\s*svg\b[\s\S]*?```/gi, " ")
+		.replace(/~~~\s*svg\b[\s\S]*?~~~/gi, " ");
+}
+
 function segmentSentences(paragraph: string): string[] {
-	const { masked, restore } = maskSpans(paragraph);
+	const { masked, restore } = maskSpans(stripInlineSvgFences(paragraph));
 	const segmenter = new Intl.Segmenter(undefined, { granularity: "sentence" });
 	const raw: string[] = [];
 	for (const { segment } of segmenter.segment(masked)) {
@@ -361,6 +370,9 @@ function splitBlocks(markdown: string): RawBlock[] {
 	let fence: string | null = null;
 	let fenceKind: ReaderUnitKind = "code";
 	let fenceContained = false;
+	/** Contained (quote/list) svg fences are skipped outright: they cannot be
+	 *  rendered as figures there, so emitting them would leak raw markup. */
+	let fenceSkip = false;
 	let inMath: "$$" | "\\]" | null = null;
 	let mathContained = false;
 	let listContentIndent: number | null = null;
@@ -377,10 +389,34 @@ function splitBlocks(markdown: string): RawBlock[] {
 		const line = rawLines[i]!;
 		const unquoted = unquoteLine(line);
 		if (fence !== null) {
-			buf.push(line);
-			if (unquoted.startsWith(fence)) {
+			if (fenceSkip) {
+				if (unquoted.startsWith(fence)) {
+					const rest = unquoted.slice(fence.length).trim();
+					fence = null;
+					fenceSkip = false;
+					fenceContained = false;
+					fenceKind = "code";
+					if (rest) buf.push(rest);
+				}
+				continue;
+			}
+			const closing = unquoted.startsWith(fence);
+			if (closing && !fenceContained) {
+				const idx = line.indexOf(fence);
+				buf.push(idx >= 0 ? line.slice(0, idx + fence.length) : line);
+			} else {
+				buf.push(line);
+			}
+			if (closing) {
+				// Text trailing the closing fence on the same line is prose
+				// AFTER the block, not part of it (it broke extractSvgSource).
+				const rest = unquoted.slice(fence.length).trim();
+				const closedKind = fenceKind;
 				fence = null;
-				if (!fenceContained) flush(true, fenceKind);
+				if (!fenceContained) {
+					flush(true, closedKind);
+					if (rest) buf.push(rest);
+				}
 				fenceContained = false;
 				fenceKind = "code";
 			}
@@ -401,10 +437,22 @@ function splitBlocks(markdown: string): RawBlock[] {
 		const contained = isQuote || inListContinuation;
 		const f = FENCE.exec(unquoted);
 		if (f) {
+			const isSvgFence = SVG_FENCE_OPEN.test(unquoted);
+			if (isSvgFence && contained) {
+				// Skip the whole contained svg fence (preceding quote/list
+				// prose flushes as its own block); never emit it as prose.
+				flush(false);
+				fence = f[1] ?? "```";
+				fenceKind = "svg";
+				fenceContained = true;
+				fenceSkip = true;
+				continue;
+			}
 			if (!contained) flush(false);
 			fence = f[1] ?? "```";
-			fenceKind = SVG_FENCE_OPEN.test(unquoted) ? "svg" : "code";
+			fenceKind = isSvgFence ? "svg" : "code";
 			fenceContained = contained;
+			fenceSkip = false;
 			buf.push(line);
 			continue;
 		}
@@ -443,7 +491,13 @@ function splitBlocks(markdown: string): RawBlock[] {
 		}
 		buf.push(line);
 	}
-	if (fence !== null && !fenceContained) flush(true, fenceKind);
+	if (fence !== null) {
+		// Skipped contained svg and unclosed top-level svg fences are dropped
+		// rather than flushed as prose containing raw `<svg…` markup.
+		if (fenceSkip || (!fenceContained && fenceKind === "svg")) buf = [];
+		else if (!fenceContained) flush(true, fenceKind);
+		else flush(false);
+	}
 	else if (inMath !== null && !mathContained) flush(true, "math");
 	else flush(false);
 	return blocks;
@@ -536,23 +590,29 @@ export function splitReaderUnits(markdown: string): ReaderUnit[] {
 						indentStack.push(itemIndent);
 					}
 					const listDepth = indentStack.length - 1;
-					units.push({
-						markdown: normalizeListItemMarkdown(current, itemIndent, itemMarker),
-						inline: false,
-						startsBlock: true,
-						kind: "item",
-						listDepth,
-						...(prevWasListItem ? { listContinuation: true } : {}),
-					});
+					const itemMarkdown = stripInlineSvgFences(normalizeListItemMarkdown(current, itemIndent, itemMarker));
+					if (itemMarkdown.trim()) {
+						units.push({
+							markdown: itemMarkdown,
+							inline: false,
+							startsBlock: true,
+							kind: "item",
+							listDepth,
+							...(prevWasListItem ? { listContinuation: true } : {}),
+						});
+					}
 					prevWasListItem = true;
 				} else {
 					resetList();
-					units.push({
-						markdown: current.join("\n"),
-						inline: false,
-						startsBlock: true,
-						kind,
-					});
+					const chunkMarkdown = stripInlineSvgFences(current.join("\n"));
+					if (chunkMarkdown.trim()) {
+						units.push({
+							markdown: chunkMarkdown,
+							inline: false,
+							startsBlock: true,
+							kind,
+						});
+					}
 				}
 				current = [];
 				kind = null;

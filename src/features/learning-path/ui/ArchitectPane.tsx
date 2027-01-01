@@ -336,6 +336,7 @@ export function ArchitectPane({ path, prefillPrompt, onPrefillConsumed, onPathUp
 			const uploadedPaths = await uploadAttachments(files, {
 				query: "?extract=true&purpose=learning-path",
 				preferExtracted: true,
+				onExtractionWarnings: (warnings) => setUploadStatus(warnings.join(" ")),
 			});
 			const entries: SourceSpineEntry[] = uploadedPaths.map((p) => ({
 				title: basenameOfPath(p),
@@ -540,7 +541,7 @@ export function ArchitectPane({ path, prefillPrompt, onPrefillConsumed, onPathUp
 		);
 	};
 
-	const statusLabel = chatId ? `${streaming ? "streaming" : "idle"} · ${messages.length + liveMessages.length} msg` : "Ready";
+	const statusLabel = chatId ? `${streaming ? "streaming" : "idle"} · ${messages.length + liveMessages.length} msg` : "idle · 0 msg";
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col gap-3">

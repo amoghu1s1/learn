@@ -39,7 +39,10 @@ export function answeredCardKindLabel(answer: QuestionAnswerData): string {
 }
 
 export function answeredCardExcerpt(text: string, max = 90): string {
-	const flat = text.replace(/[$#*>`_`]+/g, " ").replace(/\s+/g, " ").trim();
+	// Malformed/legacy records may carry no questionText at all — render an
+	// empty excerpt instead of white-screening the whole chat on .replace.
+	const safe = typeof text === "string" ? text : "";
+	const flat = safe.replace(/[$#*>`_`]+/g, " ").replace(/\s+/g, " ").trim();
 	return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
@@ -179,7 +182,7 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId, cardId }: An
 		);
 	}
 
-	const selectedIdx = new Set(answer.answers.map((a) => a.index));
+	const selectedIdx = new Set((answer.answers ?? []).map((a) => a.index));
 	const correctIdx = new Set(answer.correctIndices ?? []);
 	// The question's own context rides the ORIGINAL CALL, not the answer
 	// snapshot (owner, 2026-10-12): the details line — and, for ask
@@ -233,7 +236,7 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId, cardId }: An
 					{verdictBadge}
 				</div>
 			)}
-			<QuestionTranscriptPrompt question={answer.questionText} details={parsedDetails} questionRef={questionTextRef} detailsRef={detailsRef} />
+			<QuestionTranscriptPrompt question={typeof answer.questionText === "string" ? answer.questionText : ""} details={parsedDetails} questionRef={questionTextRef} detailsRef={detailsRef} />
 			</div>
 			<div className={columns ? "flex min-w-0 flex-col justify-center" : "contents"}>
 
