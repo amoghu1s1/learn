@@ -85,10 +85,12 @@ export interface BuildActivityInput {
 
 function base(settings: ResolvedDiscordSettings, input: BuildActivityInput, smallImage: string, smallText: string): DiscordActivity {
 	const activity: DiscordActivity = {
-		large_image: "logo",
-		large_text: "Learn",
-		small_image: smallImage,
-		small_text: smallText,
+		assets: {
+			large_image: "logo",
+			large_text: "Learn",
+			small_image: smallImage,
+			small_text: smallText,
+		},
 	};
 	if (settings.showTime && input.startedAt) {
 		activity.timestamps = { start: input.startedAt };

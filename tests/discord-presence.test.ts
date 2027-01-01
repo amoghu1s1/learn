@@ -119,7 +119,7 @@ describe("DiscordIpcClient (mock socket server)", () => {
 			const handshake = mock.frames.find((f) => f.op === IPC_OP.HANDSHAKE);
 			assert.deepEqual(handshake?.payload, { v: 1, client_id: "1588382183138005135" });
 
-			const activity: DiscordActivity = { details: "Learning: Algebra", large_image: "logo", large_text: "Learn" };
+			const activity: DiscordActivity = { details: "Learning: Algebra", assets: { large_image: "logo", large_text: "Learn" } };
 			assert.equal(client.setActivity(activity), true);
 			const setFrame = await mock.waitFor((f) => f.op === IPC_OP.FRAME && f.payload.cmd === "SET_ACTIVITY");
 			const args = setFrame.payload.args as { pid: number; activity: DiscordActivity };
@@ -197,10 +197,10 @@ describe("buildActivity", () => {
 		});
 		assert.equal(a?.details, "Learning: Algebra Basics");
 		assert.equal(a?.state, "Probing · 12 messages");
-		assert.equal(a?.large_image, "logo");
-		assert.equal(a?.large_text, "Learn");
-		assert.equal(a?.small_image, "teach");
-		assert.equal(a?.small_text, "Lesson");
+		assert.equal(a?.assets?.large_image, "logo");
+		assert.equal(a?.assets?.large_text, "Learn");
+		assert.equal(a?.assets?.small_image, "teach");
+		assert.equal(a?.assets?.small_text, "Lesson");
 		assert.equal(a?.buttons, undefined);
 	});
 
@@ -227,8 +227,8 @@ describe("buildActivity", () => {
 		});
 		assert.equal(solving?.details, "Practicing: Fractions");
 		assert.equal(solving?.state, "Solving a problem");
-		assert.equal(solving?.small_image, "practice");
-		assert.equal(solving?.small_text, "Practice");
+		assert.equal(solving?.assets?.small_image, "practice");
+		assert.equal(solving?.assets?.small_text, "Practice");
 
 		const mid = buildActivity({
 			path: "/chat/p1", settings: baseSettings,
@@ -244,31 +244,31 @@ describe("buildActivity", () => {
 		});
 		assert.equal(detail?.details, "Learning Path: Calculus Path");
 		assert.equal(detail?.state, "3/10 nodes");
-		assert.equal(detail?.small_text, "Learning Path");
+		assert.equal(detail?.assets?.small_text, "Learning Path");
 
 		const list = buildActivity({ path: "/paths", settings: baseSettings });
 		assert.equal(list?.details, "Designing a learning path");
-		assert.equal(list?.small_text, "Learning Paths");
+		assert.equal(list?.assets?.small_text, "Learning Paths");
 	});
 
 	it("readings: detail and list", () => {
 		const detail = buildActivity({ path: "/readings/r1", settings: baseSettings, readingTitle: "Fourier Notes" });
 		assert.equal(detail?.details, "Reading: Fourier Notes");
-		assert.equal(detail?.small_text, "Reading");
+		assert.equal(detail?.assets?.small_text, "Reading");
 
 		const list = buildActivity({ path: "/readings", settings: baseSettings });
 		assert.equal(list?.details, "Browsing readings");
-		assert.equal(list?.small_text, "Readings");
+		assert.equal(list?.assets?.small_text, "Readings");
 	});
 
 	it("mistakes, home stats, new session, settings, idle, away", () => {
 		assert.equal(buildActivity({ path: "/mistakes", settings: baseSettings })?.details, "Reviewing mistakes");
-		assert.equal(buildActivity({ path: "/mistakes", settings: baseSettings })?.small_text, "Mistakes");
+		assert.equal(buildActivity({ path: "/mistakes", settings: baseSettings })?.assets?.small_text, "Mistakes");
 
 		const home = buildActivity({ path: "/", settings: baseSettings, graphStats: { ideas: 42, connections: 17 } });
 		assert.equal(home?.details, "Exploring knowledge graph");
 		assert.equal(home?.state, "42 ideas · 17 connections");
-		assert.equal(home?.small_text, "Knowledge Graph");
+		assert.equal(home?.assets?.small_text, "Knowledge Graph");
 
 		const homeNoStats = buildActivity({
 			path: "/", settings: { ...baseSettings, showStats: false },
@@ -277,15 +277,22 @@ describe("buildActivity", () => {
 		assert.equal(homeNoStats?.state, undefined);
 
 		assert.equal(buildActivity({ path: "/chat/new", settings: baseSettings })?.details, "Starting a new session");
-		assert.equal(buildActivity({ path: "/chat/new", settings: baseSettings })?.small_text, "New Session");
+		assert.equal(buildActivity({ path: "/chat/new", settings: baseSettings })?.assets?.small_text, "New Session");
 
 		const settings = buildActivity({ path: "/chat/abc", settings: baseSettings, settingsOpen: true });
 		assert.equal(settings?.details, "Tweaking settings");
-		assert.equal(settings?.small_text, "Settings");
+		assert.equal(settings?.assets?.small_text, "Settings");
+		// Regression: Discord ignores flat top-level large_image/small_image
+		// (shows "?" placeholder); assets must nest under `assets`.
+		assert.deepEqual(settings?.assets, {
+			large_image: "logo", large_text: "Learn", small_image: "graph", small_text: "Settings",
+		});
+		assert.equal((settings as unknown as Record<string, unknown>).large_image, undefined);
+		assert.equal((settings as unknown as Record<string, unknown>).small_image, undefined);
 
 		const idle = buildActivity({ path: "/", settings: baseSettings, idle: true });
 		assert.equal(idle?.details, "Taking a break");
-		assert.equal(idle?.small_image, "idle");
+		assert.equal(idle?.assets?.small_image, "idle");
 
 		assert.equal(buildActivity({ path: "/", settings: baseSettings, away: true }), null);
 	});

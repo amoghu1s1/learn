@@ -25,10 +25,15 @@ export type DiscordIpcStatus = "disconnected" | "connecting" | "ready" | "invali
 export interface DiscordActivity {
 	details?: string;
 	state?: string;
-	large_image?: string;
-	large_text?: string;
-	small_image?: string;
-	small_text?: string;
+	// Discord IPC SET_ACTIVITY nests art under `assets` (spec:
+	// activity.assets.large_image/large_text/small_image/small_text).
+	// Flat top-level large_image etc. are ignored → "?" placeholder.
+	assets?: {
+		large_image?: string;
+		large_text?: string;
+		small_image?: string;
+		small_text?: string;
+	};
 	timestamps?: { start?: number; end?: number };
 	[key: string]: unknown;
 }
