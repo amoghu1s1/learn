@@ -194,7 +194,7 @@ function ProfileSwitcherInner({ state: override }: ProfileSwitcherProps) {
 								</span>
 								<span className="min-w-0 flex-1">
 									<span className="block truncate">{p.name}</span>
-									{counts && <span className="block truncate text-[11px] text-muted-foreground">{counts}</span>}
+									{counts && <span className="block truncate text-xs text-muted-foreground">{counts}</span>}
 								</span>
 							</button>
 						);
@@ -211,7 +211,7 @@ function ProfileSwitcherInner({ state: override }: ProfileSwitcherProps) {
 									: busyError}
 							</div>
 							{busyReasons.map((reason) => (
-								<div key={reason} className="mt-0.5 text-[11px]">{reason}</div>
+								<div key={reason} className="mt-0.5 text-xs">{reason}</div>
 							))}
 						</div>
 					)}
@@ -692,7 +692,7 @@ function ProfileManagerModalInner(props: ProfileManagerModalProps) {
 												<div className="flex min-w-0 flex-wrap items-center gap-2">
 													<span className="min-w-0 truncate text-sm font-medium text-foreground">{p.name}</span>
 													{isActive && (
-														<span className="rounded-full border border-border bg-accent px-1.5 py-0.5 text-[11px] uppercase tracking-wider text-accent-foreground">
+														<span className="rounded-full border border-border bg-accent px-1.5 py-0.5 text-xs uppercase tracking-wider text-accent-foreground">
 															Active
 														</span>
 													)}

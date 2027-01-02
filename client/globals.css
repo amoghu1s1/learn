@@ -93,6 +93,11 @@
 	/* Derived recessed well & hairline border (v3 comfort polish). */
 	--lh-surface-sunken: color-mix(in oklab, var(--background) 88%, black);
 	--lh-border-subtle: color-mix(in oklab, var(--border) 72%, var(--background));
+	/* Code well + secondary/disclosure inks (consolidated from later blocks). */
+	--lh-code-well: color-mix(in oklab, var(--background) 86%, black);
+	--lh-transcript-heading: color-mix(in srgb, var(--foreground) 63%, var(--background));
+	--lh-transcript-quiet: color-mix(in srgb, var(--foreground) 54%, var(--background));
+	--lh-text-2: color-mix(in srgb, var(--muted-foreground) 58%, var(--foreground));
 	/* Single unified easing curve for micro-interactions and enters. */
 	--lh-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 	/* Chat diagrams (Pele): bind to house tokens so dark, light, and custom
@@ -145,6 +150,10 @@
 	--lh-inset-top: inset 0 1px 0 color-mix(in oklab, white 72%, transparent);
 	--lh-surface-sunken: color-mix(in oklab, var(--background) 96%, black);
 	--lh-border-subtle: color-mix(in oklab, var(--border) 82%, var(--background));
+	--lh-code-well: color-mix(in oklab, var(--background) 96%, black);
+	--lh-transcript-heading: color-mix(in srgb, var(--foreground) 90%, var(--background));
+	--lh-transcript-quiet: color-mix(in srgb, var(--foreground) 83%, var(--background));
+	--lh-text-2: color-mix(in srgb, var(--muted-foreground) 62%, var(--foreground));
 }
 
 /* CMU Serif bold (titles) — bundled local file, no CDN dependency. */
@@ -1169,14 +1178,7 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 	}
 }
 .lh-prose [data-lh-md-code] { @apply font-mono text-sm; }
-/* The same code well for Markdown and tool payloads. On a light page the
-   tint is gentler so the well doesn't read as a heavy slab. */
-:root {
-	--lh-code-well: color-mix(in oklab, var(--background) 86%, black);
-}
-.light {
-	--lh-code-well: color-mix(in oklab, var(--background) 96%, black);
-}
+/* The same code well for Markdown and tool payloads (token defined in :root / .light above). */
 [data-streamdown="inline-code"],
 [data-streamdown="code-block"],
 [data-lh-md-code],
@@ -1383,25 +1385,6 @@ header.lh-wco-gutter div:has(> [data-testid="recording-sign"]) {
 .lh-transcript-flow > [data-transcript-anchor] {
 	flex: none;
 	block-size: 0;
-}
-
-/* Two local text registers: disclosure headings and quieter content.
-   Mix opaque inks with the page color; fading the theme's already-muted
-   text would be particularly hard to read on light themes. */
-:root {
-	--lh-transcript-heading: color-mix(in srgb, var(--foreground) 63%, var(--background));
-	--lh-transcript-quiet: color-mix(in srgb, var(--foreground) 54%, var(--background));
-	/* Secondary chrome ink: the theme's muted lifted toward the foreground
-	   ink, for the labels/hints/shortcuts/statuses that sit on hover
-	   surfaces, glass, and sunken wells — where raw muted-foreground drops
-	   under AA even when it clears on the flat page. Primary text stays
-	   --foreground; this only raises the quiet register. */
-	--lh-text-2: color-mix(in srgb, var(--muted-foreground) 58%, var(--foreground));
-}
-.light {
-	--lh-transcript-heading: color-mix(in srgb, var(--foreground) 90%, var(--background));
-	--lh-transcript-quiet: color-mix(in srgb, var(--foreground) 83%, var(--background));
-	--lh-text-2: color-mix(in srgb, var(--muted-foreground) 62%, var(--foreground));
 }
 
 /* The symmetric column padding is reserved before any actions mount. Only
