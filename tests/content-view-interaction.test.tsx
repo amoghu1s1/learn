@@ -69,9 +69,9 @@ for (const kind of ["chains", "diagram", "plan"] as const) {
 		assert.equal(frame.getAttribute("role"), kind === "chains" ? null : "region");
 		const sidebar = document.querySelector<HTMLElement>('[data-testid="sidebar"]')!;
 		assert.equal(controller.isElementEligible(sidebar), true);
-		assert.equal(sidebar.closest("[inert], [aria-hidden='true']"), null);
-		if (kind !== "chains") assert.equal(document.activeElement, document.body, "views introduce no modal initial-focus default");
-		sidebar.focus(); assert.equal(document.activeElement, sidebar, "no focus containment");
+		assert.equal(sidebar.closest("[inert], [aria-hidden='true']") === null, true);
+		if (kind !== "chains") assert.equal(document.activeElement === document.body, true, "views introduce no modal initial-focus default");
+		sidebar.focus(); assert.equal(document.activeElement === sidebar, true, "no focus containment");
 		const event = await escape(sidebar);
 		assert.equal(event.defaultPrevented, true); assert.equal(closes, 1);
 		const closeButtons = frame.querySelectorAll<HTMLButtonElement>('button[aria-label="Close"],button[aria-label="Close chains"]');
@@ -141,7 +141,7 @@ it("pans from a linked Plan node without following the click at the end of the d
 	await fire("pointerup", 32);
 	await fire("click", 32, 1);
 	assert.equal(followed, href, "a stationary click still follows the link");
-	assert.equal(popup(), null);
+	assert.equal(popup() === null, true);
 });
 
 it("a child popup owns one Escape; a refusing child consumes it without closing the content view", async () => {
@@ -188,7 +188,7 @@ it("Chains source deletion is a logically owned child and busy Escape never clos
 	assert.equal((await escape()).defaultPrevented, true);
 	assert.ok(document.querySelector('[data-testid="delete-source-dialog"]')); assert.equal(closes, 0);
 	await act(async () => { finishDelete!(); });
-	assert.equal(document.querySelector('[data-testid="delete-source-dialog"]'), null); assert.equal(closes, 0);
+	assert.equal(document.querySelector('[data-testid="delete-source-dialog"]') === null, true); assert.equal(closes, 0);
 	await escape(); assert.equal(closes, 1);
 });
 
@@ -207,7 +207,7 @@ it("the full-window picker opts out of duplicate view ownership and inherits the
 	assert.equal(controller.getTopLayer()!.kind, "modal");
 	const close = document.querySelector('[data-testid="chain-table-close"]');
 	assert.equal(close?.getAttribute("data-size"), "icon-xs");
-	assert.equal(close?.closest("header")?.lastElementChild, close);
+	assert.equal(close?.closest("header")?.lastElementChild === close, true);
 	assert.equal(document.querySelectorAll('[data-page-surface-corner-close]').length, 0);
 	const modalId = controller.getTopLayer()!.id;
 	await act(async () => { window.dispatchEvent(new dom.window.CustomEvent("lh:kbd-find")); });

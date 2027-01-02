@@ -74,7 +74,7 @@ test("adaptation off: today's stacked card, nothing measured, no layout reported
 	try {
 		const dock = host.querySelector('[data-testid="question-dock"]')!;
 		assert.equal(dock.getAttribute("data-question-layout"), "stacked");
-		assert.equal(host.querySelector('[data-testid="question-columns"]'), null);
+		assert.equal(host.querySelector('[data-testid="question-columns"]') === null, true);
 		const scroll = dock.querySelector("[data-dock-scroll-area]")!;
 		assert.ok(scroll.querySelector("[data-question-part]") && scroll.querySelector("[data-question-options]"));
 		// Confidence has no box of its own: it follows the options inside the
@@ -87,7 +87,7 @@ test("adaptation off: today's stacked card, nothing measured, no layout reported
 		assert.equal(/border-t|px-4/.test(confidence.className), false, "no separator, no second side padding");
 		assert.equal(measurements, 0);
 		assert.ok(layouts.every((l) => l === null));
-		assert.equal(document.querySelector("[data-question-layout-probe]"), null);
+		assert.equal(document.querySelector("[data-question-layout-probe]") === null, true);
 	} finally { await act(async () => root.unmount()); host.remove(); }
 });
 
@@ -104,7 +104,7 @@ test("adaptation on: question left, options + confidence right (one scroller), t
 		assert.ok(grid.hasAttribute("data-dock-height-region"), "the row is the dock's height-variable region");
 		const [left, right] = [...grid.children] as HTMLElement[];
 		assert.ok(left!.querySelector("[data-question-part]"));
-		assert.equal(left!.querySelector("[data-question-options]"), null);
+		assert.equal(left!.querySelector("[data-question-options]") === null, true);
 		assert.ok(right!.querySelector("[data-question-options]"));
 		// Confidence scrolls with the options, as stacked (owner): both
 		// inside the answer column's one scroller, nothing pinned beside it.
@@ -118,9 +118,9 @@ test("adaptation on: question left, options + confidence right (one scroller), t
 		assert.equal(confidence.className.includes("border-t"), false);
 		assert.ok(right!.className.split(" ").includes("justify-center"));
 		// "Your thinking" stays outside the columns.
-		assert.equal(grid.querySelector('[data-testid="thinking-field"]'), null);
+		assert.equal(grid.querySelector('[data-testid="thinking-field"]') === null, true);
 		assert.ok(dock.querySelector('[data-testid="thinking-field"]'));
-		assert.equal(document.querySelector("[data-question-layout-probe]"), null, "the probe is removed after measuring");
+		assert.equal(document.querySelector("[data-question-layout-probe]") === null, true, "the probe is removed after measuring");
 
 		const before = measurements;
 		const reported = layouts.length;

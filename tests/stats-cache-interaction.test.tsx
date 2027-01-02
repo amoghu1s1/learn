@@ -55,7 +55,7 @@ test("cache hit rate appears only inside expanded session stats, follows the ses
 		await act(async () => render([turn(900)]));
 		const collapsedSummary = figures();
 		assert.equal(collapsedSummary, "42k·—");
-		assert.equal(cacheRow(), null);
+		assert.equal(cacheRow() === null, true);
 		assert(!host.textContent?.includes("Cache hit rate"), "no new chip in the collapsed bar");
 
 		await act(async () => summary().click());
@@ -64,7 +64,7 @@ test("cache hit rate appears only inside expanded session stats, follows the ses
 		assert(detail.contains(cacheRow()));
 		assert.equal(detail.parentElement, host.querySelector('[data-testid="session-body"]'), "portal stays in the session's local paint stratum");
 		await act(async () => cacheRow()!.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true })));
-		assert.equal(statsDetail(), detail, "pointerdown inside the portaled panel stays open");
+		assert.equal(statsDetail() === detail, true, "pointerdown inside the portaled panel stays open");
 		const labels = [...detail.querySelectorAll(".flex.justify-between > span:first-child")].map((el) => el.textContent);
 		assert.deepEqual(labels.slice(0, 3), ["Context (last call)", "Total cost", "Cache hit rate"]);
 		assert.equal(figures(), collapsedSummary);
@@ -72,14 +72,14 @@ test("cache hit rate appears only inside expanded session stats, follows the ses
 		// A view may open asynchronously with no outside pointerdown. It must
 		// cover the stats portal as well as its originating native controls.
 		await act(async () => render([turn(900)], true));
-		assert.equal(statsDetail(), detail);
+		assert.equal(statsDetail() === detail, true);
 		assert(detail.hasAttribute("inert"));
 		assert.equal(detail.getAttribute("aria-hidden"), "true");
 		assert(summary().closest('[inert]'));
 		const foreground = host.querySelector<HTMLElement>('[data-testid="newer-view"]')!;
 		assert(Number(foreground.style.zIndex) > Number((detail as HTMLElement).style.zIndex));
 		await act(async () => render([turn(900)]));
-		assert.equal(statsDetail(), detail);
+		assert.equal(statsDetail() === detail, true);
 		assert(!detail.hasAttribute("inert"));
 		assert(!detail.hasAttribute("aria-hidden"));
 
@@ -89,31 +89,31 @@ test("cache hit rate appears only inside expanded session stats, follows the ses
 
 		for (const turns of [[], [turn(undefined, undefined)], [turn(0)], [turn(0, 900)]]) {
 			await act(async () => render(turns));
-			assert.equal(cacheRow(), null, "unknown, empty, all-zero and write-only records stay hidden even while expanded");
+			assert.equal(cacheRow() === null, true, "unknown, empty, all-zero and write-only records stay hidden even while expanded");
 		}
 		await act(async () => render([turn(900)]));
 		assert.equal(cacheRow()?.textContent, "Cache hit rate90.0%");
 		await act(async () => summary().click());
-		assert.equal(statsDetail(), null);
-		assert.equal(cacheRow(), null);
+		assert.equal(statsDetail() === null, true);
+		assert.equal(cacheRow() === null, true);
 		assert.equal(figures(), collapsedSummary);
 
 		await act(async () => summary().click());
 		await act(async () => summary().dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true })));
 		assert(statsDetail(), "pointerdown on the toggle stays inside");
 		await act(async () => host.querySelector('[data-testid="stats-model"]')!.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true })));
-		assert.equal(statsDetail(), null, "the sibling model control counts as outside");
+		assert.equal(statsDetail() === null, true, "the sibling model control counts as outside");
 		assert.equal(summary().getAttribute("aria-expanded"), "false");
 
 		await act(async () => summary().click());
 		await act(async () => document.body.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true })));
-		assert.equal(statsDetail(), null, "outside pointer closes the portal");
+		assert.equal(statsDetail() === null, true, "outside pointer closes the portal");
 
 		await act(async () => summary().click());
 		const escape = new dom.window.Event("keydown", { bubbles: true, cancelable: true });
 		Object.assign(escape, { key: "Escape" });
 		await act(async () => summary().dispatchEvent(escape));
-		assert.equal(statsDetail(), null, "Escape closes the portal via the interaction layer");
+		assert.equal(statsDetail() === null, true, "Escape closes the portal via the interaction layer");
 		assert(escape.defaultPrevented);
 		assert.equal(summary().getAttribute("aria-expanded"), "false");
 	} finally {

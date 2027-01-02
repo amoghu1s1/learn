@@ -144,7 +144,7 @@ describe("DispatchCard elapsed timer", () => {
 		});
 		const card = () => dom.document.querySelector('[data-testid="dispatch-card"]');
 		assert.match(dom.document.querySelector('[data-testid="dispatch-unavailable"]')!.textContent!, /Status unavailable/);
-		assert.equal(card(), null);
+		assert.equal(card() === null, true);
 		assert.equal(clock.active.size, 0);
 		await clock.advanceSeconds(5);
 
@@ -155,7 +155,7 @@ describe("DispatchCard elapsed timer", () => {
 				</JobsContext.Provider>,
 			);
 		});
-		assert.equal(dom.document.querySelector('[data-testid="dispatch-unavailable"]'), null);
+		assert.equal(dom.document.querySelector('[data-testid="dispatch-unavailable"]') === null, true);
 		assert.match(card()!.textContent!, /· 5s/);
 		assert.equal(clock.active.size, 1);
 		await clock.advanceSeconds(2);
@@ -179,7 +179,7 @@ describe("DispatchCard elapsed timer", () => {
 		assert.ok(card);
 		assert.doesNotMatch(card.textContent!, /· \d+s\b/);
 		const progress = card.querySelector('[data-testid="dispatch-activity-line"]');
-		assert.equal(progress?.parentElement, card, "progress shares the worker's row");
+		assert.equal(progress?.parentElement === card, true, "progress shares the worker's row");
 		assert.equal(progress?.textContent, "· building interactive demo");
 		assert.equal(clock.active.size, 0);
 	});

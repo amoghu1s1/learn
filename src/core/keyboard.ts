@@ -25,6 +25,7 @@ export type KeyAction =
 	| "open-model-picker"
 	| "cycle-thinking"
 	| "toggle-sidebar"
+	| "switch-profile"
 	| "toggle-right-panel"
 	| "close-right-panel-tab"
 	| "sessions-search"
@@ -75,6 +76,7 @@ export const KEYBOARD_ACTIONS: readonly KeyActionDef[] = [
 	{ id: "open-model-picker", label: "Model selector", scope: "chat", binding: "mod+k" },
 	{ id: "cycle-thinking", label: "Cycle thinking level", scope: "chat", binding: "shift+tab" },
 	{ id: "toggle-sidebar", label: "Toggle sessions sidebar", scope: "global", binding: "mod+b" },
+	{ id: "switch-profile", label: "Switch profile", scope: "global", binding: "mod+shift+w" },
 	{ id: "toggle-right-panel", label: "Toggle right panel", scope: "global", binding: "mod+shift+b" },
 	{ id: "close-right-panel-tab", label: "Close right panel tab", scope: "right-panel", binding: "mod+w" },
 	{ id: "sessions-search", label: "Search sessions", scope: "global", binding: "mod+shift+f" },

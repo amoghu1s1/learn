@@ -38,6 +38,8 @@ export interface ServerEvents {
 	"plugins-changed": { communityEnabled?: boolean };
 	/** Live-only, plugin-scoped notifications. Reconnect requires snapshot resync. */
 	"plugin-message": { pluginId: string; topic: string; data?: unknown };
+	/** The active profile switched server-side. Open tabs reload cleanly. */
+	"profile-changed": { profileId: string; profileName: string; epoch: number };
 }
 
 export type ServerEventType = keyof ServerEvents;
@@ -57,6 +59,7 @@ export const SERVER_EVENT_TYPES = [
 	"compaction-changed",
 	"plugins-changed",
 	"plugin-message",
+	"profile-changed",
 ] as const satisfies readonly ServerEventType[];
 
 /** One notification: distribute over the vocabulary so narrowing `type`

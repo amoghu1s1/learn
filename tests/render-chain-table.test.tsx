@@ -337,7 +337,7 @@ describe("ChainTableBody — chain rows (chips + connectors)", () => {
 		assert.ok(row.querySelector('[aria-label="Copy code"]'));
 		assert.ok(row.querySelector('[data-testid="md-code"]')?.textContent?.includes('const text = "\\n";'));
 		assert.ok(row.querySelector("table"));
-		assert.equal(row.querySelector("img"), null);
+		assert.equal(row.querySelector("img") === null, true);
 		assert.ok(row.innerHTML.includes("[Image blocked: untrusted]"));
 		const prose = row.querySelector(".lh-prose")!;
 		for (const token of ["[--font-prose:var(--font-ui)]", "[--lh-prose-size:var(--text-xs)]",

@@ -330,7 +330,7 @@ describe("activity section render", () => {
 			assert.match(dom.document.querySelector("[data-testid='activity-blob-detail']")!.textContent!, /Stopping…/);
 			await act(async () => { finish(Response.json({ ok: true })); });
 			await act(async () => { root.render(<ActivitySection feed={{ jobs: [], extractions: [] }} />); });
-			assert.equal(dom.document.querySelector("[data-testid='activity-abort']"), null, "settled feed removes the control");
+			assert.equal(dom.document.querySelector("[data-testid='activity-abort']") === null, true, "settled feed removes the control");
 		} finally {
 			finish(Response.json({ ok: true }));
 			await act(async () => root.unmount());

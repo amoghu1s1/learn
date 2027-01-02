@@ -79,7 +79,7 @@ describe("SettingsDialog (the designed surface, SSR)", () => {
 			assert.equal(icon.getAttribute("aria-hidden"), "true");
 			assert.equal(icon.getAttribute("focusable"), "false");
 			assert.equal(icon.getAttribute("stroke"), "currentColor", "inherits the themed row color");
-			assert.equal(icon.querySelector("title"), null, "icon must not add a second accessible label");
+			assert.equal(icon.querySelector("title") === null, true, "icon must not add a second accessible label");
 		}
 	});
 

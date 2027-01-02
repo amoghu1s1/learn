@@ -905,3 +905,35 @@ export function listJobs(chatId: string): JobRecord[] {
 	if (process.env.NODE_ENV !== "test") recoverStaleJobs();
 	return stores.jobStore.listJobs(chatId);
 }
+
+/** True while any wake queue, user steer, live agent, pump, or respawn is active. */
+export function hasActiveWakeWork(): boolean {
+	const s = state();
+	if (s.pumping.size > 0 || s.liveAgents.size > 0 || (s.preparingRespawns?.size ?? 0) > 0) return true;
+	for (const queue of s.queues.values()) {
+		if (queue.length > 0) return true;
+	}
+	for (const steers of s.userSteers.values()) {
+		if (steers.length > 0) return true;
+	}
+	return false;
+}
+
+/** Clear all in-memory wake-pipeline registries (profile-switch teardown after busy-guard). */
+export function resetWakePipeline(): void {
+	const s = state();
+	for (const queue of s.queues.values()) {
+		for (const entry of queue) {
+			entry.detachAuthority?.();
+			entry.resolve();
+		}
+	}
+	s.queues.clear();
+	s.userSteers.clear();
+	s.liveAgents.clear();
+	s.pumping.clear();
+	s.preparingRespawns?.clear();
+	s.failedHandoffs.clear();
+	s.automaticDeferred = new WeakSet();
+	s.lastSweepAt = 0;
+}

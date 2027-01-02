@@ -397,8 +397,8 @@ describe("render smoke tests", () => {
 		assert.ok(rail.classList.contains("border-l-[calc(3ch-14px)]"));
 		assert.equal(rail.querySelector(".whitespace-pre-wrap")?.textContent, text);
 		assert.equal(rail.textContent, `Your answer${text}`);
-		assert.equal(rail.querySelector("button"), null);
-		assert.equal(document.querySelector('[data-testid="your-thinking"]'), null);
+		assert.equal(rail.querySelector("button") === null, true);
+		assert.equal(document.querySelector('[data-testid="your-thinking"]') === null, true);
 		assert.equal(!!document.querySelector('[data-testid="tucked-answer"]'), kind === "explain");
 	});
 

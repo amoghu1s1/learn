@@ -206,6 +206,6 @@ test("clearing or typing whitespace in custom API key input keeps API key mode s
 		byTestid<HTMLButtonElement>("custom-endpoint-row-btn").click();
 	});
 	await selectMode("keyless");
-	assert.equal(host!.querySelector('[data-testid="custom-key-input"]'), null, "explicitly switching to Keyless hides the key input");
+	assert.equal(host!.querySelector('[data-testid="custom-key-input"]') === null, true, "explicitly switching to Keyless hides the key input");
 	assert.equal(connectRequests.length, 2, "selecting a mode does not itself save");
 });

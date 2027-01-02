@@ -124,7 +124,7 @@ test("drop uploads files to /api/attachments and inserts returned paths at the f
 	const expected = ["/data/attachments/a/course notes.pdf", "/data/attachments/b/board.png"].map(quoteFilePath).join(" ");
 	assert.equal(f.value, `read ${expected} this`);
 	assert.equal(readPathInput(f.editor), f.value);
-	assert.equal(f.doc.activeElement, f.editor);
+	assert.equal(f.doc.activeElement === f.editor, true);
 	assert.deepEqual(f.appends, []);
 	assert.equal(f.status, "");
 	assert.equal(f.submits, 0);
@@ -185,7 +185,7 @@ test("nested enter/leave depth keeps the drop indicator until the zone is left",
 	await f.event("dragleave", transfer);
 	assert.ok(f.doc.querySelector('[data-testid="file-path-drop-indicator"]'));
 	await f.event("dragleave", transfer);
-	assert.equal(f.doc.querySelector('[data-testid="file-path-drop-indicator"]'), null);
+	assert.equal(f.doc.querySelector('[data-testid="file-path-drop-indicator"]') === null, true);
 });
 
 test("the host content root reports the real main column and clears on unmount", async () => {

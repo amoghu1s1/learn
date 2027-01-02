@@ -186,7 +186,7 @@ describe("composer attach button", () => {
 		f.caret(4);
 		await act(async () => { f.button.click(); });
 		await f.clickMenu("attachment-reference-folder");
-		assert.equal(f.doc.querySelector('[data-testid="attachment-popup"]'), null);
+		assert.equal(f.doc.querySelector('[data-testid="attachment-popup"]') === null, true);
 		assert.ok(f.value.includes(quoteFilePath("/home/amogh/course/")), f.value);
 	});
 
@@ -203,7 +203,7 @@ describe("composer attach button", () => {
 		input.value = "~/projects/lh";
 		await f.clickMenu("attachment-folder-insert");
 		assert.ok(f.value.includes(quoteFilePath("~/projects/lh/")), f.value);
-		assert.equal(f.doc.querySelector('[data-testid="attachment-popup"]'), null);
+		assert.equal(f.doc.querySelector('[data-testid="attachment-popup"]') === null, true);
 	});
 
 	it("Reference folder cancelled closes quietly without changing the draft", async () => {
@@ -212,8 +212,8 @@ describe("composer attach button", () => {
 		});
 		await act(async () => { f.button.click(); });
 		await f.clickMenu("attachment-reference-folder");
-		assert.equal(f.doc.querySelector('[data-testid="attachment-popup"]'), null);
-		assert.equal(f.doc.querySelector('[data-testid="attachment-folder-path-input"]'), null);
+		assert.equal(f.doc.querySelector('[data-testid="attachment-popup"]') === null, true);
+		assert.equal(f.doc.querySelector('[data-testid="attachment-folder-path-input"]') === null, true);
 		assert.equal(f.value, "readthis");
 	});
 

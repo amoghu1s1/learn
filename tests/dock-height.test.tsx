@@ -221,7 +221,7 @@ describe("measured question/practice DOM and observer lifecycle", () => {
 			Object.assign(sizes, { block: 104, viewport: 44, body: 44, shell: 44, content: 42 });
 			await render({ practice: true, expanded: false });
 			const collapsedObserver = observers.at(-1)!;
-			assert.equal(host.querySelector('[data-dock-scroll-area]'), null);
+			assert.equal(host.querySelector('[data-dock-scroll-area]') === null, true);
 			resetSizes();
 			await render({ practice: true, expanded: true });
 			assert.equal(collapsedObserver.disconnected, true);

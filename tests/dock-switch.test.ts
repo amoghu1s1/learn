@@ -102,7 +102,7 @@ test("only visible focus gets priority: scroll clips can hide a focused editor w
 		assert.equal(visibleFocused(root), editor, "the whole editor is visible");
 		boxes.get(viewport)!.height = 250;
 		assert.equal(visibleFocused(root), null, "an outer clip also counts");
-		assert.equal(dom.document.activeElement, editor, "the focus snapshot never blurs the editor");
+		assert.equal(dom.document.activeElement === editor, true, "the focus snapshot never blurs the editor");
 	} finally {
 		Reflect.deleteProperty(dom.document, "activeElement");
 		dom.document.body.replaceChildren();

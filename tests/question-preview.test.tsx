@@ -373,7 +373,7 @@ describe("probe conclusion Markdown", () => {
 			await act(async () => root.render(<ProbeDoneCard part={{ state: "output-available", input: { assessment: {
 				strands: [...input.assessment.strands, { strand: "Second $x$", assessment: "Second assessment" }],
 			} }, output: { ok: true } }} />));
-			assert.equal(host.querySelector("details"), card);
+			assert.equal(host.querySelector("details") === card, true);
 			assert.ok(card.hasAttribute("open"));
 			assert.ok(card.querySelector("summary")?.textContent.includes("2 strands"));
 			assert.ok(card.textContent.includes("Second assessment"));

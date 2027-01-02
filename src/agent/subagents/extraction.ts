@@ -709,6 +709,17 @@ export function clearExtractionError(chatId: string): void {
 	extractionErrors().delete(chatId);
 }
 
+/** Clear all recorded extraction errors (profile-switch teardown). */
+export function clearAllExtractionErrors(): void {
+	extractionErrors().clear();
+}
+
+/** True while any extraction run or source claim is active. */
+export function hasActiveExtractions(): boolean {
+	const r = runs();
+	return r.running.size > 0 || r.inFlight.size > 0 || (r.chatClaims?.size ?? 0) > 0;
+}
+
 /** True while a chat extraction is starting (inFlight) or registered in the run table. */
 export function isChatExtractionRunning(chatId: string): boolean {
 	const r = runs();

@@ -111,7 +111,7 @@ describe("GraphChromeRow — the empty-graph ruling (owner, 2026-09-25)", () => 
 			await act(async () => requests[0]!.resolve(Response.json({ error: "Unavailable" }, { status: 503 })));
 			assert.ok(host.textContent?.includes(failure));
 			assert.ok(!host.textContent?.includes(prompt));
-			assert.equal(host.querySelector('[aria-busy="true"]'), null);
+			assert.equal(host.querySelector('[aria-busy="true"]') === null, true);
 
 			const rejected = await refresh();
 			await act(async () => rejected.reject(new Error("Offline")));
@@ -122,7 +122,7 @@ describe("GraphChromeRow — the empty-graph ruling (owner, 2026-09-25)", () => 
 			await act(async () => recovered.resolve(Response.json(empty)));
 			assert.ok(host.textContent?.includes(prompt));
 			assert.ok(!host.textContent?.includes(failure));
-			assert.equal(host.querySelector('[aria-busy="true"]'), null);
+			assert.equal(host.querySelector('[aria-busy="true"]') === null, true);
 
 			const refetch = await refresh();
 			assert.ok(host.textContent?.includes(prompt), "keep the known empty snapshot while refreshing");
@@ -198,7 +198,7 @@ describe("node detail card text", () => {
 		assert.equal(document.querySelector("strong")?.textContent, "Meaning");
 		assert.equal(document.querySelector('[data-streamdown="inline-code"]')?.textContent, "literal");
 		assert.ok(document.querySelector("table"), "ordinary Markdown tables use the shared renderer");
-		assert.equal(document.querySelector("img"), null, "node content cannot load a remote image");
+		assert.equal(document.querySelector("img") === null, true, "node content cannot load a remote image");
 		assert.ok(html.includes("[Image blocked: untrusted]"));
 		assert.deepEqual(source, before);
 	});

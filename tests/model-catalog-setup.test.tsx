@@ -75,10 +75,10 @@ afterEach(async () => {
 test("cold setup is loading, not keyless; failure/Retry does not invent a key stage", async () => {
 	installFetch(); await render(setup());
 	assert.ok(element("setup-stage-loading"));
-	assert.equal(document.querySelector('[data-testid="setup-stage-keys"]'), null);
+	assert.equal(document.querySelector('[data-testid="setup-stage-keys"]') === null, true);
 	await answer(0, null);
 	assert.ok(element("setup-catalog-error"));
-	assert.equal(document.querySelector('[data-testid="setup-stage-keys"]'), null);
+	assert.equal(document.querySelector('[data-testid="setup-stage-keys"]') === null, true);
 	await click("setup-retry"); assert.ok(element("setup-stage-loading"));
 	const empty = catalog(false); empty.slots = { strong: null, cheap: null, vision: null };
 	await answer(1, empty); assert.ok(element("setup-stage-keys"));
@@ -137,7 +137,7 @@ test("a connected ChatGPT account can report a discovery error and recover on Re
 	failed.providers = [{ id: "chatgpt", envVar: "", keyPresent: true, catalogError: "The ChatGPT account model catalog is unavailable." }];
 	await answer(0, failed);
 	assert.match(element("setup-catalog-error").textContent ?? "", /model catalog is unavailable/);
-	assert.equal(document.querySelector('[data-testid="setup-stage-loading"]'), null);
+	assert.equal(document.querySelector('[data-testid="setup-stage-loading"]') === null, true);
 	await click("setup-retry");
 	assert.equal(requests.length, 2);
 	const recovered = catalog();
@@ -146,7 +146,7 @@ test("a connected ChatGPT account can report a discovery error and recover on Re
 	recovered.slots = failed.slots;
 	await answer(1, recovered);
 	assert.ok(element("setup-stage-pickers"));
-	assert.equal(document.querySelector('[data-testid="setup-catalog-error"]'), null);
+	assert.equal(document.querySelector('[data-testid="setup-catalog-error"]') === null, true);
 });
 
 test("cached setup is immediately usable; fresh metadata/untouched slots update without wiping model or thinking edits; failed refresh still allows exact-ID Save", async () => {
@@ -154,7 +154,7 @@ test("cached setup is immediately usable; fresh metadata/untouched slots update 
 	await render(<><Reader />{setup()}</>);
 	assert.equal(requests.length, 2);
 	assert.ok(element("setup-stage-pickers"));
-	assert.equal(document.querySelector('[data-testid="setup-stage-keys"]'), null);
+	assert.equal(document.querySelector('[data-testid="setup-stage-keys"]') === null, true);
 	assert.equal(element("setup-trigger-strong").textContent, "model:free▾");
 	await click("setup-trigger-strong"); await click("model-option-claude-opus-5-5");
 	await click("setup-thinking-strong"); await click("thinking-option-medium");
@@ -183,17 +183,17 @@ test("zero providers always means exclusive connection stage; reconnect with all
 	await click("setup-trigger-strong");
 	await act(async () => notifySettingsSaved("keys"));
 	assert.ok(element("setup-stage-loading"));
-	assert.equal(document.querySelector('[data-testid="model-option-claude-opus-5-5"]'), null);
+	assert.equal(document.querySelector('[data-testid="model-option-claude-opus-5-5"]') === null, true);
 	await answer(2, catalog(false));
 	assert.ok(element("setup-stage-keys"));
-	assert.equal(document.querySelector('[data-testid="setup-stage-pickers"]'), null);
-	assert.equal(document.querySelector('[data-testid="setup-add-provider"]'), null);
-	assert.equal(document.querySelector('[data-testid="setup-save"]'), null);
+	assert.equal(document.querySelector('[data-testid="setup-stage-pickers"]') === null, true);
+	assert.equal(document.querySelector('[data-testid="setup-add-provider"]') === null, true);
+	assert.equal(document.querySelector('[data-testid="setup-save"]') === null, true);
 	await act(async () => notifySettingsSaved("keys"));
 	const other = catalog(false); other.providers = [{ id: "other", envVar: "OTHER_KEY", keyPresent: true }];
 	await answer(3, other);
 	assert.equal(closed, 1); assert.equal(completed, 0); assert.deepEqual(writes, []);
-	assert.equal(document.querySelector('[data-testid="setup-dialog"]'), null, "no intermediate picker frame after reconnect");
+	assert.equal(document.querySelector('[data-testid="setup-dialog"]') === null, true, "no intermediate picker frame after reconnect");
 });
 
 test("cold saved disconnected pins still enter the provider stage, without any model-selector frame", async () => {
@@ -231,7 +231,7 @@ for (const count of [0, 1, 2]) test(`connecting with ${count} saved slots only r
 	assert.ok(element("setup-stage-keys"));
 	const connected = { ...before, models: [{ ...b, provider: "other" }], providers: [{ id: "other", envVar: "OTHER_KEY", keyPresent: true }] };
 	await act(async () => notifySettingsSaved("keys")); await answer(2, connected);
-	assert.ok(element("setup-stage-pickers")); assert.equal(document.querySelector('[data-testid="setup-stage-keys"]'), null); assert.equal(closed, 0);
+	assert.ok(element("setup-stage-pickers")); assert.equal(document.querySelector('[data-testid="setup-stage-keys"]') === null, true); assert.equal(closed, 0);
 	for (const slot of ["strong", "cheap", "vision"] as const) {
 		if (before.slots[slot]) continue;
 		await click(`setup-trigger-${slot}`); await click("model-option-claude-opus-5-5");
@@ -250,7 +250,7 @@ test("a partial setup's model/thinking edits survive exclusive provider recovery
 	await click("setup-trigger-strong"); await click("model-option-claude-opus-5-5");
 	await click("setup-thinking-strong"); await click("thinking-option-medium");
 	await act(async () => notifySettingsSaved("keys")); await answer(2, { ...before, models: [], providers: [] });
-	assert.ok(element("setup-stage-keys")); assert.equal(document.querySelector('[data-testid="setup-stage-pickers"]'), null);
+	assert.ok(element("setup-stage-keys")); assert.equal(document.querySelector('[data-testid="setup-stage-pickers"]') === null, true);
 	await act(async () => notifySettingsSaved("keys")); await answer(3, before);
 	assert.equal(element("setup-trigger-strong").textContent, "claude-opus-5-5▾");
 	assert.equal(element("setup-thinking-strong").textContent?.trim(), "medium▾");
@@ -340,8 +340,8 @@ test("blocked session recovery opens its ordinary picker, never changes Strong o
 	assert.equal(selectedModelUnavailable(body, selected), true);
 	assert.deepEqual(sessionWrites, []);
 	await act(async () => openModelPicker());
-	assert.ok(element("model-menu")); assert.equal(document.querySelector('[data-testid="setup-dialog"]'), null);
-	assert.equal(document.querySelector('[data-testid="model-option-vendor_model_free"]'), null);
+	assert.ok(element("model-menu")); assert.equal(document.querySelector('[data-testid="setup-dialog"]') === null, true);
+	assert.equal(document.querySelector('[data-testid="model-option-vendor_model_free"]') === null, true);
 	await click("model-option-claude-opus-5-5");
 	assert.deepEqual(sessionWrites, [{ model: { provider: "other", id: b.id }, thinkingLevel: "xhigh" }]);
 	assert.equal(selected, `other:${b.id}`); assert.deepEqual(globals, { strong: body.slots.strong });
@@ -376,7 +376,7 @@ for (const result of ["override", "legacy", "http-failure", "network-failure"] a
 	const expected = result === "legacy" ? `${a.provider}:${a.id}` : result === "override" ? `other:${b.id}` : undefined;
 	assert.equal(identities.at(-1), expected);
 	assert.equal(selectedModelUnavailable(snapshot.catalog, identities.at(-1)), result === "legacy", "only a confirmed legacy record may inherit the unavailable Strong pin");
-	assert.equal(document.querySelector('[data-testid="model-menu"]'), null);
+	assert.equal(document.querySelector('[data-testid="model-menu"]') === null, true);
 	assert.deepEqual(writes, []);
 });
 
@@ -418,7 +418,7 @@ test("cache retention is hidden by default, slot-specific, resettable, and prese
 	await render(<Settings />); await answer(1, catalog());
 	assert.equal(element("models-advanced").textContent, "Show advanced settings");
 	assert.equal(element("models-advanced").getAttribute("aria-expanded"), "false");
-	assert.equal(document.querySelector('[data-testid="slot-cache-strong"]'), null);
+	assert.equal(document.querySelector('[data-testid="slot-cache-strong"]') === null, true);
 	assert.equal(changes.length, 0, "mounting untouched controls writes nothing");
 	await click("models-advanced");
 	assert.equal(element("models-advanced").textContent, "Hide advanced settings");
@@ -429,7 +429,7 @@ test("cache retention is hidden by default, slot-specific, resettable, and prese
 	const escape = new dom.window.Event("keydown", { bubbles: true, cancelable: true });
 	Object.assign(escape, { key: "Escape" });
 	await act(async () => { element("slot-cache-menu-strong").dispatchEvent(escape); });
-	assert.equal(document.querySelector('[data-testid="slot-cache-menu-strong"]'), null);
+	assert.equal(document.querySelector('[data-testid="slot-cache-menu-strong"]') === null, true);
 	assert.equal(escape.defaultPrevented, true, "Escape is claimed before the outer dialog's document listener");
 	for (const value of ["short", "none", "long", "default"]) {
 		await click("slot-cache-strong");
@@ -448,11 +448,11 @@ test("cache retention is hidden by default, slot-specific, resettable, and prese
 	assert.equal(changes.at(-1)?.strong?.cacheRetention, "long");
 	await click("slot-cache-strong");
 	await click("models-advanced");
-	assert.equal(document.querySelector('[data-testid="slot-cache-menu-strong"]'), null, "collapse also closes the portaled menu");
+	assert.equal(document.querySelector('[data-testid="slot-cache-menu-strong"]') === null, true, "collapse also closes the portaled menu");
 	await click("models-advanced");
 	assert.equal(element("slot-cache-strong").textContent, "Cache: long", "hiding did not reset the preference");
 	await render(<Settings key="new-open" />);
-	assert.equal(document.querySelector('[data-testid="slot-cache-strong"]'), null, "a new settings mount starts collapsed");
+	assert.equal(document.querySelector('[data-testid="slot-cache-strong"]') === null, true, "a new settings mount starts collapsed");
 });
 
 test("initial setup exposes no advanced controls and preserves all saved retention preferences on Save", async () => {
@@ -462,8 +462,8 @@ test("initial setup exposes no advanced controls and preserves all saved retenti
 	body.slots.cheap!.cacheRetention = "short";
 	body.slots.vision!.cacheRetention = "none";
 	await warm(body); await render(<><Reader />{setup()}</>); await answer(1, body);
-	assert.equal(document.querySelector('[data-testid="models-advanced"]'), null);
-	assert.equal(document.querySelector('[data-testid^="slot-cache-"]'), null);
+	assert.equal(document.querySelector('[data-testid="models-advanced"]') === null, true);
+	assert.equal(document.querySelector('[data-testid^="slot-cache-"]') === null, true);
 	await click("setup-trigger-strong"); await click("model-option-claude-opus-5-5");
 	await click("setup-save");
 	assert.equal(writes[0]?.strong?.cacheRetention, "long");

@@ -35,6 +35,22 @@ const SIDE_CHAT_PROMPT = readFileSync(new URL("./prompt.md", import.meta.url), "
 
 let cachedStore: { db: unknown; store: SideChatStore } | undefined;
 
+const SIDE_CHAT_ACTIVE_KEY = "__lhActiveSideChats" as const;
+
+function sideChatActiveHost(): { [SIDE_CHAT_ACTIVE_KEY]?: number } {
+	return globalThis as typeof globalThis & { [SIDE_CHAT_ACTIVE_KEY]?: number };
+}
+
+/** Number of side-chat SSE responses currently streaming (profile-switch busy guard). */
+export function activeSideChatCount(): number {
+	return sideChatActiveHost()[SIDE_CHAT_ACTIVE_KEY] ?? 0;
+}
+
+function adjustActiveSideChats(delta: number): void {
+	const host = sideChatActiveHost();
+	host[SIDE_CHAT_ACTIVE_KEY] = Math.max(0, (host[SIDE_CHAT_ACTIVE_KEY] ?? 0) + delta);
+}
+
 export interface SideChatsRouteContext {
 	store: SideChatStore;
 	getChat: (chatId: string) => { id: string; messages: readonly LhMessage[] } | null;
@@ -87,6 +103,7 @@ function sseResponse(
 	const body = new ReadableStream<Uint8Array>({
 		async start(stream) {
 			let closed = false;
+			adjustActiveSideChats(1);
 			const send = (event: string, data: unknown) => {
 				if (closed) return;
 				try {
@@ -100,6 +117,7 @@ function sseResponse(
 			} catch (error) {
 				send("error", { error: error instanceof Error ? error.message : String(error) });
 			} finally {
+				adjustActiveSideChats(-1);
 				if (!closed) {
 					closed = true;
 					try {

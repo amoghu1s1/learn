@@ -35,7 +35,7 @@ for (const [name, surface] of Object.entries(surfaces)) describe(`streaming math
 		const document = documentFor(surface(`${source}\n\nTAIL`));
 		assert.deepEqual(annotations(document), [tex]);
 		assert.ok(document.querySelector(".katex-html"));
-		assert.equal(document.querySelector(".katex-mathml, math"), null);
+		assert.equal(document.querySelector(".katex-mathml, math") === null, true);
 		assert.ok(document.body.textContent.includes("TAIL"));
 		assert.ok(!document.body.textContent.includes("[blocked]"));
 		assert.equal(document.querySelectorAll(".katex-error").length, 0);

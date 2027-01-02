@@ -103,7 +103,7 @@ it("Settings remains painted, mounted and stateful beneath a child; one Escape r
 	assert.equal(content.scrollTop, 47); assert.equal(f.settingsReads(), 1);
 	await new Promise(resolve => setTimeout(resolve, 5));
 	assert.ok(document.activeElement === invoker, `focus returned to ${document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName}`);
-	await f.escape(); assert.equal(document.querySelector('[data-testid="settings-dialog"]'), null);
+	await f.escape(); assert.equal(document.querySelector('[data-testid="settings-dialog"]') === null, true);
 });
 
 for (const outcome of ["blocked", "handled-without-close", "pending"] as const) {

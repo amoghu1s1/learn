@@ -160,7 +160,7 @@ it("resolves an app-root widget popup's modal ownership from its DOM anchor", as
 	assert.equal(f.controller().isElementEligible(popup), true);
 	assert.equal(f.controller().isPopupOrigin(anchorRef.current), true);
 	assert.equal(popup.closest("[role='dialog']")?.getAttribute("data-interaction-layer"), "widget-modal");
-	assert.equal(popup.closest(".animated-overflow-frame"), null);
+	assert.equal(popup.closest(".animated-overflow-frame") === null, true);
 });
 
 it("routes React leaf Escape before modal dismissal and still delivers prevented Tab", async () => {

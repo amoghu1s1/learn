@@ -19,8 +19,8 @@ test("raster images reuse the figure viewport without SVG markup, white backing 
 	assert.equal(overlay.getAttribute("aria-label"), "Image focus");
 	assert.equal(overlay.querySelector("img")?.getAttribute("src"), source);
 	assert.equal(overlay.querySelector("img")?.getAttribute("draggable"), "false");
-	assert.equal(overlay.querySelector("svg image"), null);
-	assert.equal(overlay.querySelector("[data-lh-overlay-chart]"), null);
+	assert.equal(overlay.querySelector("svg image") === null, true);
+	assert.equal(overlay.querySelector("[data-lh-overlay-chart]") === null, true);
 	assert.ok(overlay.querySelector('[aria-label="Zoom in"]'));
 	assert.ok(overlay.querySelector('[aria-label="Fit image to view"]'));
 	assert.doesNotMatch(html, /filter:invert|bg-white/);
@@ -49,8 +49,8 @@ test("clicking a thumbnail opens the same accepted bytes in the shared viewer an
 		const expanded = document.querySelector('[data-testid="mermaid-overlay"] img')!;
 		assert.equal(expanded.getAttribute("src"), thumbnail.getAttribute("src"));
 		await act(async () => { document.querySelector('[data-testid="mermaid-overlay-close"]')!.dispatchEvent(new dom.window.Event("click", { bubbles: true })); });
-		assert.equal(document.querySelector('[data-testid="mermaid-overlay"]'), null);
-		assert.equal(document.querySelector('[data-testid="submitted-images"] img'), thumbnail);
+		assert.equal(document.querySelector('[data-testid="mermaid-overlay"]') === null, true);
+		assert.equal(document.querySelector('[data-testid="submitted-images"] img') === thumbnail, true);
 	} finally {
 		await act(async () => root.unmount());
 		for (const [key, descriptor] of previous) {

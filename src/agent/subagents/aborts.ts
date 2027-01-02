@@ -63,6 +63,16 @@ export function isJobLive(jobId: string): boolean {
 	return registry().has(jobId);
 }
 
+/** Number of job loops currently executing in this process. */
+export function activeJobAbortCount(): number {
+	return registry().size;
+}
+
+/** Clear all job abort registrations (profile-switch teardown after busy-guard). */
+export function clearAllJobAborts(): void {
+	registry().clear();
+}
+
 /** Abort a running job's loop. Returns false when no controller is live —
  * the job's loop is not executing. The endpoint separately refuses abort
  * for a finished worker, even while its session delivery remains pending. */

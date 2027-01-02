@@ -150,12 +150,12 @@ describe("md-blocks — mermaid", () => {
 			const measured = mathBox('flowchart LR\nA["$$x^2$$"]', font);
 			assert.equal(measured.w, 76, "measured width (ceil 73.2 + 2px pad) reaches foreignObject");
 			assert.equal(measured.h, 32, "measured height (ceil 29.4 + 2px pad) reaches foreignObject");
-			assert.equal(domDoc.body.querySelector(".pele-math"), null, "DOM probe is removed after render");
+			assert.equal(domDoc.body.querySelector(".pele-math") === null, true, "DOM probe is removed after render");
 
 			shouldThrow = true;
 			const fallback = mathBox('flowchart LR\nA["$$x^2$$"]', font);
 			assert.ok(fallback.w > 0 && fallback.h > 0, "probe error falls back to estimateMathSize instead of failing chart");
-			assert.equal(domDoc.body.querySelector(".pele-math"), null, "DOM probe is removed even when measurement throws");
+			assert.equal(domDoc.body.querySelector(".pele-math") === null, true, "DOM probe is removed even when measurement throws");
 		} finally {
 			elemProto.getBoundingClientRect = prevRect;
 			globalThis.document = prevDoc;

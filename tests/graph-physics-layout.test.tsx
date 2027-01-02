@@ -112,7 +112,7 @@ it("opening and recreating the canvas preserve saved positions; a physics edit m
 		};
 		const resting = commits[0]!;
 		await refresh({ ...graph, nodes: [], propositions: [], edges: [], logicalEdges: [], positions: {} });
-		assert.equal(dom.document.querySelector("canvas"), null);
+		assert.equal(dom.document.querySelector("canvas") === null, true);
 		await refresh({ ...graph, positions: resting });
 		assert.ok(dom.document.querySelector("canvas"));
 		assert.deepEqual(currentPositions(), resting, "recreated canvas loads the new resting positions unchanged");

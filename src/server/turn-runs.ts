@@ -84,6 +84,11 @@ export function clearTurnFailure(chatId: string): void {
 	failures().delete(chatId);
 }
 
+/** Clear all transient turn failure notices (profile-switch teardown). */
+export function clearAllTurnFailures(): void {
+	failures().clear();
+}
+
 /** Reserving a turn clears the old notice, but preparation or saving can fail. */
 export function clearTurnFailureNotice(chatId: string): void {
 	if (turnRequiresForeground(chatId)) failures().set(chatId, { foregroundRequired: true });

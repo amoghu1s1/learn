@@ -130,7 +130,7 @@ test("holding a digit or Space that focuses Other does not type the shortcut int
 			const input = row(host, 2).querySelector<HTMLElement>("[data-file-path-input]")!;
 			Object.defineProperty(input, "isContentEditable", { value: true });
 			assert.equal(row(host, 2).getAttribute("aria-checked"), "true");
-			assert.equal(document.activeElement, input);
+			assert.equal(document.activeElement === input, true);
 			assert.equal((await key(shortcut, input, { code, repeat: true })).defaultPrevented, true, "held shortcut retargets the focused input");
 			assert.equal((await key("4", input, { code: "Digit4" })).defaultPrevented, false);
 			assert.equal((await key("4", input, { code: "Digit4", repeat: true })).defaultPrevented, false, "unrelated typing remains native");

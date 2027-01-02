@@ -29,6 +29,22 @@ export const DATA_ROOT = process.env.LH_DATA_DIR
  * above stays shared across profiles on purpose (API keys never re-enter).
  */
 let activeProfileDir: string = DATA_ROOT;
+const PROFILE_EPOCH_KEY = "__lhProfileEpoch" as const;
+
+function profileEpochHost(): { [PROFILE_EPOCH_KEY]?: number } {
+	return globalThis as typeof globalThis & { [PROFILE_EPOCH_KEY]?: number };
+}
+
+export function getProfileEpoch(): number {
+	return profileEpochHost()[PROFILE_EPOCH_KEY] ?? 0;
+}
+
+export function bumpProfileEpoch(): number {
+	const host = profileEpochHost();
+	const next = (host[PROFILE_EPOCH_KEY] ?? 0) + 1;
+	host[PROFILE_EPOCH_KEY] = next;
+	return next;
+}
 
 export function getActiveDataDir(): string {
 	return activeProfileDir;

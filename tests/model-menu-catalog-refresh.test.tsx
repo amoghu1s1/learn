@@ -90,20 +90,20 @@ test("a no-match search offers an explicit keyboard-accessible refresh that surf
 	assert.equal(button.querySelector("svg")?.getAttribute("aria-hidden"), "true");
 
 	const input = q<HTMLInputElement>('[data-testid="model-search"]')!;
-	assert.equal(document.activeElement, input);
+	assert.equal(document.activeElement === input, true);
 	await key(input, "Enter");
 	await key(input, "ArrowDown");
-	assert.equal(document.activeElement, button);
+	assert.equal(document.activeElement === button, true);
 	await key(button, "ArrowUp");
-	assert.equal(document.activeElement, input);
+	assert.equal(document.activeElement === input, true);
 	assert.deepEqual(f.requests, ["GET /api/models"], "typing, Enter and focus movement never refresh remotely");
 
 	await key(input, "ArrowDown");
-	assert.equal(document.activeElement, button);
+	assert.equal(document.activeElement === button, true);
 	// Linkedom does not perform native Enter activation. Click the focused
 	// native button as the browser would, rather than synthesizing a POST.
 	await act(async () => { button.click(); });
-	assert.equal(document.activeElement, input);
+	assert.equal(document.activeElement === input, true);
 	assert.deepEqual(f.requests, ["GET /api/models", "POST /api/models"]);
 	assert.equal(button.disabled, true);
 	assert.equal(button.getAttribute("aria-busy"), "true");
@@ -114,13 +114,13 @@ test("a no-match search offers an explicit keyboard-accessible refresh that surf
 	await search("glm-5.4");
 	assert.equal(q<HTMLButtonElement>('[data-testid="model-catalog-refresh"]')!.disabled, true, "editing the query cannot re-enable an in-flight refresh");
 	await key(input, "ArrowDown");
-	assert.equal(document.activeElement, input);
+	assert.equal(document.activeElement === input, true);
 	assert.deepEqual(f.requests, ["GET /api/models", "POST /api/models"]);
 
 	await act(async () => { finish(Response.json({ outcome: "updated", catalog: catalog(["glm-5.3", "glm-5.4"]) })); });
 	// The shared catalog republished; the open search kept its query and now matches.
 	assert.equal(input.value, "glm-5.4");
-	assert.equal(document.activeElement, input);
+	assert.equal(document.activeElement === input, true);
 	assert.deepEqual(optionIds(), ["model-option-glm-5_4"]);
 	await key(input, "Enter");
 	assert.deepEqual(f.picked, ["glm-5.4"]);

@@ -53,7 +53,7 @@ it("one Escape cancels inline source/folder editing without closing the overlay 
 			assert.ok(input);
 			const event = new dom.window.Event("keydown", { bubbles: true, cancelable: true }); Object.defineProperty(event, "key", { value: "Escape" });
 			await act(async () => { input.dispatchEvent(event); });
-			assert.equal(document.querySelector('[data-testid="source-name-input"]'), null);
+			assert.equal(document.querySelector('[data-testid="source-name-input"]') === null, true);
 			assert.equal(closed, 0); assert.equal(writes, 0); assert.equal(windowEscapes, 0);
 		};
 		await act(async () => { (document.querySelector('button[title="Rename"]') as HTMLElement).click(); });
@@ -63,7 +63,7 @@ it("one Escape cancels inline source/folder editing without closing the overlay 
 		await act(async () => { (document.querySelector('[data-testid="folder-new-subfolder-parent"]') as HTMLElement).click(); });
 		assert.ok(document.querySelector('[data-testid="new-subfolder-row-parent"]'));
 		await escape();
-		assert.equal(document.querySelector('[data-testid="new-subfolder-row-parent"]'), null);
+		assert.equal(document.querySelector('[data-testid="new-subfolder-row-parent"]') === null, true);
 		const event = new dom.window.Event("keydown", { bubbles: true, cancelable: true }); Object.defineProperty(event, "key", { value: "Escape" });
 		await act(async () => { document.querySelector('[data-testid="chain-table"]')!.dispatchEvent(event); });
 		assert.equal(closed, 1, "the next Escape closes the overlay normally"); assert.equal(windowEscapes, 0);

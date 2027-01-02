@@ -156,7 +156,7 @@ it("edits one segment with recoverable Settings writes and refreshes without Pro
 		assert.ok(deferredReads.length > 0);
 		assert.ok(button(row(), "Edit override").disabled, "no editor may open from the stale list");
 		await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
-		assert.equal(document.activeElement, row(), "focus returns to the prompt row when its opener is disabled");
+		assert.equal(document.activeElement === row(), true, "focus returns to the prompt row when its opener is disabled");
 		holdReads = false;
 		const group = document.querySelector<HTMLElement>('[data-testid="group-prompts"]')!;
 		await click(group, "Retry");

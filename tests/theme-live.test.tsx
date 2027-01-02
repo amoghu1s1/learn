@@ -89,7 +89,7 @@ it("same-mode theme/override changes feed new paint to the mounted graph without
 		t.mock.method(console, "error", () => {});
 		await act(async () => window.dispatchEvent(new dom.window.Event("lh:graph-revision")));
 		assert.equal(graphReads, 2, "revision triggers a refresh");
-		assert.equal(document.querySelector("canvas"), canvas, "failed refresh preserves the populated canvas");
+		assert.equal(document.querySelector("canvas") === canvas, true, "failed refresh preserves the populated canvas");
 		assert.ok(!document.body.textContent?.includes("Unable to load knowledge graph."));
 	} finally {
 		await act(async () => root.unmount());

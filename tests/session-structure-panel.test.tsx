@@ -59,7 +59,7 @@ describe("session structure presentation", () => {
 		});
 		await update(false, "Restored while hidden");
 		assert.equal(projected, 0);
-		assert.equal(host.querySelector("nav"), null);
+		assert.equal(host.querySelector("nav") === null, true);
 		await update(true, "Selected first time");
 		const scroller = host.querySelector(".lh-overlay-scroll");
 		assert.ok(scroller?.textContent?.includes("Selected first time"));
@@ -67,11 +67,11 @@ describe("session structure presentation", () => {
 		await update(false, "Inactive transcript update");
 		await update(false, "More transcript text");
 		assert.equal(projected, 1);
-		assert.equal(host.querySelector(".lh-overlay-scroll"), scroller);
+		assert.equal(host.querySelector(".lh-overlay-scroll") === scroller, true);
 		assert.ok(scroller?.textContent?.includes("Selected first time"));
 		await update(true, "More transcript text");
 		assert.equal(projected, 2);
-		assert.equal(host.querySelector(".lh-overlay-scroll"), scroller);
+		assert.equal(host.querySelector(".lh-overlay-scroll") === scroller, true);
 		assert.ok(scroller?.textContent?.includes("More transcript text"));
 	});
 
@@ -87,8 +87,8 @@ describe("session structure presentation", () => {
 		assert.equal(render(none).querySelectorAll('[aria-pressed="false"]').length, 6);
 		const withLearner = render({ ...none, learner: true });
 		assert.equal(withLearner.querySelector("nav button")?.getAttribute("aria-label"), "You: Opening request");
-		assert.equal(withLearner.querySelector("section button[aria-label='You: Opening request']"), null);
-		assert.equal(render(none).querySelector("button[aria-label='You: Opening request']"), null);
+		assert.equal(withLearner.querySelector("section button[aria-label='You: Opening request']") === null, true);
+		assert.equal(render(none).querySelector("button[aria-label='You: Opening request']") === null, true);
 	});
 
 	it("uses transcript formatting without adding nested controls", () => {

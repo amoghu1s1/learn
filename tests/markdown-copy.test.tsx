@@ -48,7 +48,7 @@ test("display equation copies pasteable display Markdown, including from legacy 
 		const tex = String.raw`\int_0^1 x^2\,dx = \frac{1}{3}`;
 		const markdown = `$$\n${tex}\n$$`;
 		await render(<MessageResponse>{markdown}</MessageResponse>);
-		assert.equal(host.querySelector("annotation"), null, "the current renderer does not need MathML");
+		assert.equal(host.querySelector("annotation") === null, true, "the current renderer does not need MathML");
 		const copied = await copy("Copy equation source");
 		assert.equal(copied, markdown);
 		await render(<MessageResponse>{copied}</MessageResponse>);

@@ -67,7 +67,7 @@ describe("punctuation glue", () => {
 		// A link with more than the span is not a unit: nothing is pulled in.
 		const mixed = groups("see [the `foo()` call](https://example.com/x), then").root;
 		assert.equal(mixed.querySelector('[data-streamdown="link"]')!.textContent, "the foo() call");
-		assert.equal(mixed.querySelector('.lh-nobreak [data-streamdown="link"]'), null);
+		assert.equal(mixed.querySelector('.lh-nobreak [data-streamdown="link"]') === null, true);
 	});
 
 	it("only a single KaTeX base, or its sole-formula punctuation group, is eligible for the session fallback", () => {

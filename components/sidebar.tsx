@@ -10,7 +10,8 @@ import { clearOpeningPrompt } from "@/components/opening-prompt";
 import type { ChatDeleteMode } from "@/src/core";
 import { DumbbellIcon, FolderPlusIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "@/components/icons";
 import { ActivitySection } from "@/components/activity-dock";
-import { ProfileSwitcher } from "@/components/profile-switcher";
+import { CollapsedProfileButton, ProfileSwitcher } from "@/components/profile-switcher";
+import { ProfilesProvider } from "@/components/profiles";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
 import { LhMark } from "@/components/lh-mark";
 import { BrailleSpinner } from "@/components/braille-spinner";
@@ -129,6 +130,7 @@ export function SidebarToggleSpacer() {
 export function SidebarToggle() {
 	const { open, toggle } = useSidebar();
 	return (
+		<>
 		<span className={cn(sidebarToggleFootprint(open), "lh-no-drag relative flex overflow-hidden")}>
 			<Hint label="Open sidebar" action="toggle-sidebar">
 			<Button
@@ -147,6 +149,8 @@ export function SidebarToggle() {
 			</Button>
 			</Hint>
 		</span>
+		{!open && <CollapsedProfileButton />}
+		</>
 	);
 }
 
@@ -1148,7 +1152,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 	return (
 		<HostRouteLifetimeProvider pathname={pathname}>
 		<HostContentRootContext.Provider value={contentRoot}>
-			<InteractionLayersProvider><SettingsDialogProvider>
+			<InteractionLayersProvider><ProfilesProvider><SettingsDialogProvider>
 				<SessionsSidebar />
 				<FilePathDropZone className="relative isolate min-w-0 flex-1" onContentRoot={setContentRoot}>{children}</FilePathDropZone>
 				{/* The single document-level keydown listener (keyboard wave A) —
@@ -1157,7 +1161,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 				<KeyboardShortcuts />
 				<RecordingSign />
 				
-			</SettingsDialogProvider></InteractionLayersProvider>
+			</SettingsDialogProvider></ProfilesProvider></InteractionLayersProvider>
 		</HostContentRootContext.Provider>
 		</HostRouteLifetimeProvider>
 	);

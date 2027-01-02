@@ -80,12 +80,12 @@ test("dictation editors claim leaf Escape, retain drafts through folding and eng
 		await act(async () => root.render(<InteractionLayersProvider><Settings /></InteractionLayersProvider>));
 		assert.equal(folded(), true);
 		await toggle();
-		assert.equal(document.activeElement, field("base URL"));
+		assert.equal(document.activeElement === field("base URL"), true);
 		await type(field("key"), "draft-key");
 		assert.equal((await key(field("key"), "Escape")).defaultPrevented, true);
 		assert.equal(folded(), true);
 		assert.ok(document.querySelector('[role="dialog"]'));
-		assert.equal(document.activeElement, byTest("dictation-custom-editor-toggle"));
+		assert.equal(document.activeElement === byTest("dictation-custom-editor-toggle"), true);
 		await toggle();
 		assert.equal(field("key").value, "draft-key");
 		await type(field("base URL"), "http://changed.invalid/v1/");
@@ -98,11 +98,11 @@ test("dictation editors claim leaf Escape, retain drafts through folding and eng
 		assert.equal(folded(), true, "open editor owns Escape even with focus elsewhere");
 		assert.deepEqual(writes, []);
 		await selectEngine("deepgram");
-		assert.equal(document.querySelector('[data-testid="dictation-custom-editor-toggle"]'), null);
+		assert.equal(document.querySelector('[data-testid="dictation-custom-editor-toggle"]') === null, true);
 		await click(byTest("key-deepgram_api_key-row"));
 		await type(byTest("key-deepgram_api_key-input") as HTMLInputElement, "draft-deepgram");
 		await selectEngine("custom");
-		assert.equal(document.querySelector('[data-testid="key-deepgram_api_key-input"]'), null);
+		assert.equal(document.querySelector('[data-testid="key-deepgram_api_key-input"]') === null, true);
 		assert.equal(folded(), true);
 		await toggle();
 		assert.equal(field("base URL").value, "http://changed.invalid/v1/");
@@ -123,14 +123,14 @@ test("dictation editors claim leaf Escape, retain drafts through folding and eng
 		assert.ok(cancel); await click(cancel);
 		await toggle(); assert.equal(field("model").value, "changed-model");
 		await selectEngine("deepgram");
-		assert.equal(document.querySelector('[data-testid="key-deepgram_api_key-input"]'), null, "switching back is folded");
+		assert.equal(document.querySelector('[data-testid="key-deepgram_api_key-input"]') === null, true, "switching back is folded");
 		await click(byTest("key-deepgram_api_key-row"));
 		assert.equal((byTest("key-deepgram_api_key-input") as HTMLInputElement).value, "draft-deepgram");
 		assert.equal(writes.length, 5);
 		await key(byTest("key-deepgram_api_key-input"), "Escape");
 		assert.ok(document.querySelector('[role="dialog"]'));
 		await key(document.body, "Escape");
-		assert.equal(document.querySelector('[role="dialog"]'), null);
+		assert.equal(document.querySelector('[role="dialog"]') === null, true);
 	} finally {
 		await act(async () => { root.unmount(); await new Promise(resolve => setTimeout(resolve, 5)); });
 		globalThis.fetch = originalFetch;

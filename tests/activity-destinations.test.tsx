@@ -77,7 +77,7 @@ test("activity route and expanded dock link only existing sessions", async () =>
 			const destination = expected.get(row.dataset.activityId!);
 			const link = detail.querySelector("a");
 			if (destination === null) {
-				assert.equal(link, null, `no session link for ${row.dataset.activityId}`);
+				assert.equal(link === null, true, `no session link for ${row.dataset.activityId}`);
 			} else {
 				assert.equal(link?.getAttribute("href"), destination, `session destination for ${row.dataset.activityId}`);
 			}

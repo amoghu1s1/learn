@@ -40,7 +40,7 @@ describe("composer action row", () => {
 			assert.equal(chip.parentElement, row.firstElementChild);
 			assert.equal(row.lastElementChild!.tagName, "BUTTON");
 			assert.equal(chip.textContent, "Pick nodes");
-			assert.equal(document.querySelector('[data-testid="practice-props-clear"]'), null);
+			assert.equal(document.querySelector('[data-testid="practice-props-clear"]') === null, true);
 		});
 
 		it(`${label}: the practice draft uses that same row and order`, () => {

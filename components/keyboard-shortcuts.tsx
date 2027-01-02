@@ -47,6 +47,7 @@ import { scrollByKey } from "./key-scroll";
 import { fieldKeepsKey, focusNeighbourPanel, trackPanels } from "./panel-focus";
 import { dialogSignStop } from "./recording-sign";
 import { useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
+import { useOptionalProfiles } from "@/components/profiles";
 
 // Re-exported for the contract pin (tests/keyboard-toggle-sidebar.test.ts):
 // the dispatcher composes event names through the ONE helper — a second
@@ -60,6 +61,7 @@ export function KeyboardShortcuts() {
 	const [cheatOpen, setCheatOpen] = useState(false);
 	const { open: openSettings } = useSettingsDialog();
 	const controller = useOptionalInteractionLayers();
+	const profiles = useOptionalProfiles();
 
 	// Router + cheat + settings state inside a ref so the keydown listener
 	// (attached once) never goes stale.
@@ -67,8 +69,9 @@ export function KeyboardShortcuts() {
 		router: ReturnType<typeof useRouter>;
 		setCheatOpen: (v: boolean) => void;
 		openSettings: () => void;
-	}>({ router, setCheatOpen, openSettings });
-	handlersRef.current = { router, setCheatOpen, openSettings };
+		openProfiles: () => void;
+	}>({ router, setCheatOpen, openSettings, openProfiles: () => profiles?.openModal("profiles") });
+	handlersRef.current = { router, setCheatOpen, openSettings, openProfiles: () => profiles?.openModal("profiles") };
 
 	useLayoutEffect(() => installEnterDispatch(window), []);
 	useLayoutEffect(() => trackPanels(window), []);
@@ -179,6 +182,9 @@ export function KeyboardShortcuts() {
 					break;
 				case "cheat-sheet":
 					handlersRef.current.setCheatOpen(true);
+					break;
+				case "switch-profile":
+					handlersRef.current.openProfiles();
 					break;
 				case "toggle-sidebar":
 				case "sessions-search":

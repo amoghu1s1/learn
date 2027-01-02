@@ -82,7 +82,7 @@ test("trailing newline caret placeholder is presentation-only and logical end ma
 	}
 	for (const value of ["", "one", "one\ntwo"]) {
 		renderPathInput(root, value);
-		assert.equal(root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`), null);
+		assert.equal(root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`) === null, true);
 		assert.equal(readPathInput(root), value);
 	}
 });
@@ -132,7 +132,7 @@ test("SSR preserves the full escaped initial draft without waiting for client ef
 	assert.equal(field.textContent, draft);
 	assert.equal(field.getAttribute("contenteditable") ?? field.getAttribute("contentEditable"), "true");
 	assert.equal(field.getAttribute("data-empty"), "false");
-	assert.equal(field.querySelector("reasoning"), null);
+	assert.equal(field.querySelector("reasoning") === null, true);
 	assert.match(html, /&lt;reasoning&gt;/);
 	const single = renderToStaticMarkup(<PathInput singleLine value={"one\r\ntwo"} onValueChange={() => {}} />);
 	assert.equal(parseHTML(`<html><body>${single}</body></html>`).document.body.textContent, "onetwo");
@@ -232,7 +232,7 @@ test("plain native edits retain the text node and browser selection without a se
 	Object.assign(f.selection, { anchorNode: f.root, anchorOffset: 0, focusNode: f.root, focusOffset: 0 });
 	await f.event("input", { inputType: "deleteContentBackward" });
 	assert.equal(readPathInput(f.root), "");
-	assert.equal(f.root.querySelector("br"), null, "the browser placeholder was normalized");
+	assert.equal(f.root.querySelector("br") === null, true, "the browser placeholder was normalized");
 	assert.equal(f.root.dataset.empty, "true");
 	await f.event("keydown", { key: "z", metaKey: true });
 	assert.equal(f.value, "Grüße");
@@ -277,7 +277,7 @@ test("native text still materializes completed chips and normalizes a browser pa
 	await f.event("input", { inputType: "insertText" });
 	assert.equal(f.value, "replacement");
 	assert.equal(f.root.firstChild?.nodeType, 3);
-	assert.equal(f.root.querySelector(`[${PATH_SOURCE_ATTRIBUTE}]`), null);
+	assert.equal(f.root.querySelector(`[${PATH_SOURCE_ATTRIBUTE}]`) === null, true);
 });
 
 test("text-only repaints edit only the changed range of existing nodes, keeping spelling marks", () => {
@@ -300,12 +300,12 @@ test("text-only repaints edit only the changed range of existing nodes, keeping 
 
 	renderPathInput(root, "Thiss `/notes.pdf` misspeled");
 	assert.deepEqual(edits[1], [6, 7, ""]);
-	assert.equal(root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`), null);
+	assert.equal(root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`) === null, true);
 	assert.equal(readPathInput(root), "Thiss `/notes.pdf` misspeled");
 
 	renderPathInput(root, "Thiss misspeled");
 	assert.ok(root.firstChild !== first, "a changed chip sequence still rebuilds");
-	assert.equal(root.querySelector(`[${PATH_SOURCE_ATTRIBUTE}]`), null);
+	assert.equal(root.querySelector(`[${PATH_SOURCE_ATTRIBUTE}]`) === null, true);
 	assert.equal(readPathInput(root), "Thiss misspeled");
 
 	// Native editing can leave a run split across adjacent text nodes.
@@ -363,7 +363,7 @@ test("Enter, paste, word deletion and undo keep the composer's text nodes, chip 
 
 	await f.event("paste", { clipboardData: { getData: (type: string) => type === "text/plain" ? "pasted" : "" } });
 	assertEdit(`${initial}\npasted`);
-	assert.equal(f.root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`), null);
+	assert.equal(f.root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`) === null, true);
 
 	await f.event("beforeinput", {
 		inputType: "deleteWordBackward", isComposing: false,
@@ -374,7 +374,7 @@ test("Enter, paste, word deletion and undo keep the composer's text nodes, chip 
 
 	await f.event("keydown", { key: "z", metaKey: true });
 	assertEdit(`${initial}\npasted`);
-	assert.equal(f.root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`), null);
+	assert.equal(f.root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`) === null, true);
 });
 
 test("native typing, token insertion/deletion and undo/redo share one history", async () => {
@@ -501,7 +501,7 @@ test("browser target ranges that intersect a visual chip interior expand the com
 	assert.ok(mapped.focus < source.lastIndexOf("`") + 1);
 	await f.event("beforeinput", { inputType: "deleteWordForward", getTargetRanges: () => [target] });
 	assert.equal(f.value, "keep  tail");
-	assert.equal(f.root.querySelector(`[${PATH_SOURCE_ATTRIBUTE}]`), null);
+	assert.equal(f.root.querySelector(`[${PATH_SOURCE_ATTRIBUTE}]`) === null, true);
 });
 
 test("missing or invalid word/line target ranges defer to native editing and preserve owned undo", async () => {
@@ -584,7 +584,7 @@ test("external dictation append/reset and drop at an unfocused saved selection",
 	f.doc.getElementById("elsewhere")!.focus();
 	await f.event(INSERT_FILE_PATHS_EVENT, { detail: ["/notes one.pdf"] });
 	assert.equal(f.value, "one `/notes one.pdf` two");
-	assert.equal(f.doc.activeElement, f.root);
+	assert.equal(f.doc.activeElement === f.root, true);
 	assert.equal(f.keys, 0, "staging must not submit");
 	f.select(f.value.length);
 	await f.external(`${f.value}\nspoken words`);
@@ -605,7 +605,7 @@ test("unfocused dictation appends wait for focus, then place the caret at the en
 	const selectionWrites = f.selection.writes;
 	await f.external("one two spoken");
 	await f.external("one two spoken again");
-	assert.equal(f.doc.activeElement, elsewhere, "question dictation must not steal focus");
+	assert.equal(f.doc.activeElement === elsewhere, true, "question dictation must not steal focus");
 	assert.equal(f.selection.writes, selectionWrites);
 	f.root.focus();
 	// Native Tab/programmatic focus may initially put the selection at zero.
@@ -624,7 +624,7 @@ test("first dictation into an empty field moves the caret only on the next keybo
 	elsewhere.focus();
 	const selectionWrites = f.selection.writes;
 	await f.external("dictated phrase");
-	assert.equal(f.doc.activeElement, elsewhere);
+	assert.equal(f.doc.activeElement === elsewhere, true);
 	assert.equal(f.selection.writes, selectionWrites);
 	f.root.focus();
 	restorePathSelection(f.root, { anchor: 0, focus: 0 });
@@ -649,7 +649,7 @@ test("ordinary controlled prefix changes preserve selection behavior and undo hi
 	elsewhere.focus();
 	const selectionWrites = f.selection.writes;
 	await f.external("draftedly");
-	assert.equal(f.doc.activeElement, elsewhere);
+	assert.equal(f.doc.activeElement === elsewhere, true);
 	assert.equal(f.selection.writes, selectionWrites);
 	f.root.focus();
 	restorePathSelection(f.root, { anchor: 1, focus: 1 });
@@ -696,7 +696,7 @@ test("plaintext paste ignores HTML and copy/cut use full token source in either 
 	f.select(5);
 	await f.event("paste", { clipboardData });
 	assert.equal(f.value, "read <img src=x onerror=alert(1)>\n中 now");
-	assert.equal(f.root.querySelector("img"), null);
+	assert.equal(f.root.querySelector("img") === null, true);
 	assert.equal(readPathInput(f.root), f.value);
 });
 
@@ -810,13 +810,13 @@ test("multiple trailing newlines preserve selection and survive native Backspace
 	assert.deepEqual(readPathSelection(f.root), { anchor: 4, focus: 4 });
 	await f.external("");
 	assert.equal(f.root.dataset.empty, "true");
-	assert.equal(f.root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`), null);
+	assert.equal(f.root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`) === null, true);
 });
 
 test("single-line mode never adds a trailing newline caret placeholder", async () => {
 	const f = await fixture("one\n\n", true);
 	assert.equal(readPathInput(f.root), "one");
-	assert.equal(f.root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`), null);
+	assert.equal(f.root.querySelector(`[${PATH_CARET_ATTRIBUTE}]`) === null, true);
 });
 
 test("paste during IME stays plaintext and is deferred until composition finishes", async () => {
@@ -833,7 +833,7 @@ test("paste during IME stays plaintext and is deferred until composition finishe
 	assert.equal(f.writes.length, 0);
 	await f.event("compositionend");
 	assert.equal(f.value, "中<b>plain</b>");
-	assert.equal(f.root.querySelector("b"), null);
+	assert.equal(f.root.querySelector("b") === null, true);
 });
 
 test("single-line normalization strips only CR/LF and remaps directional UTF-16 selections", () => {

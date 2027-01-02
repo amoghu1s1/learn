@@ -32,9 +32,9 @@ afterEach(async () => { await act(async () => root?.unmount()); host?.remove(); 
 for (const setup of [false, true]) {
 	test(`${setup ? "Setup" : "Settings"} hides key input in Keyless and reveals it only in API key mode`, async () => {
 		await mount(setup);
-		assert.equal(document.querySelector('[data-testid="custom-key-input"]'), null);
+		assert.equal(document.querySelector('[data-testid="custom-key-input"]') === null, true);
 		await selectMode("apiKey"); assert.equal(element("custom-key-input").getAttribute("type"), "password");
-		await selectMode("keyless"); assert.equal(document.querySelector('[data-testid="custom-key-input"]'), null);
+		await selectMode("keyless"); assert.equal(document.querySelector('[data-testid="custom-key-input"]') === null, true);
 		assert.ok(element("custom-save"));
 	});
 }

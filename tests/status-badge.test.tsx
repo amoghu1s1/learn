@@ -102,7 +102,7 @@ for (const kind of ["ask", "explain"] as const) {
 	it(`AnsweredCard keeps ${kind} answers free of verdict badges`, () => {
 		const answer = buildAnswer(question(kind), { text: "An answer", values: ["a"] });
 		const { document } = parseHTML(renderToStaticMarkup(<AnsweredCard answer={answer} />));
-		assert.equal(document.querySelector(badgeSelector), null);
+		assert.equal(document.querySelector(badgeSelector) === null, true);
 	});
 }
 
@@ -147,12 +147,12 @@ for (const [outcome, label, color] of [
 it("ConcludeCard preserves dismissal as one muted line without badge, verdict or reveal", () => {
 	const html = conclude("dismissed");
 	assert.match(html, /Problem dismissed\./);
-	assert.equal(parseHTML(html).document.querySelector(badgeSelector), null);
+	assert.equal(parseHTML(html).document.querySelector(badgeSelector) === null, true);
 	assert.doesNotMatch(html, /Verdict fixture|Reveal fixture|Concluded/);
 });
 
 it("ConcludeCard keeps absent and unknown outcomes free of badges", () => {
 	for (const outcome of [undefined, "unknown"]) {
-		assert.equal(parseHTML(conclude(outcome)).document.querySelector(badgeSelector), null);
+		assert.equal(parseHTML(conclude(outcome)).document.querySelector(badgeSelector) === null, true);
 	}
 });

@@ -93,7 +93,7 @@ it("selects and resolves complete Markdown blocks even when endpoints touch only
 	assert.equal(partial.selector.text, [table, following, diagram, plugin].join("\n\n"));
 	assert.deepEqual(endpoints(resolveCitationRange(v, "m", partial.selector)), endpoints(partial.range));
 	assert.equal(partial.range.startContainer, tableNode.parentNode);
-	assert.equal(partial.range.endContainer!.childNodes[partial.range.endOffset - 1], pluginNode);
+	assert.equal(partial.range.endContainer!.childNodes[partial.range.endOffset - 1] === pluginNode, true);
 	assert.equal(select(quote, quote, 1, 3)?.selector.text, table);
 	assert.equal(select(diagramLabel, diagramLabel, 1, 3), null, "SVG-only selection remains ineligible");
 });

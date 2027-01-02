@@ -54,8 +54,8 @@ async function point(selector: string) {
 it("Find focuses/selects chains search, and Down enters results without changing checkbox selection", async () => {
 	await mount(); await act(async () => { window.dispatchEvent(new dom.window.CustomEvent("lh:kbd-find")); });
 	const search = document.querySelector('[data-testid="chain-table-search"]')!;
-	assert.equal(focused, search); assert.equal(selectedText, 1);
-	assert.equal((await key("ArrowLeft", search)).defaultPrevented, false); assert.equal(focused, search);
+	assert.equal(focused === search, true); assert.equal(selectedText, 1);
+	assert.equal((await key("ArrowLeft", search)).defaultPrevented, false); assert.equal(focused === search, true);
 	assert.equal((await key("ArrowDown", search)).defaultPrevented, true);
 	assert.deepEqual(activeKey(), ["source", "b"]); assert.equal(focused, active()); assert.ok(scrolled > 0);
 	assert.equal(document.querySelectorAll('input[type="checkbox"]:checked').length, 0);
@@ -68,7 +68,7 @@ it("Right enters newly rendered children; Left focuses and collapses each parent
 	await key("ArrowRight"); assert.deepEqual(activeKey(), ["prop", "a", "argument", "n1"]);
 	await key("ArrowDown"); assert.deepEqual(activeKey(), ["prop", "a", "argument", "n2"]);
 	await key("ArrowLeft"); assert.deepEqual(activeKey(), ["chain", "a", "argument"]); assert.equal(active()?.dataset.chainNavExpanded, "false");
-	assert.equal(document.querySelector('[data-testid="prop-row-n1"]'), null);
+	assert.equal(document.querySelector('[data-testid="prop-row-n1"]') === null, true);
 	await key("ArrowLeft"); assert.deepEqual(activeKey(), ["source", "a"]);
 	await key("ArrowLeft"); assert.deepEqual(activeKey(), ["folder", "inner"]);
 	await key("ArrowLeft"); assert.deepEqual(activeKey(), ["folder", "outer"]); assert.equal(active()?.dataset.chainNavExpanded, "false");
@@ -82,7 +82,7 @@ it("search auto-expansion permits explicit collapse and resets for a new query",
 	await mount(); await act(async () => { setQuery("Book A"); });
 	await key("ArrowDown"); await key("ArrowRight"); await key("ArrowRight"); assert.deepEqual(activeKey(), ["source", "a"]);
 	await key("ArrowLeft"); assert.deepEqual(activeKey(), ["folder", "inner"]); assert.equal(active()?.dataset.chainNavExpanded, "false");
-	assert.equal(document.querySelector('[data-testid="cluster-group-a"]'), null);
+	assert.equal(document.querySelector('[data-testid="cluster-group-a"]') === null, true);
 	await act(async () => { setQuery("Book"); }); assert.ok(document.querySelector('[data-testid="cluster-group-a"]'));
 });
 it("a foreground menu/dialog keeps both Find and arrows, even if focus was left behind it", async () => {
@@ -105,8 +105,8 @@ it("rename arrows stay in the input, and modal-owned keyboard focus disables bot
 	await act(async () => { (document.querySelector('[data-source-drag-row="b"] button[title="Rename"]') as HTMLElement).click(); });
 	const input = document.querySelector('[data-testid="source-name-input"]')!;
 	for (const arrow of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) assert.equal((await key(arrow, input)).defaultPrevented, false);
-	assert.equal(focused, input); await act(async () => { setEnabled(false); });
-	await act(async () => { window.dispatchEvent(new dom.window.CustomEvent("lh:kbd-find")); }); assert.equal(focused, input);
+	assert.equal(focused === input, true); await act(async () => { setEnabled(false); });
+	await act(async () => { window.dispatchEvent(new dom.window.CustomEvent("lh:kbd-find")); }); assert.equal(focused === input, true);
 	assert.equal((await key("ArrowDown", document.querySelector('[data-testid="chain-table"]')!)).defaultPrevented, false);
 });
 it("Space clicks only the focused row's enabled checkbox; text editing and checkbox-free chain rows retain native behavior", async () => {

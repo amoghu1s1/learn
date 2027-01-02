@@ -58,7 +58,7 @@ test("a citation comment popup respects the current Escape owner and survives ke
 	await uncover();
 	await f.escape();
 	assert.equal(f.dismissals(), 1);
-	assert.equal(document.querySelector("[data-testid='citation-comment-popover']"), null);
+	assert.equal(document.querySelector("[data-testid='citation-comment-popover']") === null, true);
 }, true));
 
 test("the sent citation quote card has a real Escape owner; a covering modal cannot close it", async () => fixture(async f => {
@@ -72,6 +72,6 @@ test("the sent citation quote card has a real Escape owner; a covering modal can
 	await uncover();
 	const escape = await f.escape();
 	assert.equal(escape.defaultPrevented, true);
-	assert.equal(document.querySelector("[data-testid='citation-quote-card']"), null);
+	assert.equal(document.querySelector("[data-testid='citation-quote-card']") === null, true);
 	assert.equal(f.controller.getTopLayer(), null);
 }));

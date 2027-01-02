@@ -27,7 +27,7 @@ describe("CitationChip", () => {
 
 	it("transcript variant has no pencil", () => {
 		const document = documentFor(<CitationChip citation={citation} variant="transcript" />);
-		assert.equal(document.querySelector('button[aria-label="Add comment to citation"]'), null);
+		assert.equal(document.querySelector('button[aria-label="Add comment to citation"]') === null, true);
 		assert.ok(document.querySelector('[data-testid="citation-chip"]'));
 	});
 });

@@ -62,6 +62,11 @@ export function takeParkedDismissal(chatId: string): ParkedDismissal | null {
 	return takeIntent(chatId)?.input ?? null;
 }
 
+/** Drop all parked dismissals (profile-switch teardown). */
+export function clearAllParkedDismissals(): void {
+	registry().clear();
+}
+
 /** Apply the chat's parked dismissal, if any, against the current record.
  *  Runs in the turn's onFinish — between persistTurn and endTurn, so a
  *  client reacting to "turn-settled" reads the dismissal already in the

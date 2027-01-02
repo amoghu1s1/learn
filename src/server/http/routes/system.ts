@@ -11,17 +11,27 @@ import * as ftsSearchRoute from "../../routes/fts-search/route.ts";
 import * as jobsRoute from "../../routes/jobs/route.ts";
 import * as searchRoute from "../../routes/search/route.ts";
 import {
+	ProfileBusyError,
 	ProfileError,
+	archiveProfile,
 	createProfile,
-	deleteProfile,
 	listProfiles,
+	permanentlyDeleteArchivedProfile,
 	renameProfile,
+	restoreProfile,
 	switchProfile,
 } from "../../profiles.ts";
 import type { Context } from "hono";
 import { repairStandaloneSvg } from "../../repair-svg.ts";
 
 function profileError(c: Context, err: unknown) {
+	if (err instanceof ProfileBusyError) {
+		return c.json(
+			{ error: err.message, busy: true, busyReasons: err.busyReasons },
+			409,
+			{ "Cache-Control": "no-store" },
+		);
+	}
 	if (err instanceof ProfileError) {
 		return c.json({ error: err.message }, err.status as 400 | 404 | 409 | 500, { "Cache-Control": "no-store" });
 	}
@@ -161,7 +171,11 @@ systemRoutes.get("/api/profiles", (c) => c.json(listProfiles(), 200, { "Cache-Co
 systemRoutes.post("/api/profiles", async (c) => {
 	try {
 		const body = await readJsonBody(c);
-		const profile = createProfile(typeof body.name === "string" ? body.name : "");
+		const profile = createProfile({
+			name: typeof body.name === "string" ? body.name : "",
+			mode: body.mode as "fresh" | "copy-settings" | "clone" | undefined,
+			sourceId: typeof body.sourceId === "string" ? body.sourceId : undefined,
+		});
 		return c.json({ profile, ...listProfiles() }, 201, { "Cache-Control": "no-store" });
 	} catch (err) {
 		return profileError(c, err);
@@ -171,11 +185,13 @@ systemRoutes.post("/api/profiles", async (c) => {
 systemRoutes.post("/api/profiles/switch", async (c) => {
 	const body = await readJsonBody(c);
 	const id = typeof body.id === "string" ? body.id : "";
-	const result = switchProfile(id);
+	const result = await switchProfile(id);
 	if (!result.ok) {
 		const busy = "busy" in result && result.busy;
 		return c.json(
-			busy ? { ok: false, busy: true, error: result.error } : { ok: false, error: result.error },
+			busy
+				? { ok: false, busy: true, busyReasons: result.busyReasons, error: result.error }
+				: { ok: false, error: result.error },
 			busy ? 409 : 404,
 			{ "Cache-Control": "no-store" },
 		);
@@ -193,10 +209,24 @@ systemRoutes.patch("/api/profiles/:id", async (c) => {
 	}
 });
 
+systemRoutes.post("/api/profiles/:archiveId/restore", (c) => {
+	try {
+		const profile = restoreProfile(c.req.param("archiveId"));
+		return c.json({ ok: true, profile, ...listProfiles() }, 200, { "Cache-Control": "no-store" });
+	} catch (err) {
+		return profileError(c, err);
+	}
+});
+
 systemRoutes.delete("/api/profiles/:id", (c) => {
 	try {
-		deleteProfile(c.req.param("id"));
-		return c.json({ ok: true, ...listProfiles() }, 200, { "Cache-Control": "no-store" });
+		const id = c.req.param("id");
+		if (c.req.query("permanent") === "1") {
+			const result = permanentlyDeleteArchivedProfile(id);
+			return c.json({ ok: true, ...result, ...listProfiles() }, 200, { "Cache-Control": "no-store" });
+		}
+		const archivedProfile = archiveProfile(id);
+		return c.json({ ok: true, archivedProfile, ...listProfiles() }, 200, { "Cache-Control": "no-store" });
 	} catch (err) {
 		return profileError(c, err);
 	}

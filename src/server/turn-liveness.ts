@@ -111,3 +111,15 @@ export function isTurnRunning(chatId: string): boolean {
 	}
 	return true;
 }
+
+/** Number of turns currently tracked as live (with lazy TTL eviction). */
+export function activeLivenessTurnCount(): number {
+	for (const chatId of [...inFlight.keys()]) isTurnRunning(chatId);
+	return inFlight.size;
+}
+
+/** Clear all turn-liveness entries (profile-switch teardown after busy-guard). */
+export function resetTurnLiveness(): void {
+	inFlight.clear();
+	owners().clear();
+}

@@ -110,7 +110,7 @@ test("an initial load failure is visible and opening the menu again can retry", 
 	f.state.failRead = false;
 	await click(trigger());
 	await click(trigger());
-	assert.equal(menu()!.querySelector('[role="alert"]'), null);
+	assert.equal(menu()!.querySelector('[role="alert"]') === null, true);
 	await search("Polish");
 	await key(input(), "Enter");
 	assert.match(trigger().textContent!, /Polish/);
@@ -124,7 +124,7 @@ test("the real picker searches by language, chooses with Arrow/Enter, and restor
 	}
 	await click(trigger());
 	assert.match(input().className, /lh-input/);
-	assert.equal(document.activeElement, input());
+	assert.equal(document.activeElement === input(), true);
 	assert.equal(document.querySelector('[data-testid="dictation-language-list"] button')!.textContent, "Multilingual");
 	await search("Polish");
 	assert.equal(document.querySelectorAll('[data-testid="dictation-language-list"] button').length, 1);
@@ -132,8 +132,8 @@ test("the real picker searches by language, chooses with Arrow/Enter, and restor
 	await key(input(), "Enter");
 	assert.deepEqual(f.state.writes, ["pl"]);
 	assert.match(trigger().textContent!, /Polish/);
-	assert.equal(menu(), null);
-	assert.equal(document.activeElement, trigger());
+	assert.equal(menu() === null, true);
+	assert.equal(document.activeElement === trigger(), true);
 	await f.remount();
 	assert.match(trigger().textContent!, /Polish/);
 });
@@ -155,7 +155,7 @@ test("Enter on a focused option preserves native button activation", async () =>
 	});
 	assert.equal(prevented, false, "focused option Enter must retain its native click");
 	assert.deepEqual(f.state.writes, ["multi"]);
-	assert.equal(menu(), null);
+	assert.equal(menu() === null, true);
 	assert.match(trigger().textContent!, /Multilingual/);
 });
 
@@ -167,15 +167,15 @@ test("empty results cannot save; Escape and outside click close the menu without
 	await key(input(), "Enter");
 	assert.deepEqual(f.state.writes, []);
 	await key(input(), "Escape");
-	assert.equal(menu(), null);
+	assert.equal(menu() === null, true);
 	assert.equal(f.state.outerEscapes, 0);
 	await click(trigger());
 	await key(trigger(), "Escape");
-	assert.equal(menu(), null);
+	assert.equal(menu() === null, true);
 	assert.equal(f.state.outerEscapes, 0);
 	await click(trigger());
 	await act(async () => { document.body.dispatchEvent(new window.Event("pointerdown", { bubbles: true })); });
-	assert.equal(menu(), null);
+	assert.equal(menu() === null, true);
 });
 
 test("failed saves retain the confirmed choice and the same menu can retry", async () => {
@@ -188,7 +188,7 @@ test("failed saves retain the confirmed choice and the same menu can retry", asy
 	assert.match(menu()!.querySelector('[role="alert"]')!.textContent!, /Could not save/);
 	f.state.failWrite = false;
 	await click(byTest("dictation-language-pl"));
-	assert.equal(menu(), null);
+	assert.equal(menu() === null, true);
 	assert.match(trigger().textContent!, /Polish/);
 	assert.deepEqual(f.state.writes, ["pl", "pl"]);
 });
@@ -203,7 +203,7 @@ test("a remounted picker stays disabled throughout an outstanding save", async (
 	await f.remount();
 	assert.equal(trigger().disabled, true);
 	await click(trigger());
-	assert.equal(menu(), null);
+	assert.equal(menu() === null, true);
 	f.state.record.dictation = { language: "multi" };
 	await act(async () => { complete(Response.json({ settings: f.state.record })); });
 	assert.equal(trigger().disabled, false);
@@ -217,7 +217,7 @@ test("capture locks the row and dismisses an open language menu until capture en
 	await act(async () => { setDictationActive(true); });
 	assert.equal(trigger().disabled, true);
 	assert.match(byTest("row-dictation-language").className, /opacity-40/);
-	assert.equal(menu(), null);
+	assert.equal(menu() === null, true);
 	await act(async () => { setDictationActive(false); });
 	assert.equal(trigger().disabled, false);
 	await click(trigger());
@@ -259,7 +259,7 @@ for (const source of ["none", "file", "env"] as const) test(`Language is below t
 	await click(trigger());
 	assert(menu());
 	await key(input(), "Escape");
-	assert.equal(menu(), null);
+	assert.equal(menu() === null, true);
 	assert.equal(f.state.outerEscapes, 0);
 	if (source !== "env") assert.ok(byTest("key-deepgram_api_key-editor"), "first Escape closes only the menu");
 });
@@ -296,12 +296,12 @@ test("choosing OpenAI saves one engine, omits Parakeet, and locks selection duri
 	assert.deepEqual([...options.querySelectorAll('button')].map(option => option.dataset.testid),
 		["deepgram", "custom", "openai", "groq"].map(id => `dictation-engine-${id}`));
 	await key(options, "ArrowDown");
-	assert.equal(document.activeElement, byTest("dictation-engine-deepgram"));
+	assert.equal(document.activeElement === byTest("dictation-engine-deepgram"), true);
 	await key(byTest("dictation-engine-deepgram"), "ArrowDown");
-	assert.equal(document.activeElement, byTest("dictation-engine-custom"));
+	assert.equal(document.activeElement === byTest("dictation-engine-custom"), true);
 	await key(byTest("dictation-engine-custom"), "Escape");
 	assert.equal(byTest("dictation-engine-menu"), null);
-	assert.equal(document.activeElement, select);
+	assert.equal(document.activeElement === select, true);
 	await click(select);
 	options = byTest("dictation-engine-menu");
 	assert(options);
@@ -310,7 +310,7 @@ test("choosing OpenAI saves one engine, omits Parakeet, and locks selection duri
 	assert.match(select.textContent!, /OpenAI/);
 	assert.equal(f.state.record.dictation?.engine, "openai");
 	const group = byTest("group-dictation");
-	assert.equal(group.querySelector('[data-testid="key-deepgram_api_key"]'), null);
+	assert.equal(group.querySelector('[data-testid="key-deepgram_api_key"]') === null, true);
 	assert.ok(group.querySelector('[data-testid="dictation-key-openai"]'));
 	await act(async () => { setDictationActive(true); });
 	assert.equal(select.disabled, true);
@@ -354,7 +354,7 @@ test("the shared model menu preserves ranking, provider identity, keyboard clamp
 	await f.render(<ModelMenuList models={models} effectiveId="alpha" effectiveProvider="p2" onPick={(m) => picked.push(m)} footer="Model footer" />);
 	const modelInput = document.querySelector<HTMLInputElement>('[data-testid="model-search"]')!;
 	const options = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="model-list"] button')];
-	assert.equal(document.activeElement, modelInput);
+	assert.equal(document.activeElement === modelInput, true);
 	assert.match(options()[0]!.textContent!, /p1 · alpha/);
 	assert.match(options()[1]!.textContent!, /p2 · alpha/);
 	assert.ok(!options()[0]!.className.includes("bg-muted/60"));

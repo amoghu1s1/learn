@@ -112,7 +112,7 @@ describe("setup polish interactions", () => {
 		await click(element('[data-testid="setup-key-provider"]'));
 		assert.ok(document.querySelector('[data-testid="setup-key-provider-menu"]'));
 		await click(element('[data-testid="setup-dialog"] h2'));
-		assert.equal(document.querySelector('[data-testid="setup-key-provider-menu"]'), null);
+		assert.equal(document.querySelector('[data-testid="setup-key-provider-menu"]') === null, true);
 		assert.ok(document.querySelector('[data-testid="setup-dialog"]'));
 		assert.equal(closed, 0);
 	});
@@ -121,10 +121,10 @@ describe("setup polish interactions", () => {
 		await mount();
 		await click(element('[data-testid="setup-key-provider"]'));
 		await click(element('[data-testid="setup-key-provider"]'));
-		assert.equal(document.querySelector('[data-testid="setup-key-provider-menu"]'), null);
+		assert.equal(document.querySelector('[data-testid="setup-key-provider-menu"]') === null, true);
 		await click(element('[data-testid="setup-key-provider"]'));
 		await click(element('[data-testid="provider-option-openrouter"]'));
-		assert.equal(document.querySelector('[data-testid="setup-key-provider-menu"]'), null);
+		assert.equal(document.querySelector('[data-testid="setup-key-provider-menu"]') === null, true);
 		assert.ok(document.querySelector('[data-testid="setup-key-input"]'));
 		assert.equal(closed, 0);
 	});
@@ -133,12 +133,12 @@ describe("setup polish interactions", () => {
 		await mount();
 		await click(element('[data-testid="setup-key-provider"]'));
 		await escape();
-		assert.equal(document.querySelector('[data-testid="setup-key-provider-menu"]'), null);
+		assert.equal(document.querySelector('[data-testid="setup-key-provider-menu"]') === null, true);
 		assert.ok(document.querySelector('[data-testid="setup-dialog"]'));
 		assert.equal(closed, 0);
 		await escape();
 		assert.equal(closed, 1);
-		assert.equal(document.querySelector('[data-testid="setup-dialog"]'), null);
+		assert.equal(document.querySelector('[data-testid="setup-dialog"]') === null, true);
 	});
 
 	it("a genuine backdrop click closes setup and its open dropdown", async () => {
@@ -146,8 +146,8 @@ describe("setup polish interactions", () => {
 		await click(element('[data-testid="setup-key-provider"]'));
 		await click(element('[data-testid="setup-backdrop"]'));
 		assert.equal(closed, 1);
-		assert.equal(document.querySelector('[data-testid="setup-dialog"]'), null);
-		assert.equal(document.querySelector('[data-testid="setup-key-provider-menu"]'), null);
+		assert.equal(document.querySelector('[data-testid="setup-dialog"]') === null, true);
+		assert.equal(document.querySelector('[data-testid="setup-key-provider-menu"]') === null, true);
 	});
 
 	it("inside press followed by backdrop release and ancestor click does not dismiss setup", async () => {
@@ -164,13 +164,13 @@ describe("setup polish interactions", () => {
 		assert.equal(element('[data-testid="setup-stage-pickers"] > p').textContent, "Pick the model for each tier. All three are required before chats can start.");
 		await click(element('[data-testid="setup-trigger-strong"]'));
 		await click(element('[data-testid="setup-dialog"] h2'));
-		assert.equal(document.querySelector('[data-testid="setup-menu-strong"]'), null);
+		assert.equal(document.querySelector('[data-testid="setup-menu-strong"]') === null, true);
 		await click(element('[data-testid="setup-trigger-strong"]'));
 		await click(element('[data-testid="model-option-fixture-text"]'));
 		await click(element('[data-testid="setup-thinking-strong"]'));
 		assert.ok(document.querySelector('[data-testid="setup-thinking-menu-strong"]'));
 		await click(element('[data-testid="setup-dialog"] h2'));
-		assert.equal(document.querySelector('[data-testid="setup-thinking-menu-strong"]'), null);
+		assert.equal(document.querySelector('[data-testid="setup-thinking-menu-strong"]') === null, true);
 		assert.equal(closed, 0);
 	});
 
