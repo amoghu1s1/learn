@@ -1,7 +1,13 @@
+import { lazy } from "react";
 import type { ClientFeature } from "../../client-types.ts";
 import { WaypointsIcon } from "@/components/icons";
-import { PathsLibraryPage } from "./PathsLibraryPage.tsx";
-import { PathStudioPage } from "./PathStudioPage.tsx";
+
+const PathsLibraryPage = lazy(() =>
+	import("./PathsLibraryPage.tsx").then((m) => ({ default: m.PathsLibraryPage })),
+);
+const PathStudioPage = lazy(() =>
+	import("./PathStudioPage.tsx").then((m) => ({ default: m.PathStudioPage })),
+);
 
 /** Browser-safe learning paths feature client registration. */
 export const learningPathClient: ClientFeature = {
@@ -26,13 +32,6 @@ export const learningPathClient: ClientFeature = {
 	],
 };
 
-export { PathsLibraryPage } from "./PathsLibraryPage.tsx";
-export { PathStudioPage } from "./PathStudioPage.tsx";
-export { TopologyMap } from "./TopologyMap.tsx";
-export { NodeCommandCenter } from "./NodeCommandCenter.tsx";
-export { WorkspacePane } from "./WorkspacePane.tsx";
-export { ArchitectPane } from "./ArchitectPane.tsx";
-export { NodeContextBanner } from "./NodeContextBanner.tsx";
 export {
 	LEARNING_PATHS_CHANGED_EVENT,
 	notifyLearningPathsChanged,

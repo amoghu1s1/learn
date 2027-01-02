@@ -1,13 +1,29 @@
+import { lazy } from "react";
 import type { ClientFeature } from "../../client-types.ts";
-import { CodingProblemDock, type CodingProblemDockProps } from "./CodingProblemDock.tsx";
-import { CodingProblemSubmitted, type CodingProblemSubmittedProps } from "./CodingProblemSubmitted.tsx";
-import { CodingQuestionAnswered, type CodingQuestionAnsweredProps } from "./CodingQuestionAnswered.tsx";
-import { CodingQuestionDock, type CodingQuestionDockProps } from "./CodingQuestionDock.tsx";
+import type { CodingProblemDockProps } from "./CodingProblemDock.tsx";
+import type { CodingProblemSubmittedProps } from "./CodingProblemSubmitted.tsx";
+import type { CodingQuestionAnsweredProps } from "./CodingQuestionAnswered.tsx";
+import type { CodingQuestionDockProps } from "./CodingQuestionDock.tsx";
 
-export { CodingProblemDock, type CodingProblemDockProps };
-export { CodingProblemSubmitted, type CodingProblemSubmittedProps };
-export { CodingQuestionAnswered, type CodingQuestionAnsweredProps };
-export { CodingQuestionDock, type CodingQuestionDockProps };
+const CodingProblemDock = lazy(() =>
+	import("./CodingProblemDock.tsx").then((m) => ({ default: m.CodingProblemDock })),
+);
+const CodingProblemSubmitted = lazy(() =>
+	import("./CodingProblemSubmitted.tsx").then((m) => ({ default: m.CodingProblemSubmitted })),
+);
+const CodingQuestionAnswered = lazy(() =>
+	import("./CodingQuestionAnswered.tsx").then((m) => ({ default: m.CodingQuestionAnswered })),
+);
+const CodingQuestionDock = lazy(() =>
+	import("./CodingQuestionDock.tsx").then((m) => ({ default: m.CodingQuestionDock })),
+);
+
+export type {
+	CodingProblemDockProps,
+	CodingProblemSubmittedProps,
+	CodingQuestionAnsweredProps,
+	CodingQuestionDockProps,
+};
 
 const codingQuestionRenderer = {
 	id: "coding_question",

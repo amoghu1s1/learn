@@ -551,7 +551,7 @@ export function NodeCommandCenter({
 					)}
 				</div>
 
-				<h2 className="font-title text-xl font-bold leading-snug text-foreground">
+				<h2 className="font-title text-xl tracking-tight leading-snug text-foreground">
 					{data.node.title}
 				</h2>
 
@@ -687,7 +687,7 @@ export function NodeCommandCenter({
 							onChange={(e) => setLinkSearch(e.target.value)}
 							placeholder="Filter sessions by title…"
 							aria-label="Filter available sessions"
-							className="h-8 w-full rounded-md border border-border bg-background px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
+							className="h-8 w-full rounded-md border border-input bg-background px-2 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 						/>
 						{loadingAvailable ? (
 							<p className="font-ui text-xs text-muted-foreground">Loading available sessions…</p>
@@ -784,7 +784,7 @@ export function NodeCommandCenter({
 						value={selectedReadingId}
 						onChange={(e) => setSelectedReadingId(e.target.value)}
 						aria-label="Linked reading"
-						className="h-8 min-w-0 flex-1 rounded-md border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-2 font-ui text-xs text-foreground outline-none focus:border-(--lh-accent)"
+						className="h-8 min-w-0 flex-1 rounded-md border border-(--lh-border-subtle) bg-(--lh-surface-sunken) px-2 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 					>
 						{data.readings.length === 0 ? (
 							<option value="">No linked reading</option>
@@ -1016,7 +1016,7 @@ export function NodeCommandCenter({
 							onChange={(e) => setReadingSearch(e.target.value)}
 							placeholder="Filter readings by title…"
 							aria-label="Filter available readings"
-							className="h-8 w-full rounded-md border border-border bg-background px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
+							className="h-8 w-full rounded-md border border-input bg-background px-2 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 						/>
 						{loadingAvailableReadings ? (
 							<p className="font-ui text-xs text-muted-foreground">Loading available readings…</p>
@@ -1129,7 +1129,7 @@ export function NodeCommandCenter({
 							value={artifactKind}
 							onChange={(e) => setArtifactKind(e.target.value)}
 							aria-label="Artifact kind"
-							className="h-8 rounded-md border border-border bg-card px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
+							className="h-8 rounded-md border border-input bg-card px-2 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 						>
 							{ARTIFACT_KIND_OPTIONS.map((opt) => (
 								<option key={opt.value} value={opt.value}>
@@ -1142,14 +1142,14 @@ export function NodeCommandCenter({
 							value={artifactTitle}
 							onChange={(e) => setArtifactTitle(e.target.value)}
 							placeholder="Artifact title"
-							className="h-8 rounded-md border border-border bg-card px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
+							className="h-8 rounded-md border border-input bg-card px-2 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 						/>
 						<textarea
 							value={artifactContent}
 							onChange={(e) => setArtifactContent(e.target.value)}
 							placeholder="Markdown content, retrieval cue, or code snippet…"
 							rows={3}
-							className="rounded-md border border-border bg-card px-2 py-1.5 font-ui text-xs text-foreground outline-none focus:border-primary"
+							className="resize-y rounded-md border border-input bg-card px-2 py-1.5 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 						/>
 						<div className="flex justify-end">
 							<Button type="submit" size="sm" disabled={busyAction !== null}>

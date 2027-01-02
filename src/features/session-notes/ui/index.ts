@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import type { ClientFeature } from "../../client-types.ts";
 import {
 	appendParagraph,
@@ -10,15 +11,18 @@ import {
 	NoteDocument,
 	type DocumentState,
 } from "./documents.ts";
-import { mountEditor, type MountEditorOptions } from "./editor.ts";
+import type { MountEditorOptions } from "./editor.ts";
 import { codeHighlighting, type CodeHighlighter, type CodeHighlightRange, type CodeHighlightResult, type CodeSource } from "./highlighting.ts";
 import { projectMarkdown, renderSpans, type CaretText, type RenderSpan } from "./markdown.ts";
-import { SessionNotesPanel, type SessionNotesPanelProps } from "./SessionNotesPanel.tsx";
-import { SessionNotesTab, type SessionNotesTabProps } from "./SessionNotesTab.tsx";
+import type { SessionNotesPanelProps } from "./SessionNotesPanel.tsx";
+import type { SessionNotesTabProps } from "./SessionNotesTab.tsx";
 import { createHttpNoteStorage, type NoteSnapshot, type NoteStorage, type SaveResult } from "./storage.ts";
 
-export { SessionNotesPanel, type SessionNotesPanelProps };
-export { SessionNotesTab, type SessionNotesTabProps };
+const SessionNotesTab = lazy(() =>
+	import("./SessionNotesTab.tsx").then((m) => ({ default: m.SessionNotesTab })),
+);
+
+export type { SessionNotesPanelProps, SessionNotesTabProps, MountEditorOptions };
 export {
 	appendParagraph,
 	appendToSessionNotes,
@@ -31,7 +35,6 @@ export {
 	type DocumentState,
 };
 export { createHttpNoteStorage, type NoteSnapshot, type NoteStorage, type SaveResult };
-export { mountEditor, type MountEditorOptions };
 export { codeHighlighting, type CodeHighlighter, type CodeHighlightRange, type CodeHighlightResult, type CodeSource };
 export { projectMarkdown, renderSpans, type CaretText, type RenderSpan };
 

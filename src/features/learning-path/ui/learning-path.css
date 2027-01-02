@@ -10,7 +10,6 @@
 	font-size: 24px;
 	line-height: 1.2;
 	letter-spacing: -0.015em;
-	font-weight: 400;
 	color: var(--lh-ink-strong, var(--foreground));
 }
 
@@ -20,7 +19,6 @@
 	font-size: 24px;
 	line-height: 1.2;
 	letter-spacing: -0.015em;
-	font-weight: 400;
 	color: var(--lh-ink-strong, var(--foreground));
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -54,11 +52,13 @@
 	background: var(--card);
 	box-shadow: var(--lh-inset-top);
 	color: var(--foreground);
-	transition: border-color 120ms var(--lh-ease-out, ease);
+	transition:
+		border-color 140ms var(--lh-ease-out, ease),
+		background-color 140ms var(--lh-ease-out, ease);
 }
 
 .lp-path-card:hover {
-	border-color: var(--lh-accent, var(--ring));
+	border-color: color-mix(in oklab, var(--lh-accent, var(--ring)) 70%, var(--border));
 }
 
 .lp-path-card-main {
@@ -88,6 +88,7 @@
 	font-family: var(--font-title, serif);
 	font-size: 16px;
 	line-height: 1.3;
+	letter-spacing: -0.01em;
 	color: var(--lh-ink-strong, var(--foreground));
 }
 
@@ -95,7 +96,7 @@
 	margin: 0;
 	font-size: 12.5px;
 	line-height: 1.55;
-	color: color-mix(in oklab, var(--foreground) 82%, transparent);
+	color: var(--muted-foreground);
 	display: -webkit-box;
 	-webkit-line-clamp: 2;
 	-webkit-box-orient: vertical;
@@ -154,7 +155,7 @@
 }
 
 .lp-pill-subtle {
-	color: color-mix(in oklab, var(--foreground) 78%, transparent);
+	color: var(--muted-foreground);
 }
 
 .lp-pill-warning {

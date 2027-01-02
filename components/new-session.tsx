@@ -237,7 +237,7 @@ export function DraftShell({
 								    title style is shared chrome and stays untouched. */}
 								<ConversationEmptyState>
 									<div className="space-y-1">
-										<h3 className="font-title text-xl text-foreground">{emptyTitle}</h3>
+										<h3 className="font-title text-xl tracking-tight text-foreground">{emptyTitle}</h3>
 										{emptyDescription && (
 											<p className="max-w-sm text-sm text-muted-foreground">{emptyDescription}</p>
 										)}

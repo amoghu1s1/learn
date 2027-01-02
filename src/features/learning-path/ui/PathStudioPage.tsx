@@ -127,7 +127,7 @@ export function PathStudioPage({ id }: { id: string }) {
 						<WaypointsIcon className="size-4 text-primary" />
 						Learning Paths
 					</Link>
-					<span aria-hidden="true" className="text-foreground/70">/</span>
+					<span aria-hidden="true" className="text-muted-foreground">/</span>
 					<span className="truncate font-ui text-sm font-medium text-foreground">
 						{path?.title ?? "Path Studio"}
 					</span>
@@ -165,7 +165,7 @@ export function PathStudioPage({ id }: { id: string }) {
 									type="button"
 									variant="ghost"
 									size="xs"
-									className="text-foreground/70 hover:text-foreground"
+									className="text-muted-foreground hover:text-foreground"
 									onClick={() => void handleExportJson()}
 								>
 									Export JSON
@@ -175,7 +175,7 @@ export function PathStudioPage({ id }: { id: string }) {
 									download
 									aria-label="Export path study sheet (Markdown)"
 									title="Path Study Sheet — Markdown export"
-									className="inline-flex h-6 items-center gap-1.5 rounded-md px-2 font-ui text-xs font-medium text-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
+									className="inline-flex h-6 items-center gap-1.5 rounded-md px-2 font-ui text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 								>
 									Export MD
 								</a>
@@ -183,7 +183,7 @@ export function PathStudioPage({ id }: { id: string }) {
 									type="button"
 									variant="ghost"
 									size="xs"
-									className="text-foreground/70 hover:text-foreground"
+									className="text-muted-foreground hover:text-foreground"
 									aria-label={dockOpen ? "Hide Inspector" : "Show Inspector"}
 									onClick={() => setDockOpen((o) => !o)}
 								>
@@ -220,9 +220,9 @@ export function PathStudioPage({ id }: { id: string }) {
 							Learning path not found.
 						</div>
 					) : path.nodes.length === 0 ? (
-						<div className="lp-empty-card">
+						<div className="lp-empty-card lh-enter-rise">
 							<MessageSquareIcon className="size-5 text-muted-foreground" />
-							<h2 className="font-serif text-xl font-medium text-foreground">No nodes yet</h2>
+							<h2 className="font-title text-xl tracking-tight text-foreground">No nodes yet</h2>
 							<p className="max-w-lg font-ui text-sm text-muted-foreground">
 								Attach source files in the Workspace tab, or use the Architect
 								tab to design a source-grounded curriculum.
@@ -256,7 +256,7 @@ export function PathStudioPage({ id }: { id: string }) {
 				{dockOpen && path && (
 					<aside
 						aria-label="Path inspector, workspace, and architect"
-						className="lp-studio-dock h-full shrink-0 overflow-hidden"
+						className="lp-studio-dock lh-enter-rise h-full shrink-0 overflow-hidden"
 					>
 						<div className="lp-dock-header">
 							<SegmentedControl<RightTab>

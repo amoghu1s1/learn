@@ -1036,8 +1036,8 @@ function ActiveSentenceReader({
  * Globally mounted listener host for the Universal Sentence Reader.
  * Renders nothing until `requestOpenSentenceReader(...)` is dispatched.
  */
-export function SentenceReaderOverlay() {
-	const [request, setRequest] = useState<SentenceReaderRequest | null>(null);
+export function SentenceReaderOverlay({ initialRequest = null }: { initialRequest?: SentenceReaderRequest | null } = {}) {
+	const [request, setRequest] = useState<SentenceReaderRequest | null>(initialRequest);
 
 	useEffect(() => {
 		const onOpen = (e: Event) => {

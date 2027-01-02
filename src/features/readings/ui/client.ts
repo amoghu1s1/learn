@@ -1,12 +1,22 @@
+import { lazy } from "react";
 import type { ClientFeature } from "../../client-types.ts";
 import { apiFetch } from "@/client/api";
 import { BookOpenIcon } from "@/components/icons";
 import type { ReadingRecord } from "../contract.ts";
-import { ReadingOfferCard } from "./ReadingOfferCard.tsx";
-import { ReadingsLibraryPage } from "./ReadingsLibraryPage.tsx";
-import { ReadingRoutePage } from "./ReadingRoutePage.tsx";
-import { ReadingsPanelTab } from "./ReadingsPanelTab.tsx";
 import { notifyReadingsChanged, requestOpenReadingInPanel } from "./reading-events.ts";
+
+const ReadingOfferCard = lazy(() =>
+	import("./ReadingOfferCard.tsx").then((m) => ({ default: m.ReadingOfferCard })),
+);
+const ReadingsLibraryPage = lazy(() =>
+	import("./ReadingsLibraryPage.tsx").then((m) => ({ default: m.ReadingsLibraryPage })),
+);
+const ReadingRoutePage = lazy(() =>
+	import("./ReadingRoutePage.tsx").then((m) => ({ default: m.ReadingRoutePage })),
+);
+const ReadingsPanelTab = lazy(() =>
+	import("./ReadingsPanelTab.tsx").then((m) => ({ default: m.ReadingsPanelTab })),
+);
 
 function navigateTo(url: string): void {
 	if (typeof window === "undefined") return;
@@ -66,11 +76,6 @@ export const readingsClient: ClientFeature = {
 	],
 };
 
-export { ReadingsLibraryPage } from "./ReadingsLibraryPage.tsx";
-export { ReadingRoutePage } from "./ReadingRoutePage.tsx";
-export { ReadingDetailView } from "./ReadingDetailView.tsx";
-export { ReadingOfferCard } from "./ReadingOfferCard.tsx";
-export { ReadingsPanelTab } from "./ReadingsPanelTab.tsx";
 export {
 	READINGS_CHANGED_EVENT,
 	OPEN_READING_IN_PANEL_EVENT,

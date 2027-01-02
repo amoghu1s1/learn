@@ -1,8 +1,14 @@
+import { lazy } from "react";
 import type { ClientFeature } from "../../client-types.ts";
 import { CircleXIcon } from "@/components/icons";
-import { MistakesPage } from "./MistakesPage.tsx";
-import { ProposeMistakeCard } from "./ProposeMistakeCard.tsx";
 import { requestOpenLogMistake } from "./mistake-events.ts";
+
+const MistakesPage = lazy(() =>
+	import("./MistakesPage.tsx").then((m) => ({ default: m.MistakesPage })),
+);
+const ProposeMistakeCard = lazy(() =>
+	import("./ProposeMistakeCard.tsx").then((m) => ({ default: m.ProposeMistakeCard })),
+);
 
 /** Browser-safe mistakes feature client registration. */
 export const mistakesClient: ClientFeature = {
@@ -39,9 +45,6 @@ export const mistakesClient: ClientFeature = {
 	],
 };
 
-export { MistakesPage } from "./MistakesPage.tsx";
-export { ProposeMistakeCard } from "./ProposeMistakeCard.tsx";
-export { LogMistakeDialog } from "./LogMistakeDialog.tsx";
 export {
 	MISTAKES_CHANGED_EVENT,
 	OPEN_LOG_MISTAKE_EVENT,

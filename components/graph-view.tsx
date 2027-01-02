@@ -63,7 +63,7 @@
  * camera never moves.
  */
 
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GraphFolderFilterControl, useGraphFolderSelection } from "@/components/graph-folder-filter";
 import { useSourceDirectory } from "@/components/source-directory";
 import { NotesImportControl, NotesImportErrors, NotesImportNotices, useNotesImport } from "@/components/notes-import.tsx";
@@ -82,8 +82,11 @@ import { MenuShell } from "@/components/menu-shell.tsx";
 import { useInteractionLayers } from "@/components/interaction-layers";
 import { isInteractionScopeEligible } from "@/components/input-focus";
 import { DeleteNodeDialog } from "@/components/delete-node-dialog.tsx";
-import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ToolContentResponse } from "@/components/ai-elements/message";
+
+const ChainTableOverlay = lazy(() =>
+	import("@/components/chain-table.tsx").then((m) => ({ default: m.ChainTableOverlay })),
+);
 import { Hint } from "@/components/ui/hint";
 import { profileStorageGet, profileStorageSet } from "@/client/profile-storage";
 import {
@@ -1793,29 +1796,33 @@ export function GraphView({
 			    surface covering a drag band must paint AFTER everything it
 			    covers. (DeleteNodeDialog is body-portaled — DOM-irrelevant
 			    here.) */}
-			<ChainTableOverlay
-				open={chainsOpen}
-				nodes={snapshot?.propositions ?? []}
-				chains={snapshot?.chains ?? []}
-				sessions={snapshot?.sessions ?? {}}
-				fileSources={snapshot?.fileSources ?? {}}
-				onClose={() => {
-					setChainsOpen(false);
-					onChainSelectClose?.();
-				}}
-				selectMode={chainSelectOpen}
-				controlledSelection={practiceSelection}
-				onSelectionChange={(ids) => {
-					// Resolve ids → nodes against the live snapshot; the
-					// caller holds the pick set (count + seed).
-					const props = snapshot?.propositions ?? [];
-					const picked: { id: string; name: string; statement: string }[] = [];
-					for (const id of ids) {
-						const n = props.find((node) => node.id === id);
-						if (n) picked.push({ id: n.id, name: n.name, statement: n.statement });
-					}
-					onPracticeSelectionChange?.(picked);
-				}}
-			/>		</div>
+			{chainsOpen && (
+				<Suspense fallback={null}>
+					<ChainTableOverlay
+						open={chainsOpen}
+						nodes={snapshot?.propositions ?? []}
+						chains={snapshot?.chains ?? []}
+						sessions={snapshot?.sessions ?? {}}
+						fileSources={snapshot?.fileSources ?? {}}
+						onClose={() => {
+							setChainsOpen(false);
+							onChainSelectClose?.();
+						}}
+						selectMode={chainSelectOpen}
+						controlledSelection={practiceSelection}
+						onSelectionChange={(ids) => {
+							// Resolve ids → nodes against the live snapshot; the
+							// caller holds the pick set (count + seed).
+							const props = snapshot?.propositions ?? [];
+							const picked: { id: string; name: string; statement: string }[] = [];
+							for (const id of ids) {
+								const n = props.find((node) => node.id === id);
+								if (n) picked.push({ id: n.id, name: n.name, statement: n.statement });
+							}
+							onPracticeSelectionChange?.(picked);
+						}}
+					/>
+				</Suspense>
+			)}		</div>
 	);
 }

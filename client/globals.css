@@ -681,44 +681,12 @@ body {
 
 /* lh-card-enter consolidated into .lh-enter-rise above (v3). */
 
-/* Shimmer sweep (components/ai-elements/shimmer.tsx): the gradient-text
-   highlight travels right-to-left across the label (background-position
-   100% -> 0% center, linear, looping) — the CSS form of the retired
-   motion-driven sweep. Duration is per-instance (inline animationDuration);
-   reduced motion shows the static muted label, appearing instantly like
-   the keyframes above. */
-@keyframes shimmer-sweep {
-	from {
-		background-position: 100% center;
-	}
-
-	to {
-		background-position: 0% center;
-	}
-}
-
-.shimmer-sweep {
-	animation: shimmer-sweep 2s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.shimmer-sweep {
-		animation: none;
-	}
-}
-
 [data-turn-anchor] { content-visibility: auto; contain-intrinsic-size: auto 120px; }
 
 /* ============================================================
  * Learn-specific layout, math, transcript, and shimmer rules
  * preserved from pre-Twig client/globals.css.
  * ============================================================ */
-
-body {
-	background: var(--color-background);
-	color: var(--color-foreground);
-	font-family: var(--font-ui);
-}
 
 /* Transcript width (Appearance → Transcript width / Reading width). The
    scroller reserves equal native scrollbar space on both sides; keep equal
@@ -922,15 +890,6 @@ body {
 	}
 }
 
-.lh-prose :where(strong, b) {
-	color: var(--lh-ink-strong);
-	font-weight: 700;
-}
-
-.lh-prose :where(em, i) {
-	color: var(--lh-ink-italic);
-}
-
 /* Markdown lists indent from the prose edge (owner ask, 2026-09-24):
    streamdown ships list-inside with no container padding (top-level
    markers sit ON the text edge — nested lists get their pl-6 only via
@@ -1000,19 +959,6 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 .lh-structure-markdown .lh-prose {
 	display: inline;
 	font: inherit;
-}
-
-/* Streamdown's internal UI chrome (code blocks, tables, mermaid containers,
-   copy/download buttons) is styled with Tailwind utilities living in its dist
- * bundle. Tailwind v4 never scans node_modules, so without this line those
- * classes are dead — code blocks and mermaid containers rendered unstyled.
- * (Streamdown README, "Tailwind CSS setup".) */
-@source "../node_modules/streamdown/dist/*.js";
-
-/* Token the streamdown utilities reference (code-block/mermaid chrome uses
- * bg-sidebar / border-sidebar): map it onto the app's card surface. */
-@theme inline {
-	--color-sidebar: var(--card);
 }
 
 /* Chat diagrams (Pele): fill the em-capped holder so Reading sizes above 16px
@@ -1251,18 +1197,6 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 .lh-prose [data-lh-md-code="open"] { border-start-start-radius: var(--lh-md-code-radius); border-start-end-radius: var(--lh-md-code-radius); }
 .lh-prose [data-lh-md-code="close"] { border-end-start-radius: var(--lh-md-code-radius); border-end-end-radius: var(--lh-md-code-radius); }
 .lh-prose [data-lh-md-code-fence] { line-height: calc(var(--spacing) * 3); }
-[data-streamdown="code-block-header"] {
-	display: none;
-}
-[data-streamdown="code-block-body"] {
-	border: 0;
-	background: transparent;
-	padding: 0.75rem 1rem;
-}
-
-[data-streamdown="table"] :where(th, td) {
-	font-size: inherit;
-}
 
 /* ============================================================
  * Session status — the braille spinner (the one working indicator)
@@ -1423,16 +1357,6 @@ header.lh-wco-gutter div:has(> [data-testid="recording-sign"]) {
 }
 .lh-plugin-scroll::-webkit-scrollbar {
 	display: none;
-}
-
-.lh-card-enter {
-	animation: lh-card-enter 120ms ease-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.lh-card-enter {
-		animation: none;
-	}
 }
 
 /* TranscriptFlow chooses the whole seam. Its three heights depend on

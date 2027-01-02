@@ -1,8 +1,11 @@
 "use client";
 
-import { useLayoutEffect, useRef, type RefObject } from "react";
-import { HostMarkdown } from "@/components/host-markdown";
+import { lazy, Suspense, useLayoutEffect, useRef, type RefObject } from "react";
 import { cn } from "@/lib/utils";
+
+const HostMarkdown = lazy(() =>
+	import("@/components/host-markdown").then((m) => ({ default: m.HostMarkdown })),
+);
 
 export function PromptText({ text, preview, fieldRef, onChange, busy }: {
 	text: string;
@@ -58,7 +61,9 @@ export function PromptText({ text, preview, fieldRef, onChange, busy }: {
 			</div>
 		</div>
 		{preview && <div className="h-full overflow-auto p-4" tabIndex={0} aria-label="Rendered Markdown">
-			<HostMarkdown text={text} />
+			<Suspense fallback={<p className="text-xs text-muted-foreground">Rendering preview…</p>}>
+				<HostMarkdown text={text} />
+			</Suspense>
 		</div>}
 	</div>;
 }

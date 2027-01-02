@@ -18,13 +18,16 @@
  * The practice pick flow mirrors GraphView's contract verbatim (home
  * lifts the pick set; the chip opens the overlay in select mode).
  */
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ListTreeIcon } from "@/components/icons";
-import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { GraphCostControl } from "@/components/graph-view.tsx";
 import { NotesImportControl, NotesImportErrors, NotesImportNotices, useNotesImport } from "@/components/notes-import.tsx";
 import { Hint } from "@/components/ui/hint";
 import type { ChatSummary, GraphCostSummary, GraphSnapshot } from "@/src/core";
+
+const ChainTableOverlay = lazy(() =>
+	import("@/components/chain-table.tsx").then((m) => ({ default: m.ChainTableOverlay })),
+);
 
 /** The quiet centered summary — a pure body (props in, markup out) so
  * the render suite can pin it statically. Very quiet by owner ruling:
@@ -193,30 +196,34 @@ export function MinimalHome({
 			    DOM-order drag law): app-region subtraction resolves by DOM
 			    order, so a full-bleed surface covering the drag band must
 			    paint after everything it covers. */}
-			<ChainTableOverlay
-				open={chainsOpen}
-				nodes={snapshot?.propositions ?? []}
-				chains={liveChains}
-				sessions={snapshot?.sessions ?? {}}
-				fileSources={snapshot?.fileSources ?? {}}
-				onClose={() => {
-					setChainsOpen(false);
-					onChainSelectClose?.();
-				}}
-				selectMode={chainSelectOpen}
-				controlledSelection={practiceSelection}
-				onSelectionChange={(ids) => {
-					// Resolve ids → nodes against the live snapshot; the
-					// caller holds the pick set (count + seed).
-					const props = snapshot?.propositions ?? [];
-					const picked: { id: string; name: string; statement: string }[] = [];
-					for (const id of ids) {
-						const n = props.find((node) => node.id === id);
-						if (n) picked.push({ id: n.id, name: n.name, statement: n.statement });
-					}
-					onPracticeSelectionChange?.(picked);
-				}}
-			/>
+			{chainsOpen && (
+				<Suspense fallback={null}>
+					<ChainTableOverlay
+						open={chainsOpen}
+						nodes={snapshot?.propositions ?? []}
+						chains={liveChains}
+						sessions={snapshot?.sessions ?? {}}
+						fileSources={snapshot?.fileSources ?? {}}
+						onClose={() => {
+							setChainsOpen(false);
+							onChainSelectClose?.();
+						}}
+						selectMode={chainSelectOpen}
+						controlledSelection={practiceSelection}
+						onSelectionChange={(ids) => {
+							// Resolve ids → nodes against the live snapshot; the
+							// caller holds the pick set (count + seed).
+							const props = snapshot?.propositions ?? [];
+							const picked: { id: string; name: string; statement: string }[] = [];
+							for (const id of ids) {
+								const n = props.find((node) => node.id === id);
+								if (n) picked.push({ id: n.id, name: n.name, statement: n.statement });
+							}
+							onPracticeSelectionChange?.(picked);
+						}}
+					/>
+				</Suspense>
+			)}
 		</div>
 	);
 }

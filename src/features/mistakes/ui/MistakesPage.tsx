@@ -352,7 +352,7 @@ export function MistakesPage() {
 											onKeyDown={(e) => {
 												if (e.key === "Escape") setRenamingSubject(null);
 											}}
-											className="min-w-0 flex-1 rounded-sm border border-input bg-card px-1.5 py-0.5 font-ui text-xs text-foreground outline-none focus-visible:border-ring"
+											className="min-w-0 flex-1 rounded-sm border border-input bg-card px-1.5 py-0.5 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 										/>
 										<Button type="submit" variant="ghost" size="icon-xs" aria-label="Save subject name">
 											<CheckIcon className="size-3" />
@@ -400,7 +400,7 @@ export function MistakesPage() {
 					<div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
 						<header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-(--lh-border-subtle) pb-4">
 							<div className="space-y-1.5">
-								<h1 className="font-title text-2xl font-medium tracking-tight text-foreground">
+								<h1 className="font-title text-2xl tracking-tight text-foreground">
 									Mistakes
 								</h1>
 								<p className="font-ui text-sm text-muted-foreground">
@@ -429,7 +429,7 @@ export function MistakesPage() {
 									onChange={(e) => setQuery(e.target.value)}
 									placeholder="Search mistakes…"
 									aria-label="Search mistakes"
-									className="h-8 w-full rounded-md border border-(--lh-border-subtle) bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+									className="h-8 w-full rounded-md border border-(--lh-border-subtle) bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 								/>
 							</div>
 
@@ -447,7 +447,7 @@ export function MistakesPage() {
 								aria-label="Filter by cause"
 								value={selectedCause}
 								onChange={(e) => setSelectedCause(e.target.value as MistakeCause | "")}
-								className="h-8 rounded-md border border-(--lh-border-subtle) bg-background px-2 font-ui text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+								className="h-8 rounded-md border border-(--lh-border-subtle) bg-background px-2 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 							>
 								<option value="">All causes</option>
 								{MISTAKE_CAUSES.map((c) => (
@@ -461,7 +461,7 @@ export function MistakesPage() {
 								aria-label="Filter by subject"
 								value={selectedSubject}
 								onChange={(e) => setSelectedSubject(e.target.value)}
-								className="h-8 rounded-md border border-(--lh-border-subtle) bg-background px-2 font-ui text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
+								className="h-8 rounded-md border border-(--lh-border-subtle) bg-background px-2 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 md:hidden"
 							>
 								<option value="__all__">All subjects</option>
 								{subjects.map((s) => (
@@ -484,7 +484,7 @@ export function MistakesPage() {
 								Loading mistakes…
 							</div>
 						) : items.length === 0 ? (
-							<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-(--lh-border-subtle) bg-card px-6 py-12 text-center">
+							<div className="lh-enter-rise flex flex-col items-center gap-2 rounded-xl border border-dashed border-(--lh-border-subtle) bg-card px-6 py-12 text-center">
 								<CircleXIcon className="size-6 text-muted-foreground" />
 								<p className="mt-1 font-ui text-sm font-medium text-foreground">No mistakes yet</p>
 								<p className="max-w-md font-ui text-xs text-muted-foreground">
@@ -514,7 +514,7 @@ export function MistakesPage() {
 																type="text"
 																value={editConcept}
 																onChange={(e) => setEditConcept(e.target.value)}
-																className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
+																className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 															/>
 														</label>
 														<label className="space-y-1">
@@ -523,7 +523,7 @@ export function MistakesPage() {
 																type="text"
 																value={editSubject}
 																onChange={(e) => setEditSubject(e.target.value)}
-																className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
+																className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 															/>
 														</label>
 													</div>
@@ -532,7 +532,7 @@ export function MistakesPage() {
 														<select
 															value={editCause}
 															onChange={(e) => setEditCause(e.target.value as MistakeCause)}
-															className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
+															className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 														>
 															{MISTAKE_CAUSES.map((c) => (
 																<option key={c} value={c}>
@@ -547,7 +547,7 @@ export function MistakesPage() {
 															rows={3}
 															value={editWhy}
 															onChange={(e) => setEditWhy(e.target.value)}
-															className="w-full resize-y rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
+															className="w-full resize-y rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 														/>
 													</label>
 													<label className="block space-y-1">
@@ -556,7 +556,7 @@ export function MistakesPage() {
 															rows={2}
 															value={editAvoid}
 															onChange={(e) => setEditAvoid(e.target.value)}
-															className="w-full resize-y rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
+															className="w-full resize-y rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 														/>
 													</label>
 													<div className="flex items-center justify-end gap-2">

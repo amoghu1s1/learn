@@ -187,17 +187,17 @@ export function LogMistakeDialog({
 			onClose={() => setOpen(false)}
 			aria-labelledby="log-mistake-dialog-title"
 			backdropProps={{
-				className: "fixed inset-0 flex items-center justify-center bg-background/80 p-4 backdrop-blur-xs",
+				className: "fixed inset-0 flex items-center justify-center bg-background/75 p-4 backdrop-blur-xs",
 			}}
 			frame={
 				<div
 					data-testid="log-mistake-dialog"
-					className="w-full max-w-lg overflow-hidden rounded-xl border border-border bg-card lh-surface-dialog"
+					className="lh-surface-dialog lh-enter-pop flex w-full max-w-lg flex-col overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card"
 				/>
 			}
 		>
-			<div className="flex items-center justify-between border-b border-(--lh-border-subtle) px-5 py-3.5">
-				<h2 id="log-mistake-dialog-title" className="font-ui text-base font-semibold text-foreground">
+			<div className="flex items-center justify-between border-b border-(--lh-border-subtle) px-6 py-4">
+				<h2 id="log-mistake-dialog-title" className="font-title text-xl tracking-tight text-foreground">
 					Log Mistake
 				</h2>
 				<Button type="button" variant="ghost" size="icon-xs" aria-label="Close" onClick={() => setOpen(false)}>
@@ -205,88 +205,90 @@ export function LogMistakeDialog({
 				</Button>
 			</div>
 
-			<form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5 px-5 py-4 font-ui text-xs">
-				<div className="grid gap-3 sm:grid-cols-3">
-					<label className="space-y-1 sm:col-span-2">
-						<span className="text-muted-foreground">Concept</span>
-						<input
-							type="text"
+			<form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col font-ui text-xs">
+				<div className="space-y-4 px-6 py-5">
+					<div className="grid gap-3 sm:grid-cols-3">
+						<label className="space-y-1.5 sm:col-span-2">
+							<span className="font-medium text-muted-foreground">Concept</span>
+							<input
+								type="text"
+								required
+								value={concept}
+								onChange={(e) => setConcept(e.target.value)}
+								placeholder="e.g. Static friction on an incline"
+								className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+							/>
+						</label>
+						<label className="space-y-1.5">
+							<span className="font-medium text-muted-foreground">Subject</span>
+							<input
+								type="text"
+								value={subject}
+								onChange={(e) => setSubject(e.target.value)}
+								placeholder="General"
+								className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+							/>
+						</label>
+					</div>
+
+					<label className="block space-y-1.5">
+						<span className="font-medium text-muted-foreground">Cause</span>
+						<select
+							value={cause}
+							onChange={(e) => setCause(e.target.value as MistakeCause)}
+							className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+						>
+							{MISTAKE_CAUSES.map((c) => (
+								<option key={c} value={c}>
+									{c}
+								</option>
+							))}
+						</select>
+					</label>
+
+					<label className="block space-y-1.5">
+						<span className="font-medium text-muted-foreground">Why it happened (first-person)</span>
+						<textarea
+							rows={3}
 							required
-							value={concept}
-							onChange={(e) => setConcept(e.target.value)}
-							placeholder="e.g. Static friction on an incline"
-							className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
+							value={whyHappened}
+							onChange={(e) => setWhyHappened(e.target.value)}
+							placeholder="I assumed..."
+							className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 						/>
 					</label>
-					<label className="space-y-1">
-						<span className="text-muted-foreground">Subject</span>
-						<input
-							type="text"
-							value={subject}
-							onChange={(e) => setSubject(e.target.value)}
-							placeholder="General"
-							className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
+
+					<label className="block space-y-1.5">
+						<span className="font-medium text-muted-foreground">How to avoid (cue + action)</span>
+						<textarea
+							rows={2}
+							required
+							value={howToAvoid}
+							onChange={(e) => setHowToAvoid(e.target.value)}
+							placeholder="When I see..., I will..."
+							className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 						/>
 					</label>
+
+					<label className="block space-y-1.5">
+						<span className="font-medium text-muted-foreground">Problem / context (optional)</span>
+						<textarea
+							rows={2}
+							value={problemStatement}
+							onChange={(e) => setProblemStatement(e.target.value)}
+							placeholder="Optional excerpt or problem statement"
+							className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+						/>
+					</label>
+
+					{error && (
+						<p role="alert" className="text-xs text-destructive">
+							{error}
+						</p>
+					)}
 				</div>
 
-				<label className="block space-y-1">
-					<span className="text-muted-foreground">Cause</span>
-					<select
-						value={cause}
-						onChange={(e) => setCause(e.target.value as MistakeCause)}
-						className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
-					>
-						{MISTAKE_CAUSES.map((c) => (
-							<option key={c} value={c}>
-								{c}
-							</option>
-						))}
-					</select>
-				</label>
-
-				<label className="block space-y-1">
-					<span className="text-muted-foreground">Why it happened (first-person)</span>
-					<textarea
-						rows={3}
-						required
-						value={whyHappened}
-						onChange={(e) => setWhyHappened(e.target.value)}
-						placeholder="I assumed..."
-						className="w-full resize-y rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
-					/>
-				</label>
-
-				<label className="block space-y-1">
-					<span className="text-muted-foreground">How to avoid (cue + action)</span>
-					<textarea
-						rows={2}
-						required
-						value={howToAvoid}
-						onChange={(e) => setHowToAvoid(e.target.value)}
-						placeholder="When I see..., I will..."
-						className="w-full resize-y rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
-					/>
-				</label>
-
-				<label className="block space-y-1">
-					<span className="text-muted-foreground">Problem / context (optional)</span>
-					<textarea
-						rows={2}
-						value={problemStatement}
-						onChange={(e) => setProblemStatement(e.target.value)}
-						placeholder="Optional excerpt or problem statement"
-						className="w-full resize-y rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
-					/>
-				</label>
-
-				{error && (
-					<p role="alert" className="text-xs text-destructive">
-						{error}
-					</p>
-				)}
-
-				<div className="flex items-center justify-end gap-2 border-t border-(--lh-border-subtle) pt-3">
+				<div className="lh-surface-sunken flex items-center justify-end gap-2 border-t border-(--lh-border-subtle) px-6 py-3.5">
 					<Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setOpen(false)}>
 						Cancel
 					</Button>

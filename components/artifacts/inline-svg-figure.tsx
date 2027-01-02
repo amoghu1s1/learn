@@ -61,7 +61,7 @@ import {
 import { CopyCorner, CORNER_BUTTON_TOUCH_CLASS } from "@/components/copy-corner";
 import { Hint } from "@/components/ui/hint";
 import { useAppearance } from "@/components/settings/appearance";
-import { ChatActionsContext } from "@/components/chat";
+import { ChatActionsContext } from "@/components/chat/ChatSessionContext";
 import {
 	SvgEscalationContext,
 	buildSvgEscalationPrompt,

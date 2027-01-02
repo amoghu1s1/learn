@@ -1,11 +1,14 @@
 import { spawn } from "node:child_process";
+import path from "node:path";
+
+const bin = (name) => path.join(process.cwd(), "node_modules", ".bin", name);
 
 const children = [
-	spawn("npx", ["tsx", "watch", "src/server/http/entry.ts"], {
+	spawn(bin("tsx"), ["watch", "src/server/http/entry.ts"], {
 		stdio: "inherit",
 		env: { ...process.env, PORT: process.env.PORT ?? "3001" },
 	}),
-	spawn("npx", ["vite"], {
+	spawn(bin("vite"), [], {
 		stdio: "inherit",
 		env: { ...process.env },
 	}),

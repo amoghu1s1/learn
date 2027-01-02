@@ -317,7 +317,7 @@ export function ReadingDetailView({
 						{readingStatusLabel(reading.status)}
 					</span>
 					{reading.updatedAt && (
-						<span className="font-ui text-xs text-foreground/80">
+						<span className="font-ui text-xs text-muted-foreground">
 							{formatReadingTime(reading.updatedAt)}
 						</span>
 					)}
@@ -365,13 +365,13 @@ export function ReadingDetailView({
 						<div className="space-y-2 border-b border-(--lh-border-subtle) pb-5">
 							<h1
 								className={cn(
-									"font-title font-medium text-foreground",
+									"font-title text-foreground",
 									compact ? "text-base leading-snug" : "text-3xl tracking-tight leading-tight",
 								)}
 							>
 								{reading.title}
 							</h1>
-							<p className="font-ui text-xs text-foreground/80">
+							<p className="font-ui text-xs text-muted-foreground">
 								Optional companion reading · does not affect mastery or the Knowledge Graph
 							</p>
 							{(reading.mistakeId || (reading.pathNodeId && reading.pathId) || graphNodeIds.length > 0) && (
@@ -422,7 +422,6 @@ export function ReadingDetailView({
 									<Button
 										type="button"
 										size="sm"
-										className="bg-primary text-primary-foreground hover:bg-primary/90"
 										data-testid="reading-sentence-reader-open"
 										title="Read by sentence (Mod+R)"
 										onClick={openSentenceReader}
@@ -513,7 +512,7 @@ export function ReadingDetailView({
 										value={passageQuote}
 										onChange={(e) => setPassageQuote(e.target.value)}
 										placeholder="Paste or select a passage from the reading…"
-										className="w-full resize-y rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground outline-none focus-visible:border-ring"
+										className="w-full resize-y rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 									/>
 								</label>
 								<label className="block space-y-1 font-ui text-xs">
@@ -523,7 +522,7 @@ export function ReadingDetailView({
 										value={initialQuestion}
 										onChange={(e) => setInitialQuestion(e.target.value)}
 										placeholder="What's unclear or worth unpacking?"
-										className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground outline-none focus-visible:border-ring"
+										className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 									/>
 								</label>
 								<div className="flex justify-end">
@@ -586,7 +585,7 @@ export function ReadingDetailView({
 														setReplyDrafts((prev) => ({ ...prev, [d.id]: e.target.value }))
 													}
 													placeholder="Follow up…"
-													className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1 font-ui text-xs text-foreground outline-none focus-visible:border-ring"
+													className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 												/>
 												<Button type="submit" variant="outline" size="icon-xs" aria-label="Send reply" disabled={sending || !draft.trim()}>
 													{sending ? <Loader2Icon className="size-3 animate-spin" /> : <SendIcon className="size-3" />}

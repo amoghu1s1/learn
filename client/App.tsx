@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentProps } from "react";
 import { Redirect, Route, Switch, useSearch } from "wouter";
 import { AppShell, SidebarProvider } from "@/components/sidebar";
 import { ActivityProvider } from "@/components/activity-dock";
@@ -6,16 +6,75 @@ import { ServerEventsProvider } from "@/components/server-events";
 import { AppearanceProvider } from "@/components/settings/appearance";
 import { ComposerModelDisplay } from "@/components/model-picker";
 import { Home } from "@/components/home";
-import { NewSession } from "@/components/new-session";
-import { ChatFromSeed } from "@/components/chat";
 import { Link } from "@/components/navigation";
-import { CommandPalette } from "@/components/command-palette";
 import { DiscordPresenceReporter } from "@/src/features/discord-presence/ui/DiscordPresenceReporter";
-import { SentenceReaderOverlay } from "@/src/features/sentence-reader/ui/SentenceReaderOverlay";
-import { LogMistakeDialog } from "@/src/features/mistakes/ui/LogMistakeDialog";
+import { OPEN_SENTENCE_READER_EVENT, type SentenceReaderRequest } from "@/src/features/sentence-reader/ui/reader-events";
+import { OPEN_LOG_MISTAKE_EVENT, type LogMistakePrefill } from "@/src/features/mistakes/ui/mistake-events";
 import { FEATURE_ROUTES } from "@/src/features/client-registry";
 import { mirrorActiveProfileKeyToLegacy, setActiveProfileId } from "./profile-storage";
 import type { AppearanceSettings, ChatKind, PracticeSessionMeta, Theme } from "@/src/core";
+
+const NewSession = lazy(() => import("@/components/new-session").then((m) => ({ default: m.NewSession })));
+const ChatFromSeed = lazy(() => import("@/components/chat").then((m) => ({ default: m.ChatFromSeed })));
+const CommandPalette = lazy(() => import("@/components/command-palette").then((m) => ({ default: m.CommandPalette })));
+const SentenceReaderOverlay = lazy(() =>
+	import("@/src/features/sentence-reader/ui/SentenceReaderOverlay").then((m) => ({ default: m.SentenceReaderOverlay })),
+);
+const LogMistakeDialog = lazy(() =>
+	import("@/src/features/mistakes/ui/LogMistakeDialog").then((m) => ({ default: m.LogMistakeDialog })),
+);
+
+function RouteFallback() {
+	return (
+		<div className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
+			Loading…
+		</div>
+	);
+}
+
+/** Defer fetching SentenceReaderOverlay until the first open event fires. */
+function LazySentenceReaderHost() {
+	const [initialRequest, setInitialRequest] = useState<SentenceReaderRequest | null>(null);
+	useEffect(() => {
+		if (initialRequest) return;
+		const onOpen = (e: Event) => {
+			const detail = (e as CustomEvent<SentenceReaderRequest>).detail;
+			if (!detail?.markdown?.trim()) return;
+			setInitialRequest(detail);
+		};
+		window.addEventListener(OPEN_SENTENCE_READER_EVENT, onOpen);
+		return () => window.removeEventListener(OPEN_SENTENCE_READER_EVENT, onOpen);
+	}, [initialRequest]);
+	if (!initialRequest) return null;
+	return (
+		<Suspense fallback={null}>
+			<SentenceReaderOverlay initialRequest={initialRequest} />
+		</Suspense>
+	);
+}
+
+/** Defer fetching LogMistakeDialog until the first open event fires. */
+function LazyLogMistakeHost() {
+	const [armed, setArmed] = useState(false);
+	const [open, setOpen] = useState(false);
+	const [prefill, setPrefill] = useState<LogMistakePrefill | undefined>(undefined);
+	useEffect(() => {
+		const onOpen = (e: Event) => {
+			const detail = (e as CustomEvent<LogMistakePrefill>).detail ?? {};
+			setPrefill(detail);
+			setOpen(true);
+			setArmed(true);
+		};
+		window.addEventListener(OPEN_LOG_MISTAKE_EVENT, onOpen);
+		return () => window.removeEventListener(OPEN_LOG_MISTAKE_EVENT, onOpen);
+	}, []);
+	if (!armed) return null;
+	return (
+		<Suspense fallback={null}>
+			<LogMistakeDialog open={open} onOpenChange={setOpen} initialPrefill={prefill} />
+		</Suspense>
+	);
+}
 
 export interface ThemeBoot {
 	appearance: AppearanceSettings | undefined;
@@ -79,7 +138,9 @@ function NewSessionRoute({ boot }: { boot: BootData }) {
 	const mode = new URLSearchParams(search).get("mode") === "practice" ? "practice" : "teach";
 	return (
 		<ComposerModelDisplay seed={boot.composerModelSeed}>
-			<NewSession initialConfigured={boot.configured} mode={mode} />
+			<Suspense fallback={<RouteFallback />}>
+				<NewSession initialConfigured={boot.configured} mode={mode} />
+			</Suspense>
 		</ComposerModelDisplay>
 	);
 }
@@ -163,20 +224,22 @@ function ChatRoute({ id }: { id: string }) {
 
 	const { data } = state;
 	return (
-		<ChatFromSeed
-			key={data.chatId}
-			chatId={data.chatId}
-			title={data.title}
-			kind={data.kind}
-			hasRecord={data.hasRecord}
-			initialPracticeMeta={data.practiceMeta}
-			seedJson={data.seedJson}
-			initialError={data.initialError}
-			initialConfigured={data.initialConfigured}
-			initialPrompt={promptFromSearch}
-			initiallyInFlight={data.initiallyInFlight}
-			initiallyCompacting={data.initiallyCompacting}
-		/>
+		<Suspense fallback={<RouteFallback />}>
+			<ChatFromSeed
+				key={data.chatId}
+				chatId={data.chatId}
+				title={data.title}
+				kind={data.kind}
+				hasRecord={data.hasRecord}
+				initialPracticeMeta={data.practiceMeta}
+				seedJson={data.seedJson}
+				initialError={data.initialError}
+				initialConfigured={data.initialConfigured}
+				initialPrompt={promptFromSearch}
+				initiallyInFlight={data.initiallyInFlight}
+				initiallyCompacting={data.initiallyCompacting}
+			/>
+		</Suspense>
 	);
 }
 
@@ -255,15 +318,21 @@ export function App() {
 							<Route path="/graph">{() => <Redirect to="/" />}</Route>
 								{FEATURE_ROUTES.map(({ path, Component }) => (
 									<Route key={path} path={path}>
-										{(params) => <Component {...params} />}
+										{(params) => (
+											<Suspense fallback={<RouteFallback />}>
+												<Component {...params} />
+											</Suspense>
+										)}
 									</Route>
 								))}
 								<Route>{() => <NotFound />}</Route>
 							</Switch>
 							<DiscordPresenceReporter />
-							<CommandPalette />
-							<SentenceReaderOverlay />
-							<LogMistakeDialog />
+							<Suspense fallback={null}>
+								<CommandPalette />
+							</Suspense>
+							<LazySentenceReaderHost />
+							<LazyLogMistakeHost />
 						</AppShell>
 					</ActivityProvider>
 				</SidebarProvider>

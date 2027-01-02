@@ -14,4 +14,3 @@ export {
 	requestOpenSentenceReader,
 	type SentenceReaderRequest,
 } from "./reader-events.ts";
-export { SentenceReaderOverlay } from "./SentenceReaderOverlay.tsx";

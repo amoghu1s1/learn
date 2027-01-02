@@ -162,10 +162,10 @@ export function ReadingsLibraryPage() {
 
 			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6">
 				<div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-					<header className="flex flex-wrap items-start justify-between gap-4">
+					<header className="flex flex-wrap items-end justify-between gap-4 border-b border-(--lh-border-subtle) pb-4">
 						<div className="min-w-0 space-y-1">
-							<h1 className="font-title text-2xl font-medium tracking-tight text-foreground">Readings</h1>
-							<p className="max-w-xl font-ui text-sm text-foreground/80">
+							<h1 className="font-title text-2xl tracking-tight text-foreground">Readings</h1>
+							<p className="max-w-xl font-ui text-sm text-muted-foreground">
 								Companion primers, overviews, deep dives, and recaps — generated from a frozen
 								snapshot, never affecting mastery.
 							</p>
@@ -173,7 +173,7 @@ export function ReadingsLibraryPage() {
 						<Button
 							type="button"
 							size="sm"
-							className="shrink-0 bg-primary text-primary-foreground hover:bg-primary/90"
+							className="shrink-0"
 							onClick={() => {
 								setCreateError(null);
 								setCreateOpen(true);
@@ -193,7 +193,7 @@ export function ReadingsLibraryPage() {
 									onChange={(e) => setQuery(e.target.value)}
 									placeholder="Search readings…"
 									aria-label="Search readings"
-									className="h-8 w-full rounded-md border border-(--lh-border-subtle) bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+									className="h-8 w-full rounded-md border border-(--lh-border-subtle) bg-background pr-3 pl-8 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 								/>
 							</div>
 						</div>
@@ -232,16 +232,16 @@ export function ReadingsLibraryPage() {
 							Loading readings…
 						</div>
 					) : items.length === 0 ? (
-						<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-(--lh-border-subtle) bg-card px-6 py-12 text-center">
+						<div className="lh-enter-rise flex flex-col items-center gap-2 rounded-xl border border-dashed border-(--lh-border-subtle) bg-card px-6 py-12 text-center">
 							<BookOpenIcon className="size-6 text-muted-foreground" />
 							<p className="mt-1 font-ui text-sm font-medium text-foreground">No readings yet</p>
-							<p className="max-w-sm font-ui text-xs text-foreground/80">
+							<p className="max-w-sm font-ui text-xs text-muted-foreground">
 								Generate a primer, overview, deep dive, or recap — companion documents that never alter mastery evidence.
 							</p>
 							<Button
 								type="button"
 								size="sm"
-								className="mt-2 bg-primary text-primary-foreground hover:bg-primary/90"
+								className="mt-2"
 								onClick={() => setCreateOpen(true)}
 							>
 								<PlusIcon className="size-3.5" />
@@ -281,11 +281,11 @@ export function ReadingsLibraryPage() {
 												</span>
 											</div>
 											{item.snippet && (
-												<p className="line-clamp-2 font-ui text-xs leading-relaxed text-foreground/80">
+												<p className="line-clamp-2 font-ui text-xs leading-relaxed text-muted-foreground">
 													{renderReadingSnippet(item.snippet)}
 												</p>
 											)}
-											<p className="font-ui text-xs text-foreground/80">
+											<p className="font-ui text-xs text-muted-foreground">
 												Updated {formatReadingTime(item.updatedAt)}
 											</p>
 										</Link>
@@ -313,17 +313,17 @@ export function ReadingsLibraryPage() {
 				onClose={() => setCreateOpen(false)}
 				aria-labelledby="generate-reading-title"
 				backdropProps={{
-					className: "fixed inset-0 flex items-center justify-center bg-background/80 p-4 backdrop-blur-xs",
+					className: "fixed inset-0 flex items-center justify-center bg-background/75 p-4 backdrop-blur-xs",
 				}}
 				frame={
 					<div
 						data-testid="generate-reading-dialog"
-						className="w-full max-w-lg overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card p-5 lh-surface-dialog"
+						className="lh-surface-dialog lh-enter-pop flex w-full max-w-lg flex-col overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card"
 					/>
 				}
 			>
-				<div className="mb-4 flex items-center justify-between gap-2">
-					<h2 id="generate-reading-title" className="font-title text-lg font-medium tracking-tight text-foreground">
+				<div className="flex items-center justify-between gap-2 border-b border-(--lh-border-subtle) px-6 py-4">
+					<h2 id="generate-reading-title" className="font-title text-xl tracking-tight text-foreground">
 						Generate Reading
 					</h2>
 					<Button type="button" variant="ghost" size="icon-xs" aria-label="Close" onClick={() => setCreateOpen(false)}>
@@ -331,74 +331,76 @@ export function ReadingsLibraryPage() {
 					</Button>
 				</div>
 
-				<form onSubmit={(e) => void handleCreate(e)} className="space-y-3 font-ui text-xs">
-					<div className="grid gap-3 sm:grid-cols-2">
-						<label className="space-y-1">
-							<span className="text-muted-foreground">Kind</span>
-							<select
-								value={formKind}
-								onChange={(e) => setFormKind(e.target.value as ReadingKind)}
-								className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
-							>
-								{READING_KINDS.map((k) => (
-									<option key={k} value={k}>
-										{READING_KIND_LABEL[k]}
-									</option>
-								))}
-							</select>
-						</label>
-						<label className="space-y-1">
-							<span className="text-muted-foreground">Title (optional)</span>
+				<form onSubmit={(e) => void handleCreate(e)} className="flex flex-col font-ui text-xs">
+					<div className="space-y-4 px-6 py-5">
+						<div className="grid gap-3 sm:grid-cols-2">
+							<label className="space-y-1.5">
+								<span className="font-medium text-muted-foreground">Kind</span>
+								<select
+									value={formKind}
+									onChange={(e) => setFormKind(e.target.value as ReadingKind)}
+									className="h-9 w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+								>
+									{READING_KINDS.map((k) => (
+										<option key={k} value={k}>
+											{READING_KIND_LABEL[k]}
+										</option>
+									))}
+								</select>
+							</label>
+							<label className="space-y-1.5">
+								<span className="font-medium text-muted-foreground">Title (optional)</span>
+								<input
+									type="text"
+									value={formTitle}
+									onChange={(e) => setFormTitle(e.target.value)}
+									placeholder="Auto-titled if blank"
+									className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+								/>
+							</label>
+						</div>
+
+						<label className="block space-y-1.5">
+							<span className="font-medium text-muted-foreground">Topic</span>
 							<input
 								type="text"
-								value={formTitle}
-								onChange={(e) => setFormTitle(e.target.value)}
-								placeholder="Auto-titled if blank"
-								className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
+								value={formTopic}
+								onChange={(e) => setFormTopic(e.target.value)}
+								placeholder="e.g. Eigenvectors and change of basis"
+								className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 							/>
 						</label>
+
+						<label className="block space-y-1.5">
+							<span className="font-medium text-muted-foreground">Passage to unpack (optional)</span>
+							<textarea
+								rows={3}
+								value={formPassage}
+								onChange={(e) => setFormPassage(e.target.value)}
+								placeholder="Paste an excerpt, proof step, or paragraph…"
+								className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+							/>
+						</label>
+
+						<label className="block space-y-1.5">
+							<span className="font-medium text-muted-foreground">Angle or request (optional)</span>
+							<input
+								type="text"
+								value={formRequest}
+								onChange={(e) => setFormRequest(e.target.value)}
+								placeholder="e.g. Focus on geometric intuition before algebra"
+								className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+							/>
+						</label>
+
+						{createError && (
+							<p role="alert" className="text-xs text-error">
+								{createError}
+							</p>
+						)}
 					</div>
 
-					<label className="block space-y-1">
-						<span className="text-muted-foreground">Topic</span>
-						<input
-							type="text"
-							value={formTopic}
-							onChange={(e) => setFormTopic(e.target.value)}
-							placeholder="e.g. Eigenvectors and change of basis"
-							className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
-						/>
-					</label>
-
-					<label className="block space-y-1">
-						<span className="text-muted-foreground">Passage to unpack (optional)</span>
-						<textarea
-							rows={3}
-							value={formPassage}
-							onChange={(e) => setFormPassage(e.target.value)}
-							placeholder="Paste an excerpt, proof step, or paragraph…"
-							className="w-full resize-y rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
-						/>
-					</label>
-
-					<label className="block space-y-1">
-						<span className="text-muted-foreground">Angle or request (optional)</span>
-						<input
-							type="text"
-							value={formRequest}
-							onChange={(e) => setFormRequest(e.target.value)}
-							placeholder="e.g. Focus on geometric intuition before algebra"
-							className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
-						/>
-					</label>
-
-					{createError && (
-						<p role="alert" className="text-xs text-error">
-							{createError}
-						</p>
-					)}
-
-					<div className="flex items-center justify-end gap-2 pt-2">
+					<div className="lh-surface-sunken flex items-center justify-end gap-2 border-t border-(--lh-border-subtle) px-6 py-3.5">
 						<Button type="button" variant="ghost" size="sm" disabled={creating} onClick={() => setCreateOpen(false)}>
 							Cancel
 						</Button>

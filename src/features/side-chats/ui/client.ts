@@ -1,32 +1,5 @@
 import type { ClientFeature } from "../../client-types.ts";
-import {
-	SideAskBlock,
-	SideChatWindow,
-	SidePassage,
-	sideExcerpt,
-	useSidePassage,
-} from "./InlineSideChat.tsx";
-import {
-	SideChatProvider,
-	SideChatStore,
-	composerSideAnchor,
-	deriveSideWindows,
-	emptySideCanonical,
-	parseBtw,
-	sideBlockKey,
-	useSideChatStore,
-	useSideWindows,
-	type SideAnswerStream,
-	type SideCanonical,
-	type SideWindowView,
-} from "./SideChatStore.tsx";
-import {
-	clearPendingSideChatRequest,
-	consumePendingSideChatRequest,
-	OPEN_SIDE_CHAT_EVENT,
-	requestOpenSideChat,
-	type OpenSideChatDetail,
-} from "./side-chat-events.ts";
+import { requestOpenSideChat } from "./side-chat-events.ts";
 
 /**
  * Browser-safe Side Chats feature client registration.
@@ -46,26 +19,9 @@ export const sideChatsClient: ClientFeature = {
 };
 
 export {
-	SideAskBlock,
-	SideChatWindow,
-	SidePassage,
-	sideExcerpt,
-	useSidePassage,
-	SideChatProvider,
-	SideChatStore,
-	composerSideAnchor,
-	deriveSideWindows,
-	emptySideCanonical,
-	parseBtw,
-	sideBlockKey,
-	useSideChatStore,
-	useSideWindows,
-	type SideAnswerStream,
-	type SideCanonical,
-	type SideWindowView,
 	OPEN_SIDE_CHAT_EVENT,
 	requestOpenSideChat,
 	consumePendingSideChatRequest,
 	clearPendingSideChatRequest,
 	type OpenSideChatDetail,
-};
+} from "./side-chat-events.ts";

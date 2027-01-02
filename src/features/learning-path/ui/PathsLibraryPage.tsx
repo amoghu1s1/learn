@@ -332,8 +332,8 @@ export function PathsLibraryPage() {
 					{/* Editorial header (Twig library-view.ts) */}
 					<header className="lp-lib-header">
 						<div className="lp-lib-title-col">
-							<h1 className="lp-editorial-title font-title text-2xl font-medium tracking-tight text-foreground">Learning Paths</h1>
-							<p className="max-w-xl font-ui text-sm text-foreground/80">
+							<h1 className="lp-editorial-title font-title text-2xl tracking-tight text-foreground">Learning Paths</h1>
+							<p className="max-w-xl font-ui text-sm text-muted-foreground">
 								Source-grounded curricula with ungated mastery, error watchpoints, and
 								interactive generative artifacts.
 							</p>
@@ -341,7 +341,7 @@ export function PathsLibraryPage() {
 						<Button
 							type="button"
 							size="sm"
-							className="shrink-0 bg-primary text-primary-foreground hover:bg-primary/90"
+							className="shrink-0"
 							onClick={openCreateDialog}
 						>
 							<PlusIcon className="size-3.5" />
@@ -358,7 +358,7 @@ export function PathsLibraryPage() {
 								onChange={(e) => setSearchQuery(e.target.value)}
 								placeholder="Filter paths by title, goal, source, or tag…"
 								aria-label="Filter learning paths"
-								className="h-9 w-full rounded-md border border-border bg-background px-3 font-ui text-sm text-foreground outline-none transition-colors focus:border-primary"
+								className="h-9 w-full rounded-md border border-(--lh-border-subtle) bg-card px-3 font-ui text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 							/>
 						</div>
 						<SegmentedControl<SortKey>
@@ -382,23 +382,22 @@ export function PathsLibraryPage() {
 					)}
 
 					{loading ? (
-						<div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-(--lh-border-subtle) bg-card py-14 font-ui text-sm text-muted-foreground">
+						<div className="lh-enter-rise flex flex-col items-center justify-center gap-2 rounded-xl border border-(--lh-border-subtle) bg-card py-14 font-ui text-sm text-muted-foreground">
 							<Loader2Icon className="size-4 animate-spin" />
 							Loading learning paths…
 						</div>
 					) : paths.length === 0 ? (
-						<div className="lp-empty-card">
-							<h2 className="font-serif text-xl font-medium text-foreground">
+						<div className="lp-empty-card lh-enter-rise">
+							<h2 className="font-title text-xl tracking-tight text-foreground">
 								Design your first source-grounded learning path
 							</h2>
-							<p className="max-w-lg font-ui text-sm text-foreground/80">
+							<p className="max-w-lg font-ui text-sm text-muted-foreground">
 								Anchor a curriculum to local PDFs, notes, syllabi, or a canonical textbook — then
 								explore it in the Studio with Teach, Practice, Mistakes, and Readings linked live.
 							</p>
 							<Button
 								type="button"
 								size="sm"
-								className="bg-primary text-primary-foreground hover:bg-primary/90"
 								onClick={openCreateDialog}
 							>
 								<SparklesIcon className="size-3.5" />
@@ -437,7 +436,7 @@ export function PathsLibraryPage() {
 												)}
 											</div>
 
-											<h2 className="lp-card-title">{item.title}</h2>
+											<h2 className="lp-card-title font-title">{item.title}</h2>
 
 											{item.goal && <p className="lp-card-goal">{item.goal}</p>}
 
@@ -467,7 +466,7 @@ export function PathsLibraryPage() {
 											</div>
 
 											<div className="lp-card-meta">
-												<span className="lp-mono text-foreground/80">
+												<span className="lp-mono text-muted-foreground">
 													{item.statusCounts.consolidated}/{item.nodeCount} consolidated ·{" "}
 													{item.moduleCount ?? item.modules?.length ?? 0} mod
 												</span>
@@ -531,17 +530,19 @@ export function PathsLibraryPage() {
 				}}
 				aria-label="New learning path"
 				backdropProps={{
-					className: "fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4",
+					className: "fixed inset-0 z-50 flex items-center justify-center bg-background/75 p-4 backdrop-blur-xs",
 				}}
 				frame={
-					<div className="lh-surface-dialog flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-card" />
+					<div className="lh-surface-dialog lh-enter-pop flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card" />
 				}
 			>
 				<form onSubmit={(e) => void handleCreate(e)} className="flex min-h-0 flex-1 flex-col">
-					<div className="flex items-center justify-between gap-2 border-b border-border px-5 py-4">
-						<div className="flex items-center gap-2">
-							<SparklesIcon className="size-4 text-primary" />
-							<h2 className="font-serif text-lg font-medium text-foreground">New learning path</h2>
+					<div className="flex items-center justify-between gap-3 border-b border-(--lh-border-subtle) px-6 py-4">
+						<div className="flex min-w-0 items-center gap-3">
+							<span className="lh-surface-sunken flex size-8 shrink-0 items-center justify-center rounded-lg border border-(--lh-border-subtle) text-primary">
+								<SparklesIcon className="size-4" />
+							</span>
+							<h2 className="font-title text-xl tracking-tight text-foreground">New learning path</h2>
 						</div>
 						<Button
 							type="button"
@@ -555,9 +556,9 @@ export function PathsLibraryPage() {
 						</Button>
 					</div>
 
-					<div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+					<div className="flex flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
 						<label className="flex flex-col gap-1.5">
-							<span className="font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+							<span className="font-ui text-xs font-medium text-muted-foreground">
 								Title
 							</span>
 							<input
@@ -565,13 +566,13 @@ export function PathsLibraryPage() {
 								value={title}
 								onChange={(e) => setTitle(e.target.value)}
 								placeholder="e.g. Operating Systems Foundations"
-								className="h-9 rounded-md border border-border bg-background px-3 font-ui text-sm text-foreground outline-none focus:border-primary"
+								className="h-9 rounded-md border border-input bg-background px-3 font-ui text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 								autoFocus
 							/>
 						</label>
 
 						<label className="flex flex-col gap-1.5">
-							<span className="font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+							<span className="font-ui text-xs font-medium text-muted-foreground">
 								Goal (optional)
 							</span>
 							<textarea
@@ -579,14 +580,14 @@ export function PathsLibraryPage() {
 								onChange={(e) => setGoal(e.target.value)}
 								placeholder="What should this path help you understand and do?"
 								rows={2}
-								className="rounded-md border border-border bg-background px-3 py-2 font-ui text-sm text-foreground outline-none focus:border-primary"
+								className="resize-y rounded-md border border-input bg-background px-3 py-2 font-ui text-sm text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 							/>
 						</label>
 
 						{/* Source spine & file-linking */}
 						<div className="flex flex-col gap-2.5">
 							<div className="flex items-center justify-between gap-2">
-								<span className="font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+								<span className="font-ui text-xs font-medium text-muted-foreground">
 									Linked files & source spine
 								</span>
 								<span className="font-mono text-xs text-muted-foreground">
@@ -611,13 +612,13 @@ export function PathsLibraryPage() {
 									const files = Array.from(e.dataTransfer.files);
 									void handleUploadFiles(files);
 								}}
-								className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2.5 transition-colors ${
+								className={`flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-dashed px-3.5 py-3 transition-colors ${
 									dragArmed
-										? "border-primary bg-primary/5"
-										: "border-border bg-muted/40"
+										? "border-ring bg-accent/40"
+										: "lh-surface-sunken border-(--lh-border-subtle)"
 								}`}
 							>
-								<div className="flex min-w-0 items-center gap-2 font-ui text-xs text-muted-foreground">
+								<div className="flex min-w-0 items-center gap-2.5 font-ui text-xs text-muted-foreground">
 									<UploadIcon className="size-4 shrink-0" />
 									<span className="truncate">
 										{uploadingFiles
@@ -660,7 +661,7 @@ export function PathsLibraryPage() {
 										setManualKind(e.target.value as "file" | "textbook" | "url")
 									}
 									aria-label="Source type"
-									className="h-9 rounded-md border border-border bg-background px-2 font-ui text-xs text-foreground outline-none focus:border-primary"
+									className="h-9 rounded-md border border-input bg-background px-2.5 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 								>
 									{SOURCE_KIND_OPTIONS.map((opt) => (
 										<option key={opt.value} value={opt.value}>
@@ -685,12 +686,13 @@ export function PathsLibraryPage() {
 												? "https://..."
 												: "e.g. OSTEP (Arpaci-Dusseau)"
 									}
-									className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-3 font-ui text-xs text-foreground outline-none focus:border-primary"
+									className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-ui text-xs text-foreground outline-none transition-[color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 								/>
 								<Button
 									type="button"
 									variant="outline"
 									size="sm"
+									className="h-9 shrink-0"
 									onClick={handleAddManualSource}
 								>
 									Add
@@ -698,13 +700,13 @@ export function PathsLibraryPage() {
 							</div>
 
 							{sources.length > 0 && (
-								<div className="flex flex-wrap gap-1.5 pt-1">
+								<div className="flex flex-wrap gap-1.5 pt-0.5">
 									{sources.map((entry, idx) => (
 										<span
 											key={`${entry.refId ?? entry.title}-${idx}`}
-											className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 font-ui text-xs text-foreground"
+											className="lh-surface-sunken inline-flex max-w-full items-center gap-1.5 rounded-md border border-(--lh-border-subtle) px-2.5 py-1 font-ui text-xs text-foreground"
 										>
-											<span className="font-mono text-xs text-muted-foreground">
+											<span className="border-r border-(--lh-border-subtle) pr-1.5 font-mono text-xs text-muted-foreground">
 												{sourceSpineKindLabel(entry)}
 											</span>
 											<span className="max-w-52 truncate">{entry.title}</span>
@@ -712,7 +714,7 @@ export function PathsLibraryPage() {
 												type="button"
 												aria-label={`Remove ${entry.title}`}
 												onClick={() => handleRemoveSource(idx)}
-												className="cursor-pointer rounded-full text-muted-foreground transition-colors hover:text-destructive"
+												className="cursor-pointer rounded-sm text-muted-foreground outline-none transition-colors hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring/30"
 											>
 												<XIcon className="size-3" />
 											</button>
@@ -722,14 +724,14 @@ export function PathsLibraryPage() {
 							)}
 						</div>
 
-						<label className="flex cursor-pointer items-center gap-2 font-ui text-xs text-muted-foreground">
+						<label className="lh-surface-sunken flex cursor-pointer items-center gap-2.5 rounded-lg border border-(--lh-border-subtle) px-3 py-2.5 font-ui text-xs text-foreground">
 							<input
 								type="checkbox"
 								checked={launchArchitect}
 								onChange={(e) => setLaunchArchitect(e.target.checked)}
-								className="rounded-sm border-border accent-primary"
+								className="rounded-sm border-input accent-primary outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
 							/>
-							Create a native Architect chat primed with my goal and linked sources
+							<span>Create a native Architect chat primed with my goal and linked sources</span>
 						</label>
 
 						{createError && (
@@ -739,7 +741,7 @@ export function PathsLibraryPage() {
 						)}
 					</div>
 
-					<div className="flex items-center justify-end gap-2 border-t border-border bg-muted/40 px-5 py-3">
+					<div className="lh-surface-sunken flex items-center justify-end gap-2 border-t border-(--lh-border-subtle) px-6 py-3.5">
 						<Button
 							type="button"
 							variant="ghost"
@@ -767,14 +769,14 @@ export function PathsLibraryPage() {
 				}}
 				aria-label="Delete learning path"
 				backdropProps={{
-					className: "fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4",
+					className: "fixed inset-0 z-50 flex items-center justify-center bg-background/75 p-4 backdrop-blur-xs",
 				}}
 				frame={
-					<div className="lh-surface-dialog flex w-full max-w-md flex-col gap-4 rounded-xl border border-border bg-card p-5" />
+					<div className="lh-surface-dialog lh-enter-pop flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-(--lh-border-subtle) bg-card" />
 				}
 			>
-				<div className="flex flex-col gap-2">
-					<h2 className="font-serif text-lg font-medium text-foreground">
+				<div className="flex flex-col gap-2 px-6 py-5">
+					<h2 className="font-title text-xl tracking-tight text-foreground">
 						Delete &ldquo;{deleteTarget?.title}&rdquo;?
 					</h2>
 					<p className="font-ui text-sm text-muted-foreground">
@@ -782,7 +784,7 @@ export function PathsLibraryPage() {
 						chats, Readings, and Mistakes are never deleted.
 					</p>
 				</div>
-				<div className="flex items-center justify-end gap-2">
+				<div className="lh-surface-sunken flex items-center justify-end gap-2 border-t border-(--lh-border-subtle) px-6 py-3.5">
 					<Button
 						type="button"
 						variant="ghost"
